@@ -41,31 +41,62 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   bool _isFollowingBus = true;
   bool _hasInitiallyCentered = false;
 
+  Trip? _trip;
   Bus? _bus;
   UserStaff? _driver;
   UserStaff? _conductor;
   BusRoute? _route;
   String _etaText = 'Calculating...';
+  String _etaClockText = '';
+  List<StopEtaPrediction> _stopPredictions = const [];
 
   // Live status tracked from stream
   double _speed = 0.0;
   int _activeStopIndex = 0;
   bool _isGpsLost = false;
+  TripStatus? _liveStreamStatus;
+  DateTime? _liveDepartedAt;
+  DateTime? _liveCompletedAt;
+  late final Stream<DatabaseEvent> _databaseStream;
 
   @override
   void initState() {
     super.initState();
+    _databaseStream = _initDatabaseStream();
     _loadTripData();
+  }
+
+  Stream<DatabaseEvent> _initDatabaseStream() {
+    if (_isTesting) {
+      return const Stream<DatabaseEvent>.empty();
+    }
+    try {
+      return FirebaseDatabase.instance.ref('trips/${widget.tripId}').onValue;
+    } catch (e) {
+      debugPrint('FirebaseDatabase initialization failed: $e');
+      return const Stream<DatabaseEvent>.empty();
+    }
   }
 
   Future<void> _loadTripData() async {
     if (_isTesting) {
       setState(() {
+        _trip = Trip(
+          id: widget.tripId.isNotEmpty ? widget.tripId : 'TR001',
+          tenantId: SeedDataService.defaultTenantId,
+          busId: 'B1',
+          driverId: 'D101',
+          conductorId: 'C201',
+          routeId: 'RT001',
+          status: TripStatus.live,
+          startDateTime: DateTime.now(),
+        );
         _bus = SeedDataService.defaultBuses.first;
         _driver = SeedDataService.defaultStaff.firstWhere((s) => s.role == UserRole.driver);
         _conductor = SeedDataService.defaultStaff.firstWhere((s) => s.role == UserRole.conductor);
         _route = SeedDataService.suratRirampurRoute;
       });
+      _recalculateEta();
       return;
     }
 
@@ -77,7 +108,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       busId: 'B1',
       driverId: 'D101',
       conductorId: 'C201',
-      routeId: 'SURAT_RIRAMPUR',
+      routeId: 'RT001',
       status: TripStatus.live,
       startDateTime: DateTime.now(),
     );
@@ -91,35 +122,98 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     final conductor = trip.conductorId.isNotEmpty
         ? (await fs.getStaffById(trip.conductorId))
         : null;
-    final route = (await fs.getRoute(trip.routeId)) ?? SeedDataService.suratRirampurRoute;
+    final route = (await fs.getRoute(trip.routeId)) ?? SeedDataService.suratBardoliRoute;
 
     if (mounted) {
       setState(() {
+        _trip = trip;
         _bus = bus;
         _driver = driver;
         _conductor = conductor;
-        _route = route ?? SeedDataService.suratRirampurRoute;
+        _route = route;
       });
       _recalculateEta();
     }
   }
 
-  void _recalculateEta() {
-    if (_currentPosition == null || _route == null) return;
-    final dropName = widget.ticket?.dropPoint ?? '';
-    final dropStop = _route!.stopByName(dropName) ??
-        _route!.stops.where((s) => s.isDropPoint).lastOrNull;
-    if (dropStop == null) return;
-
-    final mins = EtaService.estimateMinutes(
-      busLat: _currentPosition!.latitude,
-      busLng: _currentPosition!.longitude,
-      destLat: dropStop.latitude,
-      destLng: dropStop.longitude,
+  TripTrackingPhase get _trackingPhase {
+    final effectiveStatus = _liveStreamStatus ?? _trip?.status ?? TripStatus.live;
+    final effectiveTrip = (_trip ??
+            Trip(
+              id: widget.tripId,
+              tenantId: SeedDataService.defaultTenantId,
+              busId: 'B1',
+              driverId: 'D101',
+              routeId: 'RT001',
+              status: effectiveStatus,
+              startDateTime: DateTime.now(),
+            ))
+        .copyWith(
+      status: effectiveStatus,
+      departedAt: _liveDepartedAt ?? _trip?.departedAt,
+      completedAt: _liveCompletedAt ?? _trip?.completedAt,
     );
-    setState(() {
-      _etaText = EtaService.formatEta(mins);
-    });
+    return effectiveTrip.trackingPhase();
+  }
+
+  void _recalculateEta() {
+    if (_route == null) return;
+    final phase = _trackingPhase;
+    final predictions = EtaService.predictStopEtas(
+      route: _route!,
+      busLat: phase == TripTrackingPhase.live ? _currentPosition?.latitude : null,
+      busLng: phase == TripTrackingPhase.live ? _currentPosition?.longitude : null,
+      liveSpeedKmh: _speed > 0 ? _speed : null,
+      referenceStartTime: _trip?.startDateTime,
+      isCompleted: phase == TripTrackingPhase.completed,
+    );
+
+    final dropName = widget.ticket?.dropPoint ?? '';
+    final dropPred = predictions
+            .where((p) => p.stop.nameGuj == dropName || p.stop.name == dropName)
+            .firstOrNull ??
+        predictions.where((p) => p.stop.isDropPoint).lastOrNull ??
+        predictions.lastOrNull;
+
+    String newEtaText = _etaText;
+    String newClockText = '';
+    if (phase == TripTrackingPhase.completed) {
+      newEtaText = 'Completed';
+      newClockText = 'ટ્રિપ પૂર્ણ થઈ ગઈ છે';
+    } else if (phase == TripTrackingPhase.futureScheduled || phase == TripTrackingPhase.atParking) {
+      if (dropPred?.estimatedArrivalTime != null) {
+        newEtaText = EtaService.formatClockTime(dropPred!.estimatedArrivalTime!);
+        newClockText = 'અંદાજિત પહોંચવાનો સમય (Scheduled)';
+      } else {
+        newEtaText = 'Not Started';
+      }
+    } else if (_currentPosition == null) {
+      newEtaText = 'Waiting GPS';
+      if (dropPred?.estimatedArrivalTime != null) {
+        newClockText = 'Est. ~${EtaService.formatClockTime(dropPred!.estimatedArrivalTime!)}';
+      }
+    } else if (dropPred != null) {
+      if (dropPred.status == StopStatus.passed) {
+        newEtaText = 'Passed';
+        newClockText = 'તમારું સ્ટોપ પસાર થઈ ગયું છે';
+      } else if (dropPred.status == StopStatus.current) {
+        newEtaText = 'Arrived';
+        newClockText = 'બસ હાલ આ સ્ટોપ પર છે';
+      } else if (dropPred.etaMinutes != null) {
+        newEtaText = EtaService.formatEta(dropPred.etaMinutes!);
+        if (dropPred.estimatedArrivalTime != null) {
+          newClockText = 'Est. ${EtaService.formatClockTime(dropPred.estimatedArrivalTime!)}';
+        }
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _stopPredictions = predictions;
+        _etaText = newEtaText;
+        _etaClockText = newClockText;
+      });
+    }
   }
 
   @override
@@ -272,33 +366,44 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Widget _buildStopTimeline() {
-    final route = _route ?? SeedDataService.suratRirampurRoute;
-    final busPos = _getInterpolatedLatLng();
+    final route = _route ?? SeedDataService.suratBardoliRoute;
+    final predictions = _stopPredictions.isNotEmpty
+        ? _stopPredictions
+        : EtaService.predictStopEtas(
+            route: route,
+            busLat: _trackingPhase == TripTrackingPhase.live ? _currentPosition?.latitude : null,
+            busLng: _trackingPhase == TripTrackingPhase.live ? _currentPosition?.longitude : null,
+            liveSpeedKmh: _speed > 0 ? _speed : null,
+            referenceStartTime: _trip?.startDateTime,
+            isCompleted: _trackingPhase == TripTrackingPhase.completed,
+          );
 
     return SizedBox(
-      height: 90,
+      height: 108,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: route.stops.length,
+        itemCount: predictions.length,
         itemBuilder: (_, i) {
-          final stop = route.stops[i];
-          final status = _currentPosition != null
-              ? EtaService.stopStatus(
-                  stop: stop,
-                  busLat: busPos.latitude,
-                  busLng: busPos.longitude,
-                  allStops: route.stops,
-                )
-              : StopStatus.upcoming;
+          final pred = predictions[i];
+          final stop = pred.stop;
+          final status = pred.status;
 
           final color = switch (status) {
             StopStatus.passed => Colors.green,
             StopStatus.current => Colors.red,
-            StopStatus.upcoming => Colors.grey.shade400,
+            StopStatus.upcoming => Colors.grey.shade500,
+          };
+
+          final timeLabel = switch (status) {
+            StopStatus.passed => 'પસાર',
+            StopStatus.current => 'હાલ અહીં',
+            StopStatus.upcoming => pred.estimatedArrivalTime != null
+                ? EtaService.formatClockTime(pred.estimatedArrivalTime!)
+                : '—',
           };
 
           return Container(
-            width: 90,
+            width: 96,
             margin: const EdgeInsets.only(right: 8),
             child: Column(
               children: [
@@ -315,13 +420,38 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                 Text(
                   stop.nameGuj,
                   style: TextStyle(
-                    fontSize: 9, 
-                    fontWeight: status == StopStatus.current ? FontWeight.bold : FontWeight.normal, 
-                    color: status == StopStatus.current ? Colors.red.shade800 : color,
+                    fontSize: 9.5,
+                    fontWeight: status == StopStatus.current ? FontWeight.bold : FontWeight.w600,
+                    color: status == StopStatus.current ? Colors.red.shade800 : Colors.black87,
                   ),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: status == StopStatus.current
+                        ? Colors.red.shade50
+                        : status == StopStatus.passed
+                            ? Colors.green.shade50
+                            : _primaryColor.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    timeLabel,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: status == StopStatus.current
+                          ? Colors.red.shade700
+                          : status == StopStatus.passed
+                              ? Colors.green.shade700
+                              : _primaryColor,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -333,20 +463,12 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   @override
   Widget build(BuildContext context) {
-    // Stream complete trip location object from database
-    Stream<DatabaseEvent>? databaseStream;
-    if (!_isTesting) {
-      try {
-        databaseStream = FirebaseDatabase.instance.ref('trips/${widget.tripId}').onValue;
-      } catch (e) {
-        print("FirebaseDatabase initialization failed: $e");
-      }
-    }
-    databaseStream ??= const Stream<DatabaseEvent>.empty();
+    final screenHeight = MediaQuery.of(context).size.height;
+    final fabBottom = (screenHeight * 0.44).clamp(220.0, 340.0);
 
     return Scaffold(
       body: StreamBuilder<DatabaseEvent>(
-        stream: databaseStream,
+        stream: _databaseStream,
         builder: (context, snapshot) {
           if (snapshot.hasData && snapshot.data!.snapshot.value != null) {
             try {
@@ -369,19 +491,32 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   }
                 }
                 
-                // Extract metrics
+                // Extract metrics & live trip lifecycle status
                 final speed = (data['speed'] as num? ?? 0.0).toDouble();
                 final stopIdx = data['currentActiveStopIndex'] as int? ?? 0;
                 final gpsLost = data['isGpsLost'] as bool? ?? false;
-                
-                if (_speed != speed || _activeStopIndex != stopIdx || _isGpsLost != gpsLost) {
+                final statusStr = data['status'] as String?;
+                final parsedStatus = statusStr != null ? TripStatus.fromString(statusStr) : null;
+                final departedAt = parseDateTime(data['departedAt']);
+                final completedAt = parseDateTime(data['completedAt']);
+
+                if (_speed != speed ||
+                    _activeStopIndex != stopIdx ||
+                    _isGpsLost != gpsLost ||
+                    _liveStreamStatus != parsedStatus ||
+                    _liveDepartedAt != departedAt ||
+                    _liveCompletedAt != completedAt) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) {
                       setState(() {
                         _speed = speed;
                         _activeStopIndex = stopIdx;
                         _isGpsLost = gpsLost;
+                        _liveStreamStatus = parsedStatus;
+                        _liveDepartedAt = departedAt ?? _liveDepartedAt;
+                        _liveCompletedAt = completedAt ?? _liveCompletedAt;
                       });
+                      _recalculateEta();
                     }
                   });
                 }
@@ -391,7 +526,11 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
           final interpolatedPos = _getInterpolatedLatLng();
           final route = _route ?? SeedDataService.suratRirampurRoute;
-          final polylinePoints = route.stops.map((s) => LatLng(s.latitude, s.longitude)).toList();
+          final polylinePoints = route.polylinePoints.isNotEmpty
+              ? route.polylinePoints
+                  .map((p) => LatLng(p['lat'] ?? 0, p['lng'] ?? 0))
+                  .toList()
+              : route.stops.map((s) => LatLng(s.latitude, s.longitude)).toList();
           final stopMarkers = route.stops.map((stop) {
             return Marker(
               point: LatLng(stop.latitude, stop.longitude),
@@ -463,33 +602,22 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                       ],
                     ),
               Positioned(
-                top: MediaQuery.of(context).padding.top + 16,
-                left: 16,
-                right: 16,
-                child: _buildHeaderCard(),
-              ),
-              Positioned(
-                bottom: 280,
-                left: 16,
-                right: 16,
-                child: Card(
-                  elevation: 4,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Route Timeline (રૂટ)', style: TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 12)),
-                        const SizedBox(height: 8),
-                        _buildStopTimeline(),
-                      ],
-                    ),
-                  ),
+                top: MediaQuery.of(context).padding.top + 12,
+                left: 14,
+                right: 14,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildHeaderCard(),
+                    if (_buildLifecycleBanner() != null) ...[
+                      const SizedBox(height: 8),
+                      _buildLifecycleBanner()!,
+                    ],
+                  ],
                 ),
               ),
               Positioned(
-                bottom: 240,
+                bottom: fabBottom,
                 right: 16,
                 child: FloatingActionButton(
                   mini: true,
@@ -510,10 +638,45 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Widget _buildHeaderCard() {
+    final phase = _trackingPhase;
+    final (badgeText, badgeBg, badgeFg, headerTitle) = switch (phase) {
+      TripTrackingPhase.futureScheduled => (
+          'UPCOMING',
+          Colors.indigo.shade50,
+          Colors.indigo.shade800,
+          'ભવિષ્યની ટ્રિપ (Scheduled)',
+        ),
+      TripTrackingPhase.atParking => (
+          'AT PARKING',
+          Colors.amber.shade50,
+          Colors.amber.shade900,
+          'બસ હજી પાર્કિંગમાં છે',
+        ),
+      TripTrackingPhase.completed => (
+          'COMPLETED',
+          Colors.blueGrey.shade50,
+          Colors.blueGrey.shade800,
+          'ટ્રિપ પૂર્ણ થઈ ગઈ છે',
+        ),
+      TripTrackingPhase.live => _isGpsLost
+          ? (
+              'GPS LOST',
+              Colors.red.shade50,
+              Colors.red.shade800,
+              'Live Tracking Active',
+            )
+          : (
+              'LIVE',
+              Colors.green.shade50,
+              Colors.green.shade800,
+              'Live Tracking Active',
+            ),
+    };
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.92),
+        color: Colors.white.withOpacity(0.94),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 10)],
       ),
@@ -525,29 +688,79 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Live Tracking Active', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                Text(headerTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), overflow: TextOverflow.ellipsis),
                 Text('Trip: ${widget.tripId}', style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
               ],
             ),
           ),
-          if (_isGpsLost)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text('GPS LOST', style: TextStyle(color: Colors.red.shade800, fontSize: 10, fontWeight: FontWeight.bold)),
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text('LIVE', style: TextStyle(color: Colors.green.shade800, fontSize: 10, fontWeight: FontWeight.bold)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(20),
             ),
+            child: Text(badgeText, style: TextStyle(color: badgeFg, fontSize: 10, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget? _buildLifecycleBanner() {
+    final phase = _trackingPhase;
+    if (phase == TripTrackingPhase.live) return null;
+
+    final start = _trip?.startDateTime;
+    final formattedStart = start != null ? EtaService.formatDateTime(start) : '';
+    final (IconData icon, Color bg, Color fg, String title, String desc) = switch (phase) {
+      TripTrackingPhase.futureScheduled => (
+          Icons.event_available_rounded,
+          const Color(0xFFEEF2FF),
+          const Color(0xFF312E81),
+          'આ ટ્રિપ ભવિષ્યની તારીખ માટે છે',
+          'તમારી બસ $formattedStart વાગ્યે ઉપડવાની છે. ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે લાઇવ ટ્રેકિંગ ચાલુ થશે.',
+        ),
+      TripTrackingPhase.atParking => (
+          Icons.local_parking_rounded,
+          const Color(0xFFFFFBEB),
+          const Color(0xFF92400E),
+          'બસ હજી પાર્કિંગમાંથી ઉપડી નથી',
+          'ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે તરત જ અહીં લાઇવ લોકેશન અને સ્ટોપનો સમય દેખાશે.${formattedStart.isNotEmpty ? " (ઉપડવાનો સમય: $formattedStart)" : ""}',
+        ),
+      TripTrackingPhase.completed => (
+          Icons.check_circle_rounded,
+          const Color(0xFFF1F5F9),
+          const Color(0xFF334155),
+          'આ ટ્રિપ પૂર્ણ થઈ ગઈ છે',
+          'તમારી મુસાફરી પૂરી થઈ ચૂકી છે. વધુ માહિતી માટે નીચે આપેલ ડ્રાઇવર/કંડક્ટર નંબર પર સંપર્ક કરી શકો છો.',
+        ),
+      TripTrackingPhase.live => (Icons.radar, Colors.white, Colors.black, '', ''),
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg.withOpacity(0.96),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: fg.withOpacity(0.22)),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 8)],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: fg, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: TextStyle(color: fg, fontWeight: FontWeight.bold, fontSize: 12.5)),
+                const SizedBox(height: 2),
+                Text(desc, style: TextStyle(color: fg.withOpacity(0.85), fontSize: 11, height: 1.35)),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -555,19 +768,19 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   Widget _buildBottomPanel() {
     return DraggableScrollableSheet(
-      initialChildSize: 0.32,
-      minChildSize: 0.2,
-      maxChildSize: 0.6,
+      initialChildSize: 0.42,
+      minChildSize: 0.24,
+      maxChildSize: 0.72,
       builder: (context, scrollController) {
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.97),
+            color: Colors.white.withOpacity(0.98),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 20, offset: const Offset(0, -4))],
           ),
           child: SingleChildScrollView(
             controller: scrollController,
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -577,38 +790,56 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('ESTIMATED ARRIVAL (ETA)', style: TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              _etaText.split(' ').first,
-                              style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, color: _primaryColor),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('ESTIMATED ARRIVAL (ETA)', style: TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  _etaText.split(' ').first,
+                                  style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: _primaryColor),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _etaText.contains(' ') ? _etaText.substring(_etaText.indexOf(' ') + 1) : '',
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
+                          ),
+                          if (widget.ticket?.dropPoint.isNotEmpty == true)
                             Text(
-                              _etaText.contains(' ') ? _etaText.substring(_etaText.indexOf(' ') + 1) : '',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                              'to ${widget.ticket!.dropPoint}${_etaClockText.isNotEmpty ? " • $_etaClockText" : ""}',
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          else if (_etaClockText.isNotEmpty)
+                            Text(
+                              _etaClockText,
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ],
-                        ),
-                        if (widget.ticket?.dropPoint.isNotEmpty == true)
-                          Text('to ${widget.ticket!.dropPoint}', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
-                      ],
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 10),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!_isGpsLost) ...[
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
                               color: Colors.indigo.shade50,
                               borderRadius: BorderRadius.circular(12),
@@ -619,7 +850,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                                 const SizedBox(height: 2),
                                 Text(
                                   '${_speed.toStringAsFixed(1)} km/h',
-                                  style: TextStyle(color: _primaryColor, fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: TextStyle(color: _primaryColor, fontSize: 11, fontWeight: FontWeight.bold),
                                 ),
                               ],
                             ),
@@ -627,7 +858,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           const SizedBox(width: 8),
                         ],
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           decoration: BoxDecoration(color: _primaryColor, borderRadius: BorderRadius.circular(16)),
                           child: Column(
                             children: [
@@ -643,7 +874,11 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     ),
                   ],
                 ),
-                const Divider(height: 24),
+                const Divider(height: 22),
+                Text('Route Timeline (રૂટ)', style: TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 12)),
+                const SizedBox(height: 8),
+                _buildStopTimeline(),
+                const Divider(height: 20),
                 Row(
                   children: [
                     Expanded(child: _crewTile(_driverName, 'Driver', _driverPhone)),
@@ -657,7 +892,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     Expanded(
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.photo_library, size: 18),
-                        label: const Text('Bus Photos', style: TextStyle(fontSize: 12)),
+                        label: const Text('Bus Photos', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
                         onPressed: _showBusGallery,
                       ),
                     ),
@@ -666,7 +901,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                       child: ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.white),
                         icon: const Icon(Icons.share, size: 18),
-                        label: const Text('Share Live Link', style: TextStyle(fontSize: 12)),
+                        label: const Text('Share Live Link', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
                         onPressed: _shareWhatsApp,
                       ),
                     ),

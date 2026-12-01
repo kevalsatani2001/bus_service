@@ -1,0 +1,2269 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#3F51B5" id="metaThemeColor" />
+  <title>Live Bus Tracking — ટિકિટ ટ્રેકિંગ</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+
+  <!-- Fonts: Plus Jakarta Sans + Noto Sans Gujarati -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet Map (OpenStreetMap - Zero Billing) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <style>
+    :root {
+      --brand: #3F51B5;
+      --brand-dark: #283593;
+      --brand-soft: rgba(63, 81, 181, 0.1);
+      --brand-glow: rgba(63, 81, 181, 0.28);
+      --bg: #F3F5FA;
+      --surface: #FFFFFF;
+      --surface-muted: #F8FAFC;
+      --text: #0F172A;
+      --text-muted: #64748B;
+      --border: #E2E8F0;
+      --success: #10B981;
+      --success-bg: #ECFDF5;
+      --warning: #F59E0B;
+      --warning-bg: #FFFBEB;
+      --danger: #EF4444;
+      --danger-bg: #FEF2F2;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.10);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+
+    /* Layout Shell */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* Top Brand & Ticket Search Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
+      color: #fff;
+      padding: 14px 16px 16px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .brand-title-wrap {
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      opacity: 0.85;
+      font-weight: 500;
+    }
+
+    /* Live Status Pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(8px);
+      flex-shrink: 0;
+    }
+
+    .status-pill.live {
+      background: rgba(16, 185, 129, 0.24);
+      border-color: rgba(167, 243, 208, 0.55);
+      color: #ECFDF5;
+    }
+
+    .status-pill.waiting {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: rgba(253, 230, 138, 0.5);
+      color: #FEF3C7;
+    }
+
+    .status-pill.lost {
+      background: rgba(239, 68, 68, 0.3);
+      border-color: rgba(254, 202, 202, 0.55);
+      color: #FEE2E2;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      position: relative;
+    }
+
+    .status-pill.live .pulse-dot::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+
+    @keyframes ping {
+      75%, 100% {
+        transform: scale(2);
+        opacity: 0;
+      }
+    }
+
+    /* Ticket Search Form */
+    .search-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 5px 5px 5px 12px;
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+    }
+
+    .search-icon {
+      color: var(--brand);
+      flex-shrink: 0;
+      display: flex;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.02em;
+    }
+
+    .search-input::placeholder {
+      color: #94A3B8;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    .clear-btn {
+      border: none;
+      background: #E2E8F0;
+      color: #475569;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .clear-btn.visible {
+      display: flex;
+    }
+
+    .track-btn {
+      border: none;
+      background: var(--brand);
+      color: #fff;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .track-btn:active {
+      transform: scale(0.97);
+    }
+
+    .track-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    /* Main Workspace: Mobile stacked, Desktop 2-col */
+    .main-grid {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      max-width: 1280px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Map Section */
+    .map-section {
+      position: relative;
+      height: 46dvh;
+      min-height: 290px;
+      background: #E2E8F0;
+      overflow: hidden;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .map-floating-controls {
+      position: absolute;
+      right: 12px;
+      bottom: 24px;
+      z-index: 450;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .map-fab {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.96);
+      color: var(--text);
+      box-shadow: var(--shadow-md);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+
+    .map-fab.active {
+      background: var(--brand);
+      color: #fff;
+      border-color: var(--brand);
+    }
+
+    .map-overlay-banner {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 450;
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+    }
+
+    .map-pill-info {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      box-shadow: var(--shadow-sm);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
+
+    /* Details Panel */
+    .details-section {
+      position: relative;
+      z-index: 500;
+      margin-top: -16px;
+      background: var(--bg);
+      border-radius: 22px 22px 0 0;
+      padding: 14px 14px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      background: #CBD5E1;
+      border-radius: 999px;
+      margin: 0 auto 2px;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Hero ETA Card */
+    .eta-hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .eta-label {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .eta-value {
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--brand);
+      line-height: 1.15;
+      margin-top: 2px;
+      letter-spacing: -0.02em;
+    }
+
+    .eta-drop {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 600;
+      margin-top: 2px;
+    }
+
+    .badges-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .metric-box {
+      padding: 9px 12px;
+      border-radius: 14px;
+      text-align: center;
+      background: var(--brand-soft);
+      color: var(--brand);
+      min-width: 68px;
+    }
+
+    .metric-box.solid {
+      background: var(--brand);
+      color: #fff;
+      box-shadow: 0 6px 16px var(--brand-glow);
+    }
+
+    .metric-kicker {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      opacity: 0.8;
+    }
+
+    .metric-val {
+      font-size: 15px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    /* Journey Strip */
+    .journey-strip {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .stop-endpoint {
+      min-width: 0;
+    }
+
+    .stop-endpoint.right {
+      text-align: right;
+    }
+
+    .endpoint-tag {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .endpoint-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .route-arrow {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--brand);
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--brand-soft);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    /* Ticket Meta Row */
+    .meta-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .meta-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #334155;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    /* Section Heading */
+    .section-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .section-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    /* Horizontal Stop Timeline */
+    .timeline-scroll {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 4px 2px 8px;
+      scrollbar-width: thin;
+    }
+
+    .stop-node {
+      flex: 0 0 92px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .stop-dot-wrap {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      border: 2px solid #CBD5E1;
+      background: #fff;
+      color: #94A3B8;
+    }
+
+    .stop-node.passed .stop-dot-wrap {
+      border-color: var(--success);
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .stop-node.current .stop-dot-wrap {
+      border-color: var(--danger);
+      background: var(--danger);
+      color: #fff;
+      box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.2);
+      animation: pulseStop 1.4s infinite;
+    }
+
+    .stop-node.user-drop .stop-dot-wrap {
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+
+    @keyframes pulseStop {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.24); }
+      50% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.08); }
+    }
+
+    .stop-name-guj {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .stop-node.upcoming .stop-name-guj {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .stop-node.current .stop-name-guj {
+      color: var(--danger);
+    }
+
+    .stop-tag {
+      margin-top: 3px;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .stop-eta-time {
+      margin-top: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #F1F5F9;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .stop-node.passed .stop-eta-time {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .stop-node.current .stop-eta-time {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    /* Lifecycle Status Banner */
+    .lifecycle-card {
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      border: 1px solid transparent;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .lifecycle-card.future {
+      background: #EEF2FF;
+      border-color: #C7D2FE;
+      color: #312E81;
+    }
+
+    .lifecycle-card.parking {
+      background: #FFFBEB;
+      border-color: #FDE68A;
+      color: #92400E;
+    }
+
+    .lifecycle-card.completed {
+      background: #F1F5F9;
+      border-color: #CBD5E1;
+      color: #334155;
+    }
+
+    .lifecycle-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: rgba(255, 255, 255, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 18px;
+    }
+
+    .lifecycle-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      margin-bottom: 3px;
+    }
+
+    .lifecycle-desc {
+      font-size: 12px;
+      line-height: 1.45;
+      opacity: 0.92;
+    }
+
+    /* Crew & Actions */
+    .crew-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .crew-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .crew-info {
+      min-width: 0;
+    }
+
+    .crew-name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .crew-role {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .call-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--success-bg);
+      color: var(--success);
+      border: 1px solid rgba(16, 185, 129, 0.25);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+
+    .call-btn.disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    .actions-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .action-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      text-decoration: none;
+      transition: transform 0.12s ease;
+    }
+
+    .action-btn:active {
+      transform: scale(0.98);
+    }
+
+    .action-btn.whatsapp {
+      background: #25D366;
+      border-color: #25D366;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(37, 211, 102, 0.26);
+    }
+
+    /* Empty / Error / Loading States */
+    .state-card {
+      text-align: center;
+      padding: 28px 20px;
+    }
+
+    .state-icon {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 12px;
+      border-radius: 18px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .state-card.error .state-icon {
+      background: var(--danger-bg);
+      color: var(--danger);
+    }
+
+    .state-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .state-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .skeleton {
+      height: 16px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Bus Gallery Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 560px;
+      max-height: 82dvh;
+      overflow-y: auto;
+      background: #fff;
+      border-radius: 24px 24px 0 0;
+      padding: 20px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .modal-close {
+      border: none;
+      background: var(--surface-muted);
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .gallery-img {
+      width: 100%;
+      height: 180px;
+      object-fit: cover;
+      border-radius: 14px;
+      margin-bottom: 12px;
+      background: #F1F5F9;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .tracking-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Leaflet Custom Bus Marker */
+    .bus-marker-pin {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--brand);
+      border: 3px solid #fff;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.32);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      position: relative;
+    }
+
+    .bus-marker-pin::after {
+      content: "";
+      position: absolute;
+      inset: -7px;
+      border-radius: 50%;
+      border: 3px solid var(--brand);
+      opacity: 0.45;
+      animation: ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+
+    /* Desktop Responsive */
+    @media (min-width: 920px) {
+      .topbar-inner {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .search-form {
+        width: 420px;
+      }
+
+      .main-grid {
+        flex-direction: row-reverse;
+        padding: 18px 16px;
+        gap: 18px;
+        height: calc(100dvh - 78px);
+      }
+
+      .map-section {
+        flex: 1;
+        height: 100%;
+        border-radius: 24px;
+        box-shadow: var(--shadow-md);
+        border: 1px solid var(--border);
+      }
+
+      .details-section {
+        width: 430px;
+        flex-shrink: 0;
+        margin-top: 0;
+        border-radius: 24px;
+        background: transparent;
+        box-shadow: none;
+        padding: 0;
+        overflow-y: auto;
+      }
+
+      .sheet-handle {
+        display: none;
+      }
+
+      .modal-backdrop {
+        align-items: center;
+      }
+
+      .modal-sheet {
+        border-radius: 24px;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .crew-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header + Auto-filled Ticket Search -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-row">
+          <div class="brand-left">
+            <div class="brand-logo" id="brandLogo">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 6v6" /><path d="M15 6v6" /><path d="M2 12h19.6" />
+                <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" />
+                <circle cx="7" cy="18" r="2" /><path d="M9 18h5" /><circle cx="16" cy="18" r="2" />
+              </svg>
+            </div>
+            <div class="brand-title-wrap">
+              <div class="brand-name" id="agencyName">Bus Live Tracking</div>
+              <div class="brand-sub" id="tripSubtitle">લાઇવ બસ લોકેશન ટ્રેકર</div>
+            </div>
+          </div>
+          <div class="status-pill" id="statusPill">
+            <span class="pulse-dot"></span>
+            <span id="statusText">READY</span>
+          </div>
+        </div>
+
+        <form class="search-form" id="ticketForm" autocomplete="off">
+          <span class="search-icon" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+              <path d="M13 5v2" /><path d="M13 17v2" /><path d="M13 11v2" />
+            </svg>
+          </span>
+          <input
+            type="text"
+            id="ticketInput"
+            class="search-input"
+            placeholder="ટિકિટ નંબર નાખો (દા.ત. TICK-1042)"
+            aria-label="Ticket Number"
+          />
+          <button type="button" id="clearBtn" class="clear-btn" title="Clear">&times;</button>
+          <button type="submit" id="trackBtn" class="track-btn">
+            <span>Track</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
+            </svg>
+          </button>
+        </form>
+      </div>
+    </header>
+
+    <!-- Main Map + Details -->
+    <main class="main-grid">
+      <!-- Interactive OpenStreetMap -->
+      <section class="map-section">
+        <div id="map"></div>
+        <div class="map-overlay-banner hidden" id="mapBanner">
+          <div class="map-pill-info" id="mapBannerText">Waiting for driver GPS...</div>
+        </div>
+        <div class="map-floating-controls">
+          <button type="button" class="map-fab active" id="btnFollowBus" title="Center on Bus">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="3 11 22 2 13 21 11 13 3 11" />
+            </svg>
+          </button>
+          <button type="button" class="map-fab" id="btnFitRoute" title="Fit Full Route">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="M21 3l-7 7" /><path d="M3 21l7-7" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Details Panel -->
+      <section class="details-section">
+        <div class="sheet-handle"></div>
+
+        <!-- Initial Prompt State -->
+        <div class="card state-card" id="statePrompt">
+          <div class="state-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect width="5" height="5" x="3" y="3" rx="1" /><rect width="5" height="5" x="16" y="3" rx="1" />
+              <rect width="5" height="5" x="3" y="16" rx="1" /><path d="M21 16h-3a2 2 0 0 0-2 2v3" />
+              <path d="M21 21v.01" /><path d="M12 7v3a2 2 0 0 1-2 2H7" /><path d="M3 12h.01" />
+              <path d="M12 3h.01" /><path d="M12 16v.01" /><path d="M16 12h1" /><path d="M21 12v.01" /><path d="M12 21v-1" />
+            </svg>
+          </div>
+          <div class="state-title">તમારી બસ લાઇવ ટ્રેક કરો</div>
+          <div class="state-desc">
+            ઉપર બોક્સમાં તમારો <strong>Ticket Number</strong> (દા.ત. <code>TICK-1042</code>) નાખીને <strong>Track</strong> દબાવો.
+          </div>
+        </div>
+
+        <!-- Loading Skeleton State -->
+        <div class="card hidden" id="stateLoading">
+          <div class="skeleton" style="width: 42%; margin-bottom: 12px;"></div>
+          <div class="skeleton" style="width: 75%; height: 28px; margin-bottom: 14px;"></div>
+          <div class="skeleton" style="width: 100%; height: 48px;"></div>
+        </div>
+
+        <!-- Error State -->
+        <div class="card state-card error hidden" id="stateError">
+          <div class="state-icon">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+          </div>
+          <div class="state-title" id="errorTitle">ટિકિટ મળી નથી</div>
+          <div class="state-desc" id="errorDesc">કૃપા કરીને તમારો ટિકિટ નંબર ચકાસો અને ફરી પ્રયાસ કરો.</div>
+        </div>
+
+        <!-- Active Tracking Cards -->
+        <div id="trackingContent" class="tracking-stack hidden">
+          <!-- Trip Lifecycle Status Banner (Future / At Parking / Completed) -->
+          <div class="lifecycle-card hidden" id="lifecycleBanner">
+            <div class="lifecycle-icon" id="lifecycleIcon">🚌</div>
+            <div>
+              <div class="lifecycle-title" id="lifecycleTitle">Status</div>
+              <div class="lifecycle-desc" id="lifecycleDesc"></div>
+            </div>
+          </div>
+
+          <!-- ETA + Seat + Journey Card -->
+          <div class="card">
+            <div class="eta-hero">
+              <div>
+                <div class="eta-label">ESTIMATED ARRIVAL (ETA)</div>
+                <div class="eta-value" id="etaText">Calculating...</div>
+                <div class="eta-drop" id="etaDropText">Drop point</div>
+              </div>
+              <div class="badges-right">
+                <div class="metric-box" id="speedBox">
+                  <div class="metric-kicker">SPEED</div>
+                  <div class="metric-val" id="speedText">0 km/h</div>
+                </div>
+                <div class="metric-box solid">
+                  <div class="metric-kicker">SEAT</div>
+                  <div class="metric-val" id="seatText">—</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="journey-strip">
+              <div class="stop-endpoint">
+                <div class="endpoint-tag">Boarding</div>
+                <div class="endpoint-name" id="boardingText">—</div>
+              </div>
+              <div class="route-arrow">
+                <span>&rarr;</span>
+              </div>
+              <div class="stop-endpoint right">
+                <div class="endpoint-tag">Drop</div>
+                <div class="endpoint-name" id="dropText">—</div>
+              </div>
+            </div>
+
+            <div class="meta-chips">
+              <span class="meta-chip" id="passengerChip">👤 Passenger</span>
+              <span class="meta-chip" id="busChip">🚌 Bus</span>
+              <span class="meta-chip" id="gpsTimeChip">🕒 GPS: Waiting</span>
+            </div>
+          </div>
+
+          <!-- Route Timeline Card -->
+          <div class="card">
+            <div class="section-title">
+              <span>Route Timeline (રૂટ સ્ટોપ્સ)</span>
+              <span class="section-sub" id="routeNameText"></span>
+            </div>
+            <div class="timeline-scroll" id="timelineScroll"></div>
+          </div>
+
+          <!-- Crew & Quick Actions Card -->
+          <div class="card">
+            <div class="section-title">
+              <span>Crew & Quick Actions</span>
+              <span class="section-sub" id="ticketBadgeText"></span>
+            </div>
+
+            <div class="crew-grid">
+              <div class="crew-card">
+                <div class="crew-info">
+                  <div class="crew-name" id="driverName">Driver</div>
+                  <div class="crew-role">Driver</div>
+                </div>
+                <a class="call-btn disabled" id="driverCallBtn" href="#" title="Call Driver">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                  </svg>
+                </a>
+              </div>
+              <div class="crew-card">
+                <div class="crew-info">
+                  <div class="crew-name" id="conductorName">Conductor</div>
+                  <div class="crew-role">Conductor</div>
+                </div>
+                <a class="call-btn disabled" id="conductorCallBtn" href="#" title="Call Conductor">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+
+            <div class="actions-row">
+              <button type="button" class="action-btn" id="btnBusPhotos">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                  <circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                </svg>
+                <span>Bus Photos</span>
+              </button>
+              <a class="action-btn whatsapp" id="btnShareWa" href="#" target="_blank" rel="noopener noreferrer">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                </svg>
+                <span>Share Live Link</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Bus Gallery Modal -->
+  <div class="modal-backdrop" id="galleryModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <strong style="font-size: 16px;">Bus Gallery (બસ ફોટો)</strong>
+        <button type="button" class="modal-close" id="closeGallery">&times;</button>
+      </div>
+      <div id="galleryBody"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getDatabase, ref, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
+    const firebaseConfig = {
+      apiKey: "AIzaSyDTwJc24_jqSQ_Q3H8y8ToOv7e4WcrGHvA",
+      authDomain: "building-guard-app.firebaseapp.com",
+      databaseURL: "https://building-guard-app-default-rtdb.firebaseio.com",
+      projectId: "building-guard-app",
+      storageBucket: "building-guard-app.firebasestorage.app",
+      messagingSenderId: "692713078513",
+      appId: "1:692713078513:web:997a3b7ef1bc532310b350",
+      measurementId: "G-Y7VNBYJHYV"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    // Named Firestore database used by Flutter app (FirestoreService.database)
+    const db = getFirestore(app, "bus-service");
+    const rtdb = getDatabase(app);
+
+    // 2. Fallback Seed Data (Matches SeedDataService when Firestore route/bus/staff doc is absent)
+    const FALLBACK_ROUTES = {
+      RT001: {
+        id: "RT001",
+        name: "Surat - Bardoli - Vyara",
+        stops: [
+          { id: "S1", name: "Surat Central", nameGuj: "સુરત સેન્ટ્રલ", latitude: 21.1702, longitude: 72.8311, orderIndex: 0, isBoardingPoint: true },
+          { id: "S2", name: "Adajan", nameGuj: "અડાજણ", latitude: 21.1950, longitude: 72.7930, orderIndex: 1, isBoardingPoint: true },
+          { id: "S3", name: "Varachha", nameGuj: "વરાછા", latitude: 21.2147, longitude: 72.8777, orderIndex: 2, isBoardingPoint: true },
+          { id: "S4", name: "Katargam", nameGuj: "કતારગામ", latitude: 21.2270, longitude: 72.8330, orderIndex: 3, isBoardingPoint: true },
+          { id: "S5", name: "Udhna", nameGuj: "ઉધના", latitude: 21.1620, longitude: 72.8500, orderIndex: 4, isBoardingPoint: true },
+          { id: "S6", name: "Kamrej", nameGuj: "કામરેજ", latitude: 21.2700, longitude: 72.9600, orderIndex: 5 },
+          { id: "S7", name: "Bardoli", nameGuj: "બારડોલી", latitude: 21.1220, longitude: 73.1110, orderIndex: 6, isDropPoint: true },
+          { id: "S8", name: "Vyara", nameGuj: "વ્યારા", latitude: 21.1100, longitude: 73.3900, orderIndex: 7, isDropPoint: true },
+          { id: "S9", name: "Mahuva", nameGuj: "મહુવા", latitude: 21.0830, longitude: 73.1300, orderIndex: 8, isDropPoint: true }
+        ]
+      },
+      SURAT_RIRAMPUR: {
+        id: "SURAT_RIRAMPUR",
+        name: "Surat - Rirampur Express",
+        stops: [
+          { id: "SR01", name: "Vadla Parking (Katargam, Surat)", nameGuj: "વડલા પાર્કિંગ (કતારગામ, સુરત)", latitude: 21.2294, longitude: 72.8258, orderIndex: 0, isBoardingPoint: true },
+          { id: "SR02", name: "Gajera Circle", nameGuj: "ગજેરા સર્કલ", latitude: 21.2238, longitude: 72.8439, orderIndex: 1, isBoardingPoint: true },
+          { id: "SR03", name: "Vallabhacharya Marg", nameGuj: "વલ્લભાચાર્ય માર્ગ", latitude: 21.2185, longitude: 72.8490, orderIndex: 2, isBoardingPoint: true },
+          { id: "SR04", name: "Hirabaug", nameGuj: "હીરાબાગ", latitude: 21.2091, longitude: 72.8552, orderIndex: 3, isBoardingPoint: true },
+          { id: "SR05", name: "Kapodra", nameGuj: "કાપોદ્રા", latitude: 21.2064, longitude: 72.8645, orderIndex: 4, isBoardingPoint: true },
+          { id: "SR06", name: "Nana Varachha", nameGuj: "નાના વરાછા", latitude: 21.2037, longitude: 72.8752, orderIndex: 5, isBoardingPoint: true },
+          { id: "SR07", name: "Sarthana", nameGuj: "સરથાણા", latitude: 21.2215, longitude: 72.9015, orderIndex: 6, isBoardingPoint: true },
+          { id: "SR08", name: "Shyam Dham Mandir", nameGuj: "શ્યામધામ મંદિર", latitude: 21.2260, longitude: 72.9095, orderIndex: 7, isBoardingPoint: true },
+          { id: "SR09", name: "Sagvadi", nameGuj: "સાગવાડી", latitude: 21.2330, longitude: 72.9165, orderIndex: 8, isBoardingPoint: true },
+          { id: "SR10", name: "Valak Patiya", nameGuj: "વલાક પાટિયા", latitude: 21.2410, longitude: 72.9230, orderIndex: 9, isBoardingPoint: true },
+          { id: "SR11", name: "Laskana", nameGuj: "લસકાણા", latitude: 21.2505, longitude: 72.9325, orderIndex: 10, isBoardingPoint: true },
+          { id: "SR12", name: "Diamond Nagar", nameGuj: "ડાયમંડ નગર", latitude: 21.2555, longitude: 72.9385, orderIndex: 11, isBoardingPoint: true },
+          { id: "SR13", name: "Pasodra Patiya", nameGuj: "પાસોદરા પાટિયા", latitude: 21.2615, longitude: 72.9460, orderIndex: 12, isBoardingPoint: true },
+          { id: "SR14", name: "Kamrej", nameGuj: "કામરેજ", latitude: 21.2687, longitude: 72.9648, orderIndex: 13, isBoardingPoint: true },
+          { id: "SR15", name: "Bharuch", nameGuj: "ભરૂચ", latitude: 21.7247, longitude: 73.0189, orderIndex: 14, isDropPoint: true },
+          { id: "SR16", name: "Vadodara", nameGuj: "વડોદરા", latitude: 22.3072, longitude: 73.1812, orderIndex: 15, isDropPoint: true },
+          { id: "SR17", name: "Tarapur", nameGuj: "તારાપુર", latitude: 22.4831, longitude: 72.6586, orderIndex: 16, isDropPoint: true },
+          { id: "SR18", name: "Vataman", nameGuj: "વાટામણ", latitude: 22.4285, longitude: 72.5194, orderIndex: 17, isDropPoint: true },
+          { id: "SR19", name: "Bagodra", nameGuj: "બગોદરા", latitude: 22.3789, longitude: 72.2611, orderIndex: 18, isDropPoint: true },
+          { id: "SR20", name: "Dhandhuka", nameGuj: "ધંધુકા", latitude: 22.3688, longitude: 71.9845, orderIndex: 19, isDropPoint: true },
+          { id: "SR21", name: "Pipli", nameGuj: "પીપળી", latitude: 22.3551, longitude: 71.8624, orderIndex: 20, isDropPoint: true },
+          { id: "SR22", name: "Atkot", nameGuj: "આટકોટ", latitude: 22.0012, longitude: 71.1895, orderIndex: 21, isDropPoint: true },
+          { id: "SR23", name: "Babra", nameGuj: "બાબરા", latitude: 21.8494, longitude: 71.3039, orderIndex: 22, isDropPoint: true },
+          { id: "SR24", name: "Vavdi", nameGuj: "વાવડી", latitude: 21.8021, longitude: 71.2115, orderIndex: 23, isDropPoint: true },
+          { id: "SR25", name: "Mota Devaliya", nameGuj: "મોટા દેવળીયા", latitude: 21.7612, longitude: 71.1215, orderIndex: 24, isDropPoint: true },
+          { id: "SR26", name: "Rirampur", nameGuj: "રામપુર", latitude: 21.7015, longitude: 71.0152, orderIndex: 25, isDropPoint: true }
+        ]
+      }
+    };
+
+    const FALLBACK_BUS = {
+      busNumber: "GJ-05-AB-1234",
+      exteriorPhotoUrl: "https://images.unsplash.com/photo-1544620305-c4d4b122a993?w=800",
+      interiorPhotoUrl: "https://images.unsplash.com/photo-1570125909232-e097763bc976?w=800",
+      berthPhotoUrls: []
+    };
+
+    // 3. DOM Elements
+    const el = {
+      form: document.getElementById("ticketForm"),
+      input: document.getElementById("ticketInput"),
+      clearBtn: document.getElementById("clearBtn"),
+      trackBtn: document.getElementById("trackBtn"),
+      agencyName: document.getElementById("agencyName"),
+      tripSubtitle: document.getElementById("tripSubtitle"),
+      brandLogo: document.getElementById("brandLogo"),
+      statusPill: document.getElementById("statusPill"),
+      statusText: document.getElementById("statusText"),
+      mapBanner: document.getElementById("mapBanner"),
+      mapBannerText: document.getElementById("mapBannerText"),
+      btnFollowBus: document.getElementById("btnFollowBus"),
+      btnFitRoute: document.getElementById("btnFitRoute"),
+      statePrompt: document.getElementById("statePrompt"),
+      stateLoading: document.getElementById("stateLoading"),
+      stateError: document.getElementById("stateError"),
+      errorTitle: document.getElementById("errorTitle"),
+      errorDesc: document.getElementById("errorDesc"),
+      trackingContent: document.getElementById("trackingContent"),
+      lifecycleBanner: document.getElementById("lifecycleBanner"),
+      lifecycleIcon: document.getElementById("lifecycleIcon"),
+      lifecycleTitle: document.getElementById("lifecycleTitle"),
+      lifecycleDesc: document.getElementById("lifecycleDesc"),
+      etaText: document.getElementById("etaText"),
+      etaDropText: document.getElementById("etaDropText"),
+      speedText: document.getElementById("speedText"),
+      seatText: document.getElementById("seatText"),
+      boardingText: document.getElementById("boardingText"),
+      dropText: document.getElementById("dropText"),
+      passengerChip: document.getElementById("passengerChip"),
+      busChip: document.getElementById("busChip"),
+      gpsTimeChip: document.getElementById("gpsTimeChip"),
+      routeNameText: document.getElementById("routeNameText"),
+      timelineScroll: document.getElementById("timelineScroll"),
+      ticketBadgeText: document.getElementById("ticketBadgeText"),
+      driverName: document.getElementById("driverName"),
+      conductorName: document.getElementById("conductorName"),
+      driverCallBtn: document.getElementById("driverCallBtn"),
+      conductorCallBtn: document.getElementById("conductorCallBtn"),
+      btnBusPhotos: document.getElementById("btnBusPhotos"),
+      btnShareWa: document.getElementById("btnShareWa"),
+      galleryModal: document.getElementById("galleryModal"),
+      closeGallery: document.getElementById("closeGallery"),
+      galleryBody: document.getElementById("galleryBody"),
+      metaThemeColor: document.getElementById("metaThemeColor")
+    };
+
+    // 4. App State
+    let map = null;
+    let routeLayer = null;
+    let stopsLayer = null;
+    let busMarker = null;
+    let isFollowingBus = true;
+    let activeRtdbRef = null;
+    let activeRtdbUnsubscribe = null;
+    let animFrameId = null;
+
+    let currentTicket = null;
+    let currentTrip = null;
+    let currentRoute = null;
+    let currentBus = null;
+    let currentPos = null;
+    let prevPos = null;
+    let currentSpeedKmh = 0;
+    let liveRtdbStatus = null;
+    let liveDepartedAt = null;
+    let liveCompletedAt = null;
+    let isGpsLost = false;
+    let currentEtaStr = "Calculating...";
+
+    // 5. Utilities
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function safeHttpUrl(url) {
+      if (!url || typeof url !== "string") return "";
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
+      } catch {
+        return "";
+      }
+    }
+
+    function safeTelUrl(phone) {
+      if (!phone || typeof phone !== "string") return "";
+      const cleaned = phone.replace(/[^0-9+]/g, "");
+      return cleaned.length >= 6 ? `tel:${cleaned}` : "";
+    }
+
+    function applyBrandColor(hex) {
+      if (!hex || !/^#?[0-9A-Fa-f]{6}$/.test(hex)) return;
+      const cleanHex = hex.startsWith("#") ? hex : `#${hex}`;
+      const num = parseInt(cleanHex.slice(1), 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      const dark = `rgb(${Math.max(0, r - 35)}, ${Math.max(0, g - 35)}, ${Math.max(0, b - 35)})`;
+
+      const root = document.documentElement.style;
+      root.setProperty("--brand", cleanHex);
+      root.setProperty("--brand-dark", dark);
+      root.setProperty("--brand-soft", `rgba(${r}, ${g}, ${b}, 0.11)`);
+      root.setProperty("--brand-glow", `rgba(${r}, ${g}, ${b}, 0.28)`);
+      if (el.metaThemeColor) el.metaThemeColor.setAttribute("content", cleanHex);
+    }
+
+    function setStatus(mode, text) {
+      el.statusPill.className = "status-pill";
+      if (mode) el.statusPill.classList.add(mode);
+      el.statusText.textContent = text;
+    }
+
+    function showView(view) {
+      el.statePrompt.classList.toggle("hidden", view !== "prompt");
+      el.stateLoading.classList.toggle("hidden", view !== "loading");
+      el.stateError.classList.toggle("hidden", view !== "error");
+      el.trackingContent.classList.toggle("hidden", view !== "tracking");
+    }
+
+    function showError(title, desc) {
+      el.errorTitle.textContent = title;
+      el.errorDesc.textContent = desc;
+      setStatus("lost", "NOT FOUND");
+      showView("error");
+    }
+
+    // Haversine matching lib/core/services/eta_service.dart
+    function distanceKm(lat1, lng1, lat2, lng2) {
+      const R = 6371.0;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatEta(minutes) {
+      if (minutes <= 0) return "Arrived";
+      if (minutes < 60) return `${minutes} mins`;
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      return m > 0 ? `${h} hr ${m} mins` : `${h} hr`;
+    }
+
+    function formatClockTime(dateObj) {
+      if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "—";
+      const h = dateObj.getHours() % 12 || 12;
+      const m = String(dateObj.getMinutes()).padStart(2, "0");
+      const ampm = dateObj.getHours() >= 12 ? "PM" : "AM";
+      return `${h}:${m} ${ampm}`;
+    }
+
+    function formatDateTime(dateObj) {
+      if (!(dateObj instanceof Date) || Number.isNaN(dateObj.getTime())) return "";
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${d} ${months[dateObj.getMonth()]} ${dateObj.getFullYear()}, ${formatClockTime(dateObj)}`;
+    }
+
+    function formatCountdown(targetDate, nowDate) {
+      const diffMs = targetDate.getTime() - nowDate.getTime();
+      if (diffMs <= 0) return "ટૂંક સમયમાં";
+      const totalMins = Math.floor(diffMs / 60000);
+      const days = Math.floor(totalMins / (60 * 24));
+      const hours = Math.floor((totalMins % (60 * 24)) / 60);
+      const mins = totalMins % 60;
+      if (days > 0) return `${days} દિવસ ${hours} કલાક`;
+      if (hours > 0) return `${hours} કલાક ${mins} મિનિટ`;
+      return `${mins} મિનિટ`;
+    }
+
+    const BASELINE_SPEED_KMH = 45.0;
+    const STATIONARY_FALLBACK_SPEED_KMH = 42.0;
+    const ROAD_FACTOR = 1.18;
+    const DWELL_MINS_PER_STOP = 2;
+
+    function effectiveSpeedKmh(liveSpeed) {
+      if (typeof liveSpeed === "number" && Number.isFinite(liveSpeed) && liveSpeed > 10.0) {
+        return Math.min(85.0, Math.max(18.0, 0.65 * liveSpeed + 0.35 * BASELINE_SPEED_KMH));
+      }
+      return STATIONARY_FALLBACK_SPEED_KMH;
+    }
+
+    function distanceBetweenStops(stops, startIdx, endIdx) {
+      let total = 0;
+      for (let i = startIdx; i < endIdx && i < stops.length - 1; i++) {
+        total += distanceKm(stops[i].latitude, stops[i].longitude, stops[i + 1].latitude, stops[i + 1].longitude);
+      }
+      return total;
+    }
+
+    function projectBusOntoRoute(busLat, busLng, sortedStops) {
+      let closestIdx = 0;
+      let minStopDist = Infinity;
+      for (let i = 0; i < sortedStops.length; i++) {
+        const d = distanceKm(busLat, busLng, sortedStops[i].latitude, sortedStops[i].longitude);
+        if (d < minStopDist) {
+          minStopDist = d;
+          closestIdx = i;
+        }
+      }
+
+      if (sortedStops.length <= 1) {
+        return { segmentIndex: 0, nextStopIndex: 0, atStopIndex: minStopDist <= 0.8 ? 0 : null };
+      }
+
+      let bestSeg = 0;
+      let bestPerpDist = Infinity;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+
+      for (let i = 0; i < sortedStops.length - 1; i++) {
+        const a = sortedStops[i];
+        const b = sortedStops[i + 1];
+        const kx = 111.32 * Math.cos(toRad(a.latitude));
+        const ky = 110.574;
+        const abx = (b.longitude - a.longitude) * kx;
+        const aby = (b.latitude - a.latitude) * ky;
+        const apx = (busLng - a.longitude) * kx;
+        const apy = (busLat - a.latitude) * ky;
+        const abLenSq = abx * abx + aby * aby;
+        const t = abLenSq > 1e-9 ? Math.min(1, Math.max(0, (apx * abx + apy * aby) / abLenSq)) : 0;
+        const dist = Math.hypot(apx - t * abx, apy - t * aby);
+        if (dist < bestPerpDist) {
+          bestPerpDist = dist;
+          bestSeg = i;
+        }
+      }
+
+      const atStop = minStopDist <= 0.8 ? closestIdx : null;
+      const nextStopIndex = atStop !== null
+        ? Math.min(sortedStops.length - 1, atStop + 1)
+        : Math.min(sortedStops.length - 1, bestSeg + 1);
+
+      return { segmentIndex: bestSeg, nextStopIndex, atStopIndex: atStop };
+    }
+
+    function predictStopEtas(sortedStops, busPos, liveSpeed, referenceStartTime, isCompleted) {
+      if (!sortedStops.length) return [];
+      const now = new Date();
+
+      if (isCompleted) {
+        return sortedStops.map((stop) => ({
+          stop,
+          status: "passed",
+          distanceKm: 0,
+          etaMinutes: null,
+          estimatedArrival: null
+        }));
+      }
+
+      if (!busPos) {
+        const start = referenceStartTime && !Number.isNaN(referenceStartTime.getTime())
+          ? referenceStartTime
+          : now;
+        return sortedStops.map((stop, i) => {
+          const roadKm = typeof stop.distanceFromOriginKm === "number"
+            ? stop.distanceFromOriginKm
+            : distanceBetweenStops(sortedStops, 0, i) * ROAD_FACTOR;
+          const mins = typeof stop.estimatedMinutesFromOrigin === "number"
+            ? stop.estimatedMinutesFromOrigin
+            : (i === 0
+              ? 0
+              : Math.max(1, Math.round((roadKm / BASELINE_SPEED_KMH) * 60) + (i - 1) * DWELL_MINS_PER_STOP));
+          return {
+            stop,
+            status: "upcoming",
+            distanceKm: roadKm,
+            etaMinutes: mins,
+            estimatedArrival: new Date(start.getTime() + mins * 60000)
+          };
+        });
+      }
+
+      const proj = projectBusOntoRoute(busPos.lat, busPos.lng, sortedStops);
+      const speed = effectiveSpeedKmh(liveSpeed);
+      const stationaryBuffer = typeof liveSpeed === "number" && liveSpeed <= 5.0 ? 2 : 0;
+
+      return sortedStops.map((stop, i) => {
+        let status = "upcoming";
+        if (proj.atStopIndex !== null) {
+          if (i < proj.atStopIndex) status = "passed";
+          else if (i === proj.atStopIndex) status = "current";
+        } else if (i <= proj.segmentIndex) {
+          status = "passed";
+        }
+
+        if (status === "passed") {
+          return { stop, status, distanceKm: 0, etaMinutes: null, estimatedArrival: null };
+        }
+        if (status === "current") {
+          return { stop, status, distanceKm: 0, etaMinutes: 0, estimatedArrival: now };
+        }
+
+        const nextIdx = proj.nextStopIndex;
+        let rawKm;
+        if (i <= nextIdx) {
+          rawKm = distanceKm(busPos.lat, busPos.lng, stop.latitude, stop.longitude);
+        } else {
+          rawKm = distanceKm(busPos.lat, busPos.lng, sortedStops[nextIdx].latitude, sortedStops[nextIdx].longitude) +
+            distanceBetweenStops(sortedStops, nextIdx, i);
+        }
+        const roadKm = rawKm * ROAD_FACTOR;
+        const intermediateStops = Math.max(0, i - nextIdx);
+        const etaMinutes = Math.max(
+          1,
+          Math.round((roadKm / speed) * 60) +
+            intermediateStops * DWELL_MINS_PER_STOP +
+            (rawKm > 0.5 ? stationaryBuffer : 0)
+        );
+        return {
+          stop,
+          status,
+          distanceKm: roadKm,
+          etaMinutes,
+          estimatedArrival: new Date(now.getTime() + etaMinutes * 60000)
+        };
+      });
+    }
+
+    function getTripTrackingPhase() {
+      const effectiveStatus = (liveRtdbStatus || currentTrip?.status || "scheduled").toLowerCase().trim();
+      if (effectiveStatus === "completed") return "completed";
+      if (effectiveStatus === "live") return "live";
+
+      const start = currentTrip?.startDateTime ? new Date(currentTrip.startDateTime) : null;
+      if (start && !Number.isNaN(start.getTime())) {
+        const now = new Date();
+        const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diffHours = (start.getTime() - now.getTime()) / 3600000;
+        if (startDay.getTime() > today.getTime() && diffHours >= 8) {
+          return "futureScheduled";
+        }
+      }
+      return "atParking";
+    }
+
+    function formatTimeAgo(iso) {
+      if (!iso) return "Just now";
+      const t = new Date(iso).getTime();
+      if (Number.isNaN(t)) return "Live";
+      const diffSec = Math.max(0, Math.floor((Date.now() - t) / 1000));
+      if (diffSec < 15) return "Just now";
+      if (diffSec < 60) return `${diffSec}s ago`;
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `${mins}m ago`;
+      return `${Math.floor(mins / 60)}h ago`;
+    }
+
+    // 6. Map Initialization & Rendering
+    function initMap() {
+      if (map) return;
+      map = L.map("map", {
+        zoomControl: false,
+        attributionControl: true
+      }).setView([21.205, 72.86], 11);
+
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap"
+      }).addTo(map);
+
+      routeLayer = L.layerGroup().addTo(map);
+      stopsLayer = L.layerGroup().addTo(map);
+
+      map.on("dragstart zoomstart", (e) => {
+        // If user interacts manually, pause auto-follow
+        if (e.originalEvent) {
+          isFollowingBus = false;
+          el.btnFollowBus.classList.remove("active");
+        }
+      });
+    }
+
+    function createBusIcon() {
+      return L.divIcon({
+        className: "",
+        iconSize: [46, 46],
+        iconAnchor: [23, 23],
+        html: `
+          <div class="bus-marker-pin">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/>
+              <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/>
+              <circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>
+            </svg>
+          </div>`
+      });
+    }
+
+    function drawRouteOnMap(route) {
+      initMap();
+      routeLayer.clearLayers();
+      stopsLayer.clearLayers();
+
+      const stops = (route?.stops || []).slice().sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+      if (!stops.length) return;
+
+      const latlngs = Array.isArray(route?.polylinePoints) && route.polylinePoints.length >= 2
+        ? route.polylinePoints.map((p) => [p.lat, p.lng])
+        : stops.map((s) => [s.latitude, s.longitude]);
+      const brandColor = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#3F51B5";
+
+      L.polyline(latlngs, {
+        color: brandColor,
+        weight: 5,
+        opacity: 0.68,
+        lineJoin: "round"
+      }).addTo(routeLayer);
+
+      const dropName = (currentTicket?.dropPoint || "").trim();
+      const boardName = (currentTicket?.boardingPoint || "").trim();
+
+      stops.forEach((s) => {
+        const isUserStop = (s.nameGuj && (s.nameGuj === dropName || s.nameGuj === boardName)) ||
+          (s.name && (s.name === dropName || s.name === boardName));
+
+        const marker = L.circleMarker([s.latitude, s.longitude], {
+          radius: isUserStop ? 8 : 5,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: isUserStop ? brandColor : "#EF4444",
+          fillOpacity: 1
+        }).addTo(stopsLayer);
+
+        marker.bindPopup(
+          `<strong>${escapeHtml(s.nameGuj || s.name)}</strong><br><span style="color:#64748B;font-size:11px;">${escapeHtml(s.name)}</span>`
+        );
+      });
+
+      if (!currentPos) {
+        map.fitBounds(latlngs, { padding: [36, 36] });
+      }
+    }
+
+    function animateBusMarker(targetLat, targetLng) {
+      initMap();
+      const target = [targetLat, targetLng];
+
+      if (!busMarker) {
+        prevPos = { lat: targetLat, lng: targetLng };
+        currentPos = { lat: targetLat, lng: targetLng };
+        busMarker = L.marker(target, { icon: createBusIcon(), zIndexOffset: 1000 }).addTo(map);
+        if (isFollowingBus) {
+          map.setView(target, 14, { animate: true });
+        }
+        return;
+      }
+
+      if (currentPos && currentPos.lat === targetLat && currentPos.lng === targetLng) {
+        return;
+      }
+
+      const startLat = currentPos ? currentPos.lat : targetLat;
+      const startLng = currentPos ? currentPos.lng : targetLng;
+      prevPos = { lat: startLat, lng: startLng };
+      currentPos = { lat: targetLat, lng: targetLng };
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      const duration = 1400;
+      const startTime = performance.now();
+
+      function step(now) {
+        const progress = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const lat = startLat + (targetLat - startLat) * eased;
+        const lng = startLng + (targetLng - startLng) * eased;
+        busMarker.setLatLng([lat, lng]);
+        if (isFollowingBus && progress === 1) {
+          map.panTo([lat, lng], { animate: true });
+        }
+        if (progress < 1) {
+          animFrameId = requestAnimationFrame(step);
+        }
+      }
+
+      animFrameId = requestAnimationFrame(step);
+    }
+
+    // 7. Lifecycle Banner, Timeline & Dynamic ETA Updates
+    function renderLifecycleBanner(phase) {
+      el.lifecycleBanner.className = "lifecycle-card hidden";
+      if (phase === "live") return;
+
+      const start = currentTrip?.startDateTime ? new Date(currentTrip.startDateTime) : null;
+      const startStr = start ? formatDateTime(start) : "";
+
+      if (phase === "futureScheduled") {
+        const countdown = start ? formatCountdown(start, new Date()) : "";
+        el.lifecycleBanner.className = "lifecycle-card future";
+        el.lifecycleIcon.textContent = "📅";
+        el.lifecycleTitle.textContent = "આ ટ્રિપ ભવિષ્યની તારીખ માટે છે";
+        el.lifecycleDesc.textContent =
+          `તમારી બસ ${startStr || "નિર્ધારિત સમયે"} ઉપડવાની છે${countdown ? ` (બાકી સમય: ${countdown})` : ""}. ` +
+          "ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે અહીં લાઇવ ટ્રેકિંગ ચાલુ થઈ જશે.";
+      } else if (phase === "atParking") {
+        el.lifecycleBanner.className = "lifecycle-card parking";
+        el.lifecycleIcon.textContent = "🅿️";
+        el.lifecycleTitle.textContent = "બસ હજી પાર્કિંગમાંથી ઉપડી નથી";
+        el.lifecycleDesc.textContent =
+          "બસ હાલ પાર્કિંગમાં છે. ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે અહીં લાઇવ લોકેશન અને દરેક સ્ટોપનો અંદાજિત સમય દેખાશે." +
+          (startStr ? ` (નિર્ધારિત સમય: ${startStr})` : "");
+      } else if (phase === "completed") {
+        const compStr = liveCompletedAt
+          ? formatDateTime(new Date(liveCompletedAt))
+          : (currentTrip?.completedAt ? formatDateTime(new Date(currentTrip.completedAt)) : "");
+        el.lifecycleBanner.className = "lifecycle-card completed";
+        el.lifecycleIcon.textContent = "✅";
+        el.lifecycleTitle.textContent = "આ ટ્રિપ પૂર્ણ થઈ ગઈ છે";
+        el.lifecycleDesc.textContent =
+          `તમારી મુસાફરી પૂરી થઈ ચૂકી છે${compStr ? ` (${compStr})` : ""}. વધુ મદદ માટે નીચે આપેલ ડ્રાઇવર/કંડક્ટર નંબર પર સંપર્ક કરી શકો છો.`;
+      }
+    }
+
+    function updateEtaAndTimeline() {
+      const phase = getTripTrackingPhase();
+      renderLifecycleBanner(phase);
+
+      const stops = (currentRoute?.stops || []).slice().sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+      const dropName = (currentTicket?.dropPoint || "").trim();
+      const refStart = currentTrip?.startDateTime ? new Date(currentTrip.startDateTime) : new Date();
+      const predictions = predictStopEtas(
+        stops,
+        phase === "live" ? currentPos : null,
+        currentSpeedKmh,
+        refStart,
+        phase === "completed"
+      );
+
+      const dropPred =
+        predictions.find((p) => p.stop.nameGuj === dropName || p.stop.name === dropName) ||
+        predictions.filter((p) => p.stop.isDropPoint).slice(-1)[0] ||
+        predictions[predictions.length - 1];
+
+      if (phase === "completed") {
+        currentEtaStr = "Completed";
+        el.etaText.textContent = "Completed";
+        el.etaDropText.textContent = "ટ્રિપ પૂર્ણ થઈ ગઈ છે";
+        setStatus("lost", "COMPLETED");
+        el.mapBanner.classList.remove("hidden");
+        el.mapBannerText.textContent = "✅ આ ટ્રિપ પૂર્ણ થઈ ગઈ છે";
+      } else if (phase === "futureScheduled" || phase === "atParking") {
+        const expectedClock = dropPred?.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "Scheduled";
+        currentEtaStr = expectedClock;
+        el.etaText.textContent = expectedClock;
+        el.etaDropText.textContent = dropName
+          ? `Expected at ${dropName}`
+          : "અંદાજિત પહોંચવાનો સમય";
+        setStatus("waiting", phase === "futureScheduled" ? "UPCOMING" : "AT PARKING");
+        el.mapBanner.classList.remove("hidden");
+        el.mapBannerText.textContent = phase === "futureScheduled"
+          ? `📅 ટ્રિપ ${formatDateTime(refStart)} એ ઉપડશે`
+          : "🅿️ બસ હજી પાર્કિંગમાં છે — ઉપડવાની રાહ જોવાઈ રહી છે";
+      } else if (currentPos && dropPred) {
+        if (dropPred.status === "passed") {
+          currentEtaStr = "Passed";
+          el.etaText.textContent = "Passed";
+          el.etaDropText.textContent = `${dropName || dropPred.stop.nameGuj} પસાર થઈ ગયું છે`;
+        } else if (dropPred.status === "current") {
+          currentEtaStr = "Arrived";
+          el.etaText.textContent = "Arrived";
+          el.etaDropText.textContent = `બસ હાલ ${dropName || dropPred.stop.nameGuj} પર છે`;
+        } else {
+          currentEtaStr = formatEta(dropPred.etaMinutes);
+          const clock = dropPred.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "";
+          el.etaText.textContent = currentEtaStr;
+          el.etaDropText.textContent =
+            `${dropPred.distanceKm.toFixed(1)} km to ${dropName || dropPred.stop.nameGuj || dropPred.stop.name}` +
+            (clock ? ` • Est. ${clock}` : "");
+        }
+      } else {
+        const fallbackClock = dropPred?.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "";
+        currentEtaStr = "Waiting GPS";
+        el.etaText.textContent = "Waiting GPS";
+        el.etaDropText.textContent = dropName
+          ? `to ${dropName}${fallbackClock ? ` • Est. ~${fallbackClock}` : ""}`
+          : "Driver will start GPS soon";
+      }
+
+      // Render Timeline with dynamic stop-by-stop predicted times
+      el.timelineScroll.innerHTML = "";
+      predictions.forEach((pred) => {
+        const stop = pred.stop;
+        const status = pred.status;
+        const isUserDrop = dropName && (stop.nameGuj === dropName || stop.name === dropName);
+
+        const node = document.createElement("div");
+        node.className = `stop-node ${status}${isUserDrop ? " user-drop" : ""}`;
+        node.title = stop.name || stop.nameGuj;
+
+        const iconChar = status === "passed" ? "✓" : status === "current" ? "●" : (stop.orderIndex + 1);
+        const etaLabel = status === "passed"
+          ? "પસાર"
+          : status === "current"
+            ? "હાલ અહીં"
+            : (pred.estimatedArrival ? formatClockTime(pred.estimatedArrival) : "—");
+        const tagHtml = isUserDrop
+          ? `<span class="stop-tag">તમારું સ્ટોપ</span>`
+          : "";
+
+        node.innerHTML = `
+          <div class="stop-dot-wrap">${escapeHtml(iconChar)}</div>
+          <div class="stop-name-guj">${escapeHtml(stop.nameGuj || stop.name)}</div>
+          <span class="stop-eta-time">${escapeHtml(etaLabel)}</span>
+          ${tagHtml}
+        `;
+
+        node.addEventListener("click", () => {
+          isFollowingBus = false;
+          el.btnFollowBus.classList.remove("active");
+          map.setView([stop.latitude, stop.longitude], 14, { animate: true });
+        });
+
+        el.timelineScroll.appendChild(node);
+      });
+
+      // Update WhatsApp Share Link
+      const shareUrl = `${window.location.origin}${window.location.pathname}?ticket=${encodeURIComponent(currentTicket?.id || "")}`;
+      const msg =
+        `🚌 મારી બસ ટ્રેકિંગ વિગત:\n` +
+        `ટિકિટ: ${currentTicket?.id || ""}\n` +
+        `ઉતરવાનું: ${dropName || "Destination"}\n` +
+        `સ્થિતિ / ETA: ${currentEtaStr}\n` +
+        `લાઇવ જોવા: ${shareUrl}`;
+      el.btnShareWa.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
+
+    // 8. Live RTDB Listener (Single Trip Only, Auto-Cleanup)
+    function stopLiveListener() {
+      if (activeRtdbUnsubscribe) {
+        activeRtdbUnsubscribe();
+        activeRtdbUnsubscribe = null;
+      }
+      if (activeRtdbRef) {
+        off(activeRtdbRef);
+        activeRtdbRef = null;
+      }
+      if (busMarker && map) {
+        map.removeLayer(busMarker);
+        busMarker = null;
+      }
+      currentPos = null;
+      prevPos = null;
+      currentSpeedKmh = 0;
+      liveRtdbStatus = null;
+      liveDepartedAt = null;
+      liveCompletedAt = null;
+      isGpsLost = false;
+    }
+
+    function attachLiveListener(tripId) {
+      stopLiveListener();
+      if (!tripId) return;
+
+      activeRtdbRef = ref(rtdb, `trips/${tripId}`);
+      updateEtaAndTimeline();
+
+      activeRtdbUnsubscribe = onValue(
+        activeRtdbRef,
+        (snapshot) => {
+          const data = snapshot.val();
+          if (data) {
+            if (data.status) liveRtdbStatus = String(data.status);
+            if (data.departedAt) liveDepartedAt = data.departedAt;
+            if (data.completedAt) liveCompletedAt = data.completedAt;
+          }
+
+          const phase = getTripTrackingPhase();
+          if (phase !== "live" || !data || !data.currentLocation) {
+            if (busMarker && map && phase !== "live") {
+              map.removeLayer(busMarker);
+              busMarker = null;
+              currentPos = null;
+            }
+            el.gpsTimeChip.textContent = phase === "completed"
+              ? "🕒 Trip Completed"
+              : (phase === "futureScheduled" ? "🕒 Upcoming Trip" : "🕒 GPS: Waiting for departure");
+            updateEtaAndTimeline();
+            return;
+          }
+
+          const loc = data.currentLocation;
+          const lat = Number(loc.latitude ?? loc.lat);
+          const lng = Number(loc.longitude ?? loc.lng);
+          const speed = Number(data.speed ?? loc.speedKmh ?? 0);
+          currentSpeedKmh = Number.isFinite(speed) ? speed : 0;
+          isGpsLost = Boolean(data.isGpsLost);
+
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+          el.speedText.textContent = `${currentSpeedKmh.toFixed(1)} km/h`;
+          el.gpsTimeChip.textContent = `🕒 Updated ${formatTimeAgo(loc.lastUpdated)}`;
+
+          if (isGpsLost) {
+            setStatus("lost", "GPS LOST");
+            el.mapBanner.classList.remove("hidden");
+            el.mapBannerText.textContent = "⚠️ GPS સિગ્નલ ખોવાયું છે — છેલ્લું લોકેશન દેખાય છે";
+          } else {
+            setStatus("live", "LIVE");
+            el.mapBanner.classList.add("hidden");
+          }
+
+          animateBusMarker(lat, lng);
+          updateEtaAndTimeline();
+        },
+        (err) => {
+          console.error("RTDB listener error:", err);
+          setStatus("lost", "OFFLINE");
+          el.mapBanner.classList.remove("hidden");
+          el.mapBannerText.textContent = "લાઇવ લોકેશન કનેક્શનમાં સમસ્યા છે (RTDB Rules check કરો)";
+        }
+      );
+    }
+
+    // 9. Fetch Ticket & Related Single Documents from Firestore ('bus-service')
+    async function loadTicketTracking(rawTicketId) {
+      const cleaned = rawTicketId.trim();
+      if (!cleaned) {
+        showView("prompt");
+        return;
+      }
+
+      // Update URL cleanly without page reload
+      const nextUrl = `${window.location.pathname}?ticket=${encodeURIComponent(cleaned)}`;
+      window.history.replaceState(null, "", nextUrl);
+
+      el.trackBtn.disabled = true;
+      setStatus("waiting", "LOADING");
+      showView("loading");
+      stopLiveListener();
+
+      try {
+        // Try exact doc ID first, then uppercase fallback (e.g. tick-1042 -> TICK-1042)
+        let ticketSnap = await getDoc(doc(db, "tickets", cleaned));
+        if (!ticketSnap.exists() && cleaned !== cleaned.toUpperCase()) {
+          const upper = cleaned.toUpperCase();
+          const upperSnap = await getDoc(doc(db, "tickets", upper));
+          if (upperSnap.exists()) {
+            ticketSnap = upperSnap;
+            el.input.value = upper;
+          }
+        }
+
+        if (!ticketSnap.exists()) {
+          showError(
+            "ટિકિટ નંબર મળ્યો નથી",
+            `"${cleaned}" નંબરની ટિકિટ સિસ્ટમમાં મળી નથી. ટિકિટ નંબર ફરી તપાસો.`
+          );
+          return;
+        }
+
+        currentTicket = { id: ticketSnap.id, ...ticketSnap.data() };
+        const tripId = currentTicket.tripId || "TR001";
+
+        // Fetch Trip, Agency in parallel (2 single doc reads)
+        const [tripSnap, agencySnap] = await Promise.all([
+          getDoc(doc(db, "trips", tripId)).catch(() => null),
+          currentTicket.tenantId
+            ? getDoc(doc(db, "agencies", currentTicket.tenantId)).catch(() => null)
+            : Promise.resolve(null)
+        ]);
+
+        currentTrip = tripSnap && tripSnap.exists()
+          ? { id: tripSnap.id, ...tripSnap.data() }
+          : { id: tripId, tenantId: currentTicket.tenantId || "T1", busId: "B1", driverId: "D101", conductorId: "C201", routeId: "RT001" };
+
+        // Apply Agency Branding
+        if (agencySnap && agencySnap.exists()) {
+          const agency = agencySnap.data();
+          el.agencyName.textContent = agency.name || "Bus Live Tracking";
+          const color = agency.themeColorHex || agency.themeColor || "#3F51B5";
+          applyBrandColor(color);
+          const safeLogo = safeHttpUrl(agency.logoUrl);
+          if (safeLogo) {
+            el.brandLogo.innerHTML = `<img src="${escapeHtml(safeLogo)}" alt="Agency Logo" />`;
+          }
+        } else {
+          el.agencyName.textContent = "Bus Live Tracking";
+        }
+
+        // Fetch Route, Bus, Driver, Conductor (4 single doc reads in parallel)
+        const routeId = currentTrip.routeId || "RT001";
+        const [routeSnap, busSnap, driverSnap, conductorSnap] = await Promise.all([
+          getDoc(doc(db, "routes", routeId)).catch(() => null),
+          currentTrip.busId ? getDoc(doc(db, "buses", currentTrip.busId)).catch(() => null) : Promise.resolve(null),
+          currentTrip.driverId ? getDoc(doc(db, "staff", currentTrip.driverId)).catch(() => null) : Promise.resolve(null),
+          currentTrip.conductorId ? getDoc(doc(db, "staff", currentTrip.conductorId)).catch(() => null) : Promise.resolve(null)
+        ]);
+
+        currentRoute = routeSnap && routeSnap.exists()
+          ? { id: routeSnap.id, ...routeSnap.data() }
+          : (FALLBACK_ROUTES[routeId] || FALLBACK_ROUTES.RT001);
+
+        currentBus = busSnap && busSnap.exists()
+          ? { id: busSnap.id, ...busSnap.data() }
+          : FALLBACK_BUS;
+
+        const driver = driverSnap && driverSnap.exists() ? driverSnap.data() : { name: "Driver", phone: "" };
+        const conductor = conductorSnap && conductorSnap.exists() ? conductorSnap.data() : { name: "Conductor", phone: "" };
+
+        // Populate UI
+        el.tripSubtitle.textContent = `Trip ${tripId} • ${currentRoute.name || "Live Route"}`;
+        el.seatText.textContent = currentTicket.seatNumber || "—";
+        el.boardingText.textContent = currentTicket.boardingPoint || "Boarding Point";
+        el.dropText.textContent = currentTicket.dropPoint || "Drop Point";
+        el.passengerChip.textContent = `👤 ${currentTicket.passengerName || "Passenger"}`;
+        el.busChip.textContent = `🚌 ${currentBus.busNumber || "Bus"}`;
+        el.routeNameText.textContent = currentRoute.name || "";
+        el.ticketBadgeText.textContent = currentTicket.id;
+
+        el.driverName.textContent = driver.name || "Driver";
+        const dTel = safeTelUrl(driver.phone);
+        if (dTel) {
+          el.driverCallBtn.href = dTel;
+          el.driverCallBtn.classList.remove("disabled");
+        } else {
+          el.driverCallBtn.href = "#";
+          el.driverCallBtn.classList.add("disabled");
+        }
+
+        el.conductorName.textContent = conductor.name || "Conductor";
+        const cTel = safeTelUrl(conductor.phone);
+        if (cTel) {
+          el.conductorCallBtn.href = cTel;
+          el.conductorCallBtn.classList.remove("disabled");
+        } else {
+          el.conductorCallBtn.href = "#";
+          el.conductorCallBtn.classList.add("disabled");
+        }
+
+        showView("tracking");
+        isFollowingBus = true;
+        el.btnFollowBus.classList.add("active");
+
+        if (map) {
+          setTimeout(() => map.invalidateSize(), 60);
+        }
+        drawRouteOnMap(currentRoute);
+        updateEtaAndTimeline();
+        attachLiveListener(tripId);
+      } catch (err) {
+        console.error("Tracking load error:", err);
+        const code = err?.code || "";
+        const detail = code === "permission-denied"
+          ? "Firebase Firestore 'bus-service' rules ma public read (allow get: if true) allow nathi (Error: permission-denied)."
+          : `કૃપા કરીને ઇન્ટરનેટ કનેક્શન અથવા Firebase permissions તપાસો.${code ? ` (${code})` : ""}`;
+        showError("ડેટા લોડ કરવામાં ભૂલ આવી", detail);
+      } finally {
+        el.trackBtn.disabled = false;
+      }
+    }
+
+    // 10. Event Bindings
+    function syncClearBtn() {
+      el.clearBtn.classList.toggle("visible", el.input.value.trim().length > 0);
+    }
+
+    el.input.addEventListener("input", syncClearBtn);
+    el.clearBtn.addEventListener("click", () => {
+      el.input.value = "";
+      syncClearBtn();
+      el.input.focus();
+    });
+
+    el.form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadTicketTracking(el.input.value);
+    });
+
+    el.btnFollowBus.addEventListener("click", () => {
+      isFollowingBus = true;
+      el.btnFollowBus.classList.add("active");
+      if (currentPos && map) {
+        map.setView([currentPos.lat, currentPos.lng], 15, { animate: true });
+      }
+    });
+
+    el.btnFitRoute.addEventListener("click", () => {
+      isFollowingBus = false;
+      el.btnFollowBus.classList.remove("active");
+      const stops = currentRoute?.stops || [];
+      if (stops.length && map) {
+        const pts = stops.map((s) => [s.latitude, s.longitude]);
+        if (currentPos) pts.push([currentPos.lat, currentPos.lng]);
+        map.fitBounds(pts, { padding: [36, 36], animate: true });
+      }
+    });
+
+    el.btnBusPhotos.addEventListener("click", () => {
+      const photos = [];
+      const ext = safeHttpUrl(currentBus?.exteriorPhotoUrl);
+      const intr = safeHttpUrl(currentBus?.interiorPhotoUrl);
+      if (ext) photos.push({ label: "Exterior", url: ext });
+      if (intr) photos.push({ label: "Interior / Cleanliness", url: intr });
+      (currentBus?.berthPhotoUrls || []).forEach((u, i) => {
+        const safe = safeHttpUrl(u);
+        if (safe) photos.push({ label: `Sleeper Berth ${i + 1}`, url: safe });
+      });
+
+      if (!photos.length) {
+        el.galleryBody.innerHTML = `<p style="color:#64748B;font-size:13px;">આ બસ માટે ફોટા ઉપલબ્ધ નથી.</p>`;
+      } else {
+        el.galleryBody.innerHTML = photos
+          .map(
+            (p) => `
+            <div style="margin-bottom:8px;">
+              <div style="font-size:12px;font-weight:700;margin-bottom:6px;">${escapeHtml(p.label)}</div>
+              <img class="gallery-img" src="${escapeHtml(p.url)}" alt="${escapeHtml(p.label)}" loading="lazy" />
+            </div>`
+          )
+          .join("");
+      }
+      el.galleryModal.classList.add("open");
+    });
+
+    el.closeGallery.addEventListener("click", () => el.galleryModal.classList.remove("open"));
+    el.galleryModal.addEventListener("click", (e) => {
+      if (e.target === el.galleryModal) el.galleryModal.classList.remove("open");
+    });
+
+    window.addEventListener("pagehide", stopLiveListener);
+
+    // 11. Extract Ticket ID from URL (?ticket=TICK-1042 or /track/TICK-1042 or #TICK-1042)
+    function extractInitialTicketId() {
+      const params = new URLSearchParams(window.location.search);
+      const qTicket = params.get("ticket") || params.get("t") || params.get("id");
+      if (qTicket && qTicket.trim()) return qTicket.trim();
+
+      const path = window.location.pathname;
+      if (path.includes("/track/")) {
+        const seg = path.split("/track/").pop()?.split("/")[0];
+        if (seg) return decodeURIComponent(seg);
+      }
+
+      if (window.location.hash && window.location.hash.length > 1) {
+        return decodeURIComponent(window.location.hash.slice(1));
+      }
+      return "";
+    }
+
+    // Boot
+    initMap();
+    const initialTicket = extractInitialTicketId();
+    if (initialTicket) {
+      el.input.value = initialTicket;
+      syncClearBtn();
+      loadTicketTracking(initialTicket);
+    } else {
+      setStatus("", "ENTER TICKET");
+      showView("prompt");
+    }
+  </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -213,7 +214,10 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                     borderRadius: 20,
                     borderLength: 30,
                     borderWidth: 8,
-                    cutOutSize: MediaQuery.of(context).size.width * 0.7,
+                    cutOutSize: math.min(
+                      MediaQuery.of(context).size.width * 0.68,
+                      MediaQuery.of(context).size.height * 0.42,
+                    ),
                   ),
                 ),
               ),

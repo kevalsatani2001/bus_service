@@ -58,19 +58,25 @@ class DriverTrackingService {
           ),
         );
 
-        final dbRef = FirebaseDatabase.instance
-            .ref('trips/$_activeForegroundTripId/currentLocation');
+        final speedKmh = (position.speed * 3.6).clamp(0.0, 140.0);
+        final tripRef = FirebaseDatabase.instance.ref('trips/$_activeForegroundTripId');
 
         final locationData = {
           'latitude': position.latitude,
           'longitude': position.longitude,
           'lat': position.latitude,
           'lng': position.longitude,
+          'speedKmh': speedKmh,
           'lastUpdated': DateTime.now().toIso8601String(),
         };
 
         try {
-          await dbRef.set(locationData);
+          await tripRef.update({
+            'status': 'live',
+            'speed': speedKmh,
+            'isGpsLost': false,
+            'currentLocation': locationData,
+          });
           await OfflineLocationQueue.instance.syncPending();
         } catch (_) {
           await OfflineLocationQueue.instance.enqueue(
@@ -241,19 +247,25 @@ void onStart(ServiceInstance service) async {
             ),
           );
 
-          final dbRef = FirebaseDatabase.instance
-              .ref('trips/$activeTripId/currentLocation');
+          final speedKmh = (position.speed * 3.6).clamp(0.0, 140.0);
+          final tripRef = FirebaseDatabase.instance.ref('trips/$activeTripId');
 
           final locationData = {
             'latitude': position.latitude,
             'longitude': position.longitude,
             'lat': position.latitude,
             'lng': position.longitude,
+            'speedKmh': speedKmh,
             'lastUpdated': DateTime.now().toIso8601String(),
           };
 
           try {
-            await dbRef.set(locationData);
+            await tripRef.update({
+              'status': 'live',
+              'speed': speedKmh,
+              'isGpsLost': false,
+              'currentLocation': locationData,
+            });
             await OfflineLocationQueue.instance.syncPending();
           } catch (_) {
             await OfflineLocationQueue.instance.enqueue(

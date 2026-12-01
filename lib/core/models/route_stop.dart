@@ -12,6 +12,8 @@ class RouteStop {
   final int orderIndex;
   final bool isBoardingPoint;
   final bool isDropPoint;
+  final double? distanceFromOriginKm;
+  final int? estimatedMinutesFromOrigin;
 
   const RouteStop({
     required this.id,
@@ -22,7 +24,36 @@ class RouteStop {
     required this.orderIndex,
     this.isBoardingPoint = false,
     this.isDropPoint = false,
+    this.distanceFromOriginKm,
+    this.estimatedMinutesFromOrigin,
   });
+
+  RouteStop copyWith({
+    String? id,
+    String? name,
+    String? nameGuj,
+    double? latitude,
+    double? longitude,
+    int? orderIndex,
+    bool? isBoardingPoint,
+    bool? isDropPoint,
+    double? distanceFromOriginKm,
+    int? estimatedMinutesFromOrigin,
+  }) {
+    return RouteStop(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      nameGuj: nameGuj ?? this.nameGuj,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      orderIndex: orderIndex ?? this.orderIndex,
+      isBoardingPoint: isBoardingPoint ?? this.isBoardingPoint,
+      isDropPoint: isDropPoint ?? this.isDropPoint,
+      distanceFromOriginKm: distanceFromOriginKm ?? this.distanceFromOriginKm,
+      estimatedMinutesFromOrigin:
+          estimatedMinutesFromOrigin ?? this.estimatedMinutesFromOrigin,
+    );
+  }
 
   factory RouteStop.fromJson(Map<String, dynamic> json) {
     return RouteStop(
@@ -34,6 +65,10 @@ class RouteStop {
       orderIndex: json['orderIndex'] as int? ?? 0,
       isBoardingPoint: json['isBoardingPoint'] as bool? ?? false,
       isDropPoint: json['isDropPoint'] as bool? ?? false,
+      distanceFromOriginKm:
+          (json['distanceFromOriginKm'] as num?)?.toDouble(),
+      estimatedMinutesFromOrigin:
+          (json['estimatedMinutesFromOrigin'] as num?)?.toInt(),
     );
   }
 
@@ -46,6 +81,10 @@ class RouteStop {
         'orderIndex': orderIndex,
         'isBoardingPoint': isBoardingPoint,
         'isDropPoint': isDropPoint,
+        if (distanceFromOriginKm != null)
+          'distanceFromOriginKm': distanceFromOriginKm,
+        if (estimatedMinutesFromOrigin != null)
+          'estimatedMinutesFromOrigin': estimatedMinutesFromOrigin,
       };
 }
 
@@ -57,6 +96,9 @@ class BusRoute {
   final String origin;
   final String destination;
   final List<RouteStop> stops;
+  final double? totalDistanceKm;
+  final int? estimatedDurationMinutes;
+  final List<Map<String, double>> polylinePoints;
 
   const BusRoute({
     required this.id,
@@ -65,6 +107,9 @@ class BusRoute {
     required this.origin,
     required this.destination,
     required this.stops,
+    this.totalDistanceKm,
+    this.estimatedDurationMinutes,
+    this.polylinePoints = const [],
   });
 
   factory BusRoute.fromJson(Map<String, dynamic> json) {
@@ -73,6 +118,15 @@ class BusRoute {
         .toList()
       ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
 
+    final rawPoly = json['polylinePoints'] as List<dynamic>? ?? const [];
+    final poly = rawPoly
+        .whereType<Map>()
+        .map((p) => <String, double>{
+              'lat': (p['lat'] as num? ?? 0).toDouble(),
+              'lng': (p['lng'] as num? ?? 0).toDouble(),
+            })
+        .toList();
+
     return BusRoute(
       id: json['id'] as String? ?? '',
       tenantId: json['tenantId'] as String? ?? '',
@@ -80,6 +134,10 @@ class BusRoute {
       origin: json['origin'] as String? ?? '',
       destination: json['destination'] as String? ?? '',
       stops: stopsList,
+      totalDistanceKm: (json['totalDistanceKm'] as num?)?.toDouble(),
+      estimatedDurationMinutes:
+          (json['estimatedDurationMinutes'] as num?)?.toInt(),
+      polylinePoints: poly,
     );
   }
 
@@ -90,6 +148,10 @@ class BusRoute {
         'origin': origin,
         'destination': destination,
         'stops': stops.map((s) => s.toJson()).toList(),
+        if (totalDistanceKm != null) 'totalDistanceKm': totalDistanceKm,
+        if (estimatedDurationMinutes != null)
+          'estimatedDurationMinutes': estimatedDurationMinutes,
+        if (polylinePoints.isNotEmpty) 'polylinePoints': polylinePoints,
       };
 
   List<String> get boardingPoints =>

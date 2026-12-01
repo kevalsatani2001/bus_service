@@ -7,7 +7,9 @@ import 'package:bus_service/core/blocs/theme_bloc.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/route_builder_sheet.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_booking_form.dart';
 
 class AgencyDashboardScreen extends StatefulWidget {
@@ -25,6 +27,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   List<Bus> _buses = [];
   List<Trip> _trips = [];
+  List<BusRoute> _routes = [];
   List<UserStaff> _staff = [];
   Tenant? _agencyTenant;
   bool _loading = true;
@@ -56,6 +59,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   final List<Map<String, dynamic>> _navItems = [
     {'title': 'Overview/Stats', 'icon': Icons.analytics_outlined},
     {'title': 'Buses', 'icon': Icons.directions_bus_outlined},
+    {'title': 'Routes', 'icon': Icons.alt_route_outlined},
     {'title': 'Trips', 'icon': Icons.route_outlined},
     {'title': 'Book Ticket / Generate QR', 'icon': Icons.qr_code_outlined},
     {'title': 'Drivers', 'icon': Icons.people_outline},
@@ -85,6 +89,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       fs.getTrips(_tenantId),
       fs.getStaff(_tenantId),
       fs.getTenant(_tenantId),
+      fs.getRoutes(_tenantId),
     ]);
     if (mounted) {
       final tenant = results[3] as Tenant?;
@@ -93,6 +98,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         _trips = results[1] as List<Trip>;
         _staff = results[2] as List<UserStaff>;
         _agencyTenant = tenant;
+        _routes = results[4] as List<BusRoute>;
         _loading = false;
       });
 
@@ -125,6 +131,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   String _busNumber(String busId) =>
       _buses.where((b) => b.id == busId).map((b) => b.busNumber).firstOrNull ?? busId;
 
+  String _routeName(String routeId) =>
+      _routes.where((r) => r.id == routeId).map((r) => r.name).firstOrNull ?? routeId;
+
   void _logout() {
     try {
       context.read<AuthBloc>().add(AuthLogoutRequested());
@@ -140,12 +149,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     return Scaffold(
       appBar: isMobileOrTablet
           ? AppBar(
-              title: Text('${_navItems[_activeTabIndex]['title']}'),
+              title: Text(
+                '${_navItems[_activeTabIndex]['title']}',
+                overflow: TextOverflow.ellipsis,
+              ),
               backgroundColor: _primaryColor,
               foregroundColor: Colors.white,
               elevation: 1,
               actions: [
-                IconButton(icon: const Icon(Icons.logout), onPressed: _logout),
+                IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData, tooltip: 'Refresh'),
+                IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
               ],
             )
           : null,
@@ -157,8 +170,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 if (!isMobileOrTablet) _buildSidebar(),
                 Expanded(
                   child: Container(
-                    color: Colors.grey.shade50,
-                    padding: const EdgeInsets.all(24.0),
+                    color: const Color(0xFFF4F6FB),
+                    padding: EdgeInsets.all(isMobileOrTablet ? 14.0 : 24.0),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -278,21 +291,59 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildDrawer() {
     return Drawer(
-      child: ListView.builder(
-        itemCount: _navItems.length,
-        itemBuilder: (context, index) {
-          final item = _navItems[index];
-          return ListTile(
-            selected: _activeTabIndex == index,
-            selectedColor: _primaryColor,
-            leading: Icon(item['icon'] as IconData),
-            title: Text(item['title'] as String),
-            onTap: () {
-              setState(() => _activeTabIndex = index);
-              Navigator.of(context).pop();
-            },
-          );
-        },
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 48, 20, 20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [_primaryColor, _primaryColor.withOpacity(0.82)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 36),
+                const SizedBox(height: 10),
+                Text(
+                  _agencyTenant?.name ?? 'AgencyPortal',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Booking & Fleet Management',
+                  style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              itemCount: _navItems.length,
+              itemBuilder: (context, index) {
+                final item = _navItems[index];
+                return ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  selected: _activeTabIndex == index,
+                  selectedTileColor: _primaryColor.withOpacity(0.1),
+                  selectedColor: _primaryColor,
+                  leading: Icon(item['icon'] as IconData),
+                  title: Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  onTap: () {
+                    setState(() => _activeTabIndex = index);
+                    Navigator.of(context).pop();
+                  },
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -304,12 +355,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       case 1:
         return _buildBusesTab();
       case 2:
-        return _buildTripsTab();
+        return _buildRoutesTab();
       case 3:
-        return _buildBookTicketTab();
+        return _buildTripsTab();
       case 4:
-        return _buildDriversTab();
+        return _buildBookTicketTab();
       case 5:
+        return _buildDriversTab();
+      case 6:
         return _buildProfileTab();
       default:
         return const SizedBox.shrink();
@@ -318,33 +371,43 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildOverviewTab() {
     final liveTrips = _trips.where((t) => t.status == TripStatus.live).length;
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isNarrow = constraints.maxWidth < 560;
+        return SingleChildScrollView(
+          child: Column(
             children: [
-              Expanded(child: _buildKPICard('Active Fleet', '${_buses.length} Buses', Icons.directions_bus, Colors.green)),
-              const SizedBox(width: 16),
-              Expanded(child: _buildKPICard('Live Trips Now', '$liveTrips Trips Live', Icons.cell_tower, Colors.blue)),
+              if (isNarrow) ...[
+                _buildKPICard('Active Fleet', '${_buses.length} Buses', Icons.directions_bus, Colors.green),
+                const SizedBox(height: 12),
+                _buildKPICard('Live Trips Now', '$liveTrips Trips Live', Icons.cell_tower, Colors.blue),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: _buildKPICard('Active Fleet', '${_buses.length} Buses', Icons.directions_bus, Colors.green)),
+                    const SizedBox(width: 16),
+                    Expanded(child: _buildKPICard('Live Trips Now', '$liveTrips Trips Live', Icons.cell_tower, Colors.blue)),
+                  ],
+                ),
+              const SizedBox(height: 20),
+              Card(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                child: Padding(
+                  padding: EdgeInsets.all(isNarrow ? 16 : 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Weekly Booking Revenue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      const SizedBox(height: 24),
+                      SizedBox(height: isNarrow ? 230 : 300, child: _buildRevenueChart()),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 24),
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Weekly Booking Revenue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                  const SizedBox(height: 24),
-                  SizedBox(height: 300, child: _buildRevenueChart()),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -409,12 +472,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   Widget _buildBusesTab() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 const Text('Bus Fleet Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                 ElevatedButton.icon(
@@ -427,25 +493,29 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Bus ID')),
-                    DataColumn(label: Text('Number Plate')),
-                    DataColumn(label: Text('Capacity')),
-                    DataColumn(label: Text('Layout')),
-                  ],
-                  rows: _buses.map((bus) {
-                    return DataRow(cells: [
-                      DataCell(Text(bus.id)),
-                      DataCell(Text(bus.busNumber)),
-                      DataCell(Text('${bus.totalSeats} seats')),
-                      DataCell(Text(bus.layoutType == BusLayoutType.sleeper ? 'Sleeper (2x1)' : 'Seater (2x2)')),
-                    ]);
-                  }).toList(),
-                ),
-              ),
+              child: _buses.isEmpty
+                  ? Center(child: Text('No buses added yet', style: TextStyle(color: Colors.grey.shade500)))
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SingleChildScrollView(
+                        child: DataTable(
+                          columns: const [
+                            DataColumn(label: Text('Bus ID')),
+                            DataColumn(label: Text('Number Plate')),
+                            DataColumn(label: Text('Capacity')),
+                            DataColumn(label: Text('Layout')),
+                          ],
+                          rows: _buses.map((bus) {
+                            return DataRow(cells: [
+                              DataCell(Text(bus.id)),
+                              DataCell(Text(bus.busNumber)),
+                              DataCell(Text('${bus.totalSeats} seats')),
+                              DataCell(Text(bus.layoutType == BusLayoutType.sleeper ? 'Sleeper (2x1)' : 'Seater (2x2)')),
+                            ]);
+                          }).toList(),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -453,15 +523,205 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     );
   }
 
-  Widget _buildTripsTab() {
+  Widget _buildRoutesTab() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                const Text(
+                  'Bus Routes & Auto-Detected Stops',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.add_road),
+                  label: const Text('Create Route with Map'),
+                  onPressed: () => _openRouteBuilder(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Define routes for your buses (e.g. Surat → Dhari). Stops, highway path & stop-by-stop travel timings auto-detect from OpenStreetMap.',
+              style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: _routes.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No routes defined yet. Tap "Create Route with Map" to add one.',
+                        style: TextStyle(color: Colors.grey.shade500),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _routes.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (context, idx) {
+                        final route = _routes[idx];
+                        final isSeed = route.id == 'RT001' ||
+                            route.id == 'SURAT_RIRAMPUR';
+                        final boardingCount =
+                            route.stops.where((s) => s.isBoardingPoint).length;
+                        final dropCount =
+                            route.stops.where((s) => s.isDropPoint).length;
+                        final dist = route.totalDistanceKm;
+                        final dur = route.estimatedDurationMinutes ??
+                            (route.stops.isNotEmpty
+                                ? route.stops.last.estimatedMinutesFromOrigin
+                                : null);
+
+                        return Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: _primaryColor.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Icon(Icons.alt_route,
+                                        color: _primaryColor),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          route.name,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 16,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${route.origin} → ${route.destination}  •  ${route.stops.length} stops ($boardingCount pickup, $dropCount drop)'
+                                          '${dist != null ? '  •  ${dist.toStringAsFixed(0)} km' : ''}'
+                                          '${dur != null ? '  •  ~${RouteDiscoveryService.formatDuration(dur)}' : ''}',
+                                          style: TextStyle(
+                                            color: Colors.grey.shade600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Edit Route & Map Stops',
+                                    icon: Icon(Icons.edit_location_alt,
+                                        color: _primaryColor),
+                                    onPressed: () =>
+                                        _openRouteBuilder(initialRoute: route),
+                                  ),
+                                  if (!isSeed)
+                                    IconButton(
+                                      tooltip: 'Delete Route',
+                                      icon: const Icon(Icons.delete_outline,
+                                          color: Colors.redAccent),
+                                      onPressed: () async {
+                                        await FirestoreService.instance
+                                            .deleteRoute(route.id);
+                                        _loadData();
+                                      },
+                                    ),
+                                ],
+                              ),
+                              if (route.stops.isNotEmpty) ...[
+                                const SizedBox(height: 12),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: route.stops.map((s) {
+                                    final mins =
+                                        s.estimatedMinutesFromOrigin;
+                                    return Chip(
+                                      visualDensity: VisualDensity.compact,
+                                      backgroundColor:
+                                          s.isBoardingPoint && !s.isDropPoint
+                                              ? Colors.green.shade50
+                                              : (!s.isBoardingPoint &&
+                                                      s.isDropPoint
+                                                  ? Colors.red.shade50
+                                                  : Colors.orange.shade50),
+                                      side: BorderSide(
+                                          color: Colors.grey.shade200),
+                                      label: Text(
+                                        mins != null
+                                            ? '${s.name} (+${RouteDiscoveryService.formatDuration(mins)})'
+                                            : s.name,
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRouteBuilder({BusRoute? initialRoute}) async {
+    final saved = await showDialog<BusRoute>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => RouteBuilderSheet(
+        tenantId: _tenantId,
+        themeColor: _primaryColor,
+        initialRoute: initialRoute,
+      ),
+    );
+    if (saved != null) {
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Route "${saved.name}" saved!')),
+        );
+      }
+    }
+  }
+
+  Widget _buildTripsTab() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 const Text('Trip Schedules & Crew Assignment', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                 ElevatedButton.icon(
@@ -474,38 +734,72 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ),
             const SizedBox(height: 16),
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: DataTable(
-                  columns: const [
-                    DataColumn(label: Text('Trip ID')),
-                    DataColumn(label: Text('Route')),
-                    DataColumn(label: Text('Bus')),
-                    DataColumn(label: Text('Driver')),
-                    DataColumn(label: Text('Conductor')),
-                    DataColumn(label: Text('Status')),
-                  ],
-                  rows: _trips.map((trip) {
-                    Color chipColor = switch (trip.status) {
-                      TripStatus.live => Colors.green,
-                      TripStatus.scheduled => Colors.blue,
-                      TripStatus.completed => Colors.grey,
-                    };
-                    return DataRow(cells: [
-                      DataCell(Text(trip.id)),
-                      DataCell(Text(trip.routeId)),
-                      DataCell(Text(_busNumber(trip.busId))),
-                      DataCell(Text(_staffName(trip.driverId))),
-                      DataCell(Text(_staffName(trip.conductorId))),
-                      DataCell(Chip(
-                        label: Text(trip.status.name.toUpperCase(), style: TextStyle(color: chipColor, fontSize: 10)),
-                        backgroundColor: chipColor.withOpacity(0.1),
-                        side: BorderSide.none,
-                      )),
-                    ]);
-                  }).toList(),
-                ),
-              ),
+              child: _trips.isEmpty
+                  ? Center(child: Text('No trips scheduled yet', style: TextStyle(color: Colors.grey.shade500)))
+                  : SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: SingleChildScrollView(
+                        child: DataTable(
+                          columns: const [
+                            DataColumn(label: Text('Trip ID')),
+                            DataColumn(label: Text('Route')),
+                            DataColumn(label: Text('Bus')),
+                            DataColumn(label: Text('Driver')),
+                            DataColumn(label: Text('Conductor')),
+                            DataColumn(label: Text('Status')),
+                          ],
+                          rows: _trips.map((trip) {
+                            Color chipColor = switch (trip.status) {
+                              TripStatus.live => Colors.green,
+                              TripStatus.scheduled => Colors.blue,
+                              TripStatus.completed => Colors.grey,
+                            };
+                            return DataRow(cells: [
+                              DataCell(Text(trip.id)),
+                              DataCell(Text(_routeName(trip.routeId))),
+                              DataCell(Text(_busNumber(trip.busId))),
+                              DataCell(Text(_staffName(trip.driverId))),
+                              DataCell(Text(_staffName(trip.conductorId))),
+                              DataCell(
+                                PopupMenuButton<TripStatus>(
+                                  tooltip: 'Change Trip Status',
+                                  onSelected: (newStatus) async {
+                                    try {
+                                      await FirestoreService.instance.updateTripStatus(trip.id, newStatus);
+                                      _loadData();
+                                    } catch (e) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Failed to update status: $e')),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  itemBuilder: (_) => TripStatus.values
+                                      .map((s) => PopupMenuItem(
+                                            value: s,
+                                            child: Text('Set ${s.name.toUpperCase()}'),
+                                          ))
+                                      .toList(),
+                                  child: Chip(
+                                    label: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(trip.status.name.toUpperCase(), style: TextStyle(color: chipColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                                        const SizedBox(width: 2),
+                                        Icon(Icons.arrow_drop_down, size: 14, color: chipColor),
+                                      ],
+                                    ),
+                                    backgroundColor: chipColor.withOpacity(0.1),
+                                    side: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ]);
+                          }).toList(),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -519,12 +813,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     return Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 const Text('Agency Driver Management', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
                 ElevatedButton.icon(
@@ -720,19 +1017,34 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final emailCtrl = TextEditingController();
     final licenseCtrl = TextEditingController();
     final vehicleCtrl = TextEditingController();
-    final passwordCtrl = TextEditingController(text: '1234');
+    final passwordCtrl = TextEditingController(text: '123456');
+    var saving = false;
+    String? dialogError;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Add New Driver (નવો ડ્રાઇવર ઉમેરો)'),
-          content: SizedBox(
-            width: 400,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (dialogError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'Driver Name *', border: OutlineInputBorder()),
@@ -762,36 +1074,62 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: passwordCtrl,
-                    decoration: const InputDecoration(labelText: 'PIN/Password (4 digits) *', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: 'PIN/Password (6+ chars) *', border: OutlineInputBorder()),
                   ),
                 ],
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty || licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty) return;
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.trim().isEmpty ||
+                          phoneCtrl.text.trim().isEmpty ||
+                          licenseCtrl.text.trim().isEmpty ||
+                          vehicleCtrl.text.trim().isEmpty) {
+                        setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                        return;
+                      }
+                      if (passwordCtrl.text.trim().length < 6) {
+                        setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                        return;
+                      }
 
-                final driverId = 'S${DateTime.now().millisecondsSinceEpoch % 100000}';
-                final driver = UserStaff(
-                  uid: driverId,
-                  name: nameCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  role: UserRole.driver,
-                  tenantId: _tenantId,
-                  email: emailCtrl.text.trim(),
-                  licenseNumber: licenseCtrl.text.trim(),
-                  vehicleDetails: vehicleCtrl.text.trim(),
-                  status: 'approved',
-                );
+                      setDialogState(() {
+                        saving = true;
+                        dialogError = null;
+                      });
 
-                await FirestoreService.instance.saveStaffWithPin(driver, passwordCtrl.text.trim());
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadData();
-              },
-              child: const Text('Save Driver'),
+                      try {
+                        final driverId = 'S${DateTime.now().millisecondsSinceEpoch % 100000}';
+                        final driver = UserStaff(
+                          uid: driverId,
+                          name: nameCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim(),
+                          role: UserRole.driver,
+                          tenantId: _tenantId,
+                          email: emailCtrl.text.trim(),
+                          licenseNumber: licenseCtrl.text.trim(),
+                          vehicleDetails: vehicleCtrl.text.trim(),
+                          status: 'approved',
+                        );
+
+                        await FirestoreService.instance.saveStaffWithPin(driver, passwordCtrl.text.trim());
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _loadData();
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          dialogError = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Save Driver'),
             ),
           ],
         ),
@@ -803,52 +1141,77 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final numberCtrl = TextEditingController();
     final seatsCtrl = TextEditingController(text: '36');
     var layout = BusLayoutType.sleeper;
+    var saving = false;
+    String? dialogError;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Add New Bus'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: numberCtrl,
-                  decoration: const InputDecoration(labelText: 'Number Plate (GJ-05-XX-XXXX)'),
-                ),
-                TextField(
-                  controller: seatsCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Total Seats'),
-                ),
-                DropdownButtonFormField<BusLayoutType>(
-                  value: layout,
-                  decoration: const InputDecoration(labelText: 'Layout Type'),
-                  items: BusLayoutType.values
-                      .map((l) => DropdownMenuItem(value: l, child: Text(l.name)))
-                      .toList(),
-                  onChanged: (v) => setDialogState(() => layout = v ?? BusLayoutType.sleeper),
-                ),
-              ],
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dialogError != null) ...[
+                    Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: numberCtrl,
+                    decoration: const InputDecoration(labelText: 'Number Plate (GJ-05-XX-XXXX) *'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: seatsCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Total Seats'),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<BusLayoutType>(
+                    value: layout,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Layout Type'),
+                    items: BusLayoutType.values
+                        .map((l) => DropdownMenuItem(value: l, child: Text(l.name)))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => layout = v ?? BusLayoutType.sleeper),
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () async {
-                final bus = Bus(
-                  id: 'B${DateTime.now().millisecondsSinceEpoch % 10000}',
-                  busNumber: numberCtrl.text.trim(),
-                  tenantId: _tenantId,
-                  totalSeats: int.tryParse(seatsCtrl.text) ?? 36,
-                  layoutType: layout,
-                );
-                await FirestoreService.instance.addBus(bus);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadData();
-              },
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (numberCtrl.text.trim().isEmpty) {
+                        setDialogState(() => dialogError = 'Please enter bus number plate');
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      try {
+                        final bus = Bus(
+                          id: 'B${DateTime.now().millisecondsSinceEpoch % 10000}',
+                          busNumber: numberCtrl.text.trim(),
+                          tenantId: _tenantId,
+                          totalSeats: int.tryParse(seatsCtrl.text) ?? 36,
+                          layoutType: layout,
+                        );
+                        await FirestoreService.instance.addBus(bus);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _loadData();
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          dialogError = 'Failed to save bus: $e';
+                        });
+                      }
+                    },
               child: const Text('Save Bus'),
             ),
           ],
@@ -858,10 +1221,20 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   void _showScheduleTripDialog() {
+    final availableRoutes = _routes.isNotEmpty
+        ? _routes
+        : [
+            SeedDataService.suratBardoliRoute,
+            SeedDataService.suratRirampurRoute,
+          ];
     String? busId = _buses.isNotEmpty ? _buses.first.id : null;
     String? driverId = _staff.where((s) => s.role == UserRole.driver).map((s) => s.uid).firstOrNull;
     String? conductorId = _staff.where((s) => s.role == UserRole.conductor).map((s) => s.uid).firstOrNull;
+    String routeId = availableRoutes.first.id;
     var status = TripStatus.scheduled;
+    var departureDateTime = DateTime.now();
+    var saving = false;
+    String? dialogError;
 
     final drivers = _staff.where((s) => s.role == UserRole.driver).toList();
     final conductors = _staff.where((s) => s.role == UserRole.conductor).toList();
@@ -869,84 +1242,206 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) {
+          final selectedRoute = availableRoutes
+              .where((r) => r.id == routeId)
+              .firstOrNull ??
+              availableRoutes.first;
+          final routeDur = selectedRoute.estimatedDurationMinutes ??
+              (selectedRoute.stops.isNotEmpty
+                  ? selectedRoute.stops.last.estimatedMinutesFromOrigin
+                  : null);
+          final estArrival = routeDur != null
+              ? departureDateTime.add(Duration(minutes: routeDur))
+              : null;
+
+          return AlertDialog(
           title: const Text('Schedule Trip & Assign Crew'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: busId,
-                  decoration: const InputDecoration(labelText: 'Select Bus'),
-                  items: _buses.map((b) => DropdownMenuItem(value: b.id, child: Text(b.busNumber))).toList(),
-                  onChanged: (v) => setDialogState(() => busId = v),
-                ),
-                DropdownButtonFormField<String>(
-                  value: driverId,
-                  decoration: const InputDecoration(labelText: 'Assign Driver'),
-                  items: drivers.map((d) => DropdownMenuItem(value: d.uid, child: Text(d.name))).toList(),
-                  onChanged: (v) => setDialogState(() => driverId = v),
-                ),
-                DropdownButtonFormField<String>(
-                  value: conductorId,
-                  decoration: const InputDecoration(labelText: 'Assign Conductor'),
-                  items: conductors.map((c) => DropdownMenuItem(value: c.uid, child: Text(c.name))).toList(),
-                  onChanged: (v) => setDialogState(() => conductorId = v),
-                ),
-                DropdownButtonFormField<TripStatus>(
-                  value: status,
-                  decoration: const InputDecoration(labelText: 'Trip Status'),
-                  items: TripStatus.values
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s.name)))
-                      .toList(),
-                  onChanged: (v) => setDialogState(() => status = v ?? TripStatus.scheduled),
-                ),
-              ],
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dialogError != null) ...[
+                    Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    const SizedBox(height: 12),
+                  ],
+                  DropdownButtonFormField<String>(
+                    value: routeId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Select Route'),
+                    items: availableRoutes.map((r) {
+                      final dur = r.estimatedDurationMinutes;
+                      final km = r.totalDistanceKm;
+                      final meta = [
+                        if (km != null) '${km.toStringAsFixed(0)} km',
+                        if (dur != null) RouteDiscoveryService.formatDuration(dur),
+                      ].join(' • ');
+                      return DropdownMenuItem(
+                        value: r.id,
+                        child: Text(
+                          meta.isNotEmpty ? '${r.name} ($meta)' : r.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (v) => setDialogState(() => routeId = v ?? availableRoutes.first.id),
+                  ),
+                  if (estArrival != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${selectedRoute.stops.length} stops • Est. Arrival: '
+                        '${estArrival.day.toString().padLeft(2, '0')}/${estArrival.month.toString().padLeft(2, '0')} '
+                        '${(estArrival.hour % 12 == 0 ? 12 : estArrival.hour % 12)}:${estArrival.minute.toString().padLeft(2, '0')} '
+                        '${estArrival.hour >= 12 ? "PM" : "AM"}',
+                        style: TextStyle(fontSize: 11.5, color: Colors.blue.shade900, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: busId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Select Bus'),
+                    items: _buses.map((b) => DropdownMenuItem(value: b.id, child: Text(b.busNumber, overflow: TextOverflow.ellipsis))).toList(),
+                    onChanged: (v) => setDialogState(() => busId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: driverId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Assign Driver'),
+                    items: drivers.map((d) => DropdownMenuItem(value: d.uid, child: Text(d.name, overflow: TextOverflow.ellipsis))).toList(),
+                    onChanged: (v) => setDialogState(() => driverId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: conductorId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Assign Conductor'),
+                    items: conductors.map((c) => DropdownMenuItem(value: c.uid, child: Text(c.name, overflow: TextOverflow.ellipsis))).toList(),
+                    onChanged: (v) => setDialogState(() => conductorId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<TripStatus>(
+                    value: status,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Trip Status'),
+                    items: TripStatus.values
+                        .map((s) => DropdownMenuItem(value: s, child: Text(s.name)))
+                        .toList(),
+                    onChanged: (v) => setDialogState(() => status = v ?? TripStatus.scheduled),
+                  ),
+                  const SizedBox(height: 12),
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Colors.grey.shade300),
+                    ),
+                    leading: const Icon(Icons.event_outlined),
+                    title: const Text('Departure Date & Time', style: TextStyle(fontSize: 12, color: Colors.grey)),
+                    subtitle: Text(
+                      '${departureDateTime.day.toString().padLeft(2, '0')}/${departureDateTime.month.toString().padLeft(2, '0')}/${departureDateTime.year} '
+                      '${(departureDateTime.hour % 12 == 0 ? 12 : departureDateTime.hour % 12)}:${departureDateTime.minute.toString().padLeft(2, '0')} '
+                      '${departureDateTime.hour >= 12 ? "PM" : "AM"}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    onTap: () async {
+                      final pickedDate = await showDatePicker(
+                        context: ctx,
+                        initialDate: departureDateTime,
+                        firstDate: DateTime.now().subtract(const Duration(days: 1)),
+                        lastDate: DateTime.now().add(const Duration(days: 90)),
+                      );
+                      if (pickedDate == null || !ctx.mounted) return;
+                      final pickedTime = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay.fromDateTime(departureDateTime),
+                      );
+                      if (pickedTime == null) return;
+                      setDialogState(() {
+                        departureDateTime = DateTime(
+                          pickedDate.year,
+                          pickedDate.month,
+                          pickedDate.day,
+                          pickedTime.hour,
+                          pickedTime.minute,
+                        );
+                      });
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () async {
-                if (busId == null || driverId == null) return;
-                final trip = Trip(
-                  id: 'TR${DateTime.now().millisecondsSinceEpoch % 10000}',
-                  tenantId: _tenantId,
-                  busId: busId!,
-                  driverId: driverId!,
-                  conductorId: conductorId ?? '',
-                  routeId: 'RT001',
-                  status: status,
-                  startDateTime: DateTime.now(),
-                );
-                await FirestoreService.instance.addTrip(trip);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _loadData();
-              },
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (busId == null || driverId == null) {
+                        setDialogState(() => dialogError = 'Please add/select a Bus and Driver first');
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      try {
+                        final trip = Trip(
+                          id: 'TR${DateTime.now().millisecondsSinceEpoch % 10000}',
+                          tenantId: _tenantId,
+                          busId: busId!,
+                          driverId: driverId!,
+                          conductorId: conductorId ?? '',
+                          routeId: routeId,
+                          status: status,
+                          startDateTime: departureDateTime,
+                          departedAt: status == TripStatus.live ? DateTime.now() : null,
+                          completedAt: status == TripStatus.completed ? DateTime.now() : null,
+                        );
+                        await FirestoreService.instance.addTrip(trip);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _loadData();
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          dialogError = 'Failed to schedule trip: $e';
+                        });
+                      }
+                    },
               child: const Text('Schedule Trip'),
             ),
           ],
-        ),
+        );
+        },
       ),
     );
   }
 
   Widget _buildBookTicketTab() {
+    final isMobile = MediaQuery.of(context).size.width < 600;
     return Center(
       child: Container(
         constraints: const BoxConstraints(maxWidth: 800),
         child: SingleChildScrollView(
           child: Card(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(isMobile ? 16 : 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text('Generate Ticket / QR Code', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
                   const SizedBox(height: 8),
                   const Text('Book ticket with boarding/drop points and generate tracking QR.', style: TextStyle(color: Colors.grey)),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   TicketBookingForm(tenantId: _tenantId, themeColor: _primaryColor, onTicketBooked: _loadData),
                 ],
               ),

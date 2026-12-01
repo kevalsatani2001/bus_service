@@ -1,0 +1,47 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Public single-document lookup for live bus tracking (blocks listing all tickets)
+    match /tickets/{ticketId} {
+      allow get: if true;
+      allow list, create, update, delete: if request.auth != null;
+    }
+
+    // Trip details: public single-document read for tracking; writes for authenticated staff/agencies
+    match /trips/{tripId} {
+      allow get: if true;
+      allow list, write: if request.auth != null;
+    }
+
+    // Routes and buses contain no personal data and are queried by passenger tracking screens
+    match /routes/{routeId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    match /buses/{busId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+
+    // Agencies: public read for branding & driver signup dropdown; unauthenticated signup only in pending state
+    match /agencies/{agencyId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        || (request.resource.data.status == 'pending'
+            && request.resource.data.isActive == false);
+      allow update, delete: if request.auth != null;
+    }
+
+    // Staff documents store login PINs — keep restricted to authenticated users
+    match /staff/{staffId} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Ticket ID counter
+    match /counters/{counterId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}

@@ -18,6 +18,14 @@ enum TripStatus {
   String toJson() => name;
 }
 
+/// High-level passenger-facing phase derived from [TripStatus] and [Trip.startDateTime].
+enum TripTrackingPhase {
+  futureScheduled,
+  atParking,
+  live,
+  completed,
+}
+
 @immutable
 class CurrentLocation {
   final double latitude;
@@ -94,6 +102,8 @@ class Trip {
   final TripStatus status;
   final DateTime startDateTime;
   final CurrentLocation? currentLocation;
+  final DateTime? departedAt;
+  final DateTime? completedAt;
 
   const Trip({
     required this.id,
@@ -105,7 +115,23 @@ class Trip {
     required this.status,
     required this.startDateTime,
     this.currentLocation,
+    this.departedAt,
+    this.completedAt,
   });
+
+  /// Determines passenger-facing tracking phase from status and scheduled start time.
+  TripTrackingPhase trackingPhase({DateTime? now}) {
+    if (status == TripStatus.completed) return TripTrackingPhase.completed;
+    if (status == TripStatus.live) return TripTrackingPhase.live;
+
+    final refNow = now ?? DateTime.now();
+    final startDay = DateTime(startDateTime.year, startDateTime.month, startDateTime.day);
+    final today = DateTime(refNow.year, refNow.month, refNow.day);
+    if (startDay.isAfter(today) && startDateTime.difference(refNow).inHours >= 8) {
+      return TripTrackingPhase.futureScheduled;
+    }
+    return TripTrackingPhase.atParking;
+  }
 
   /// Returns a new [Trip] instance with optionally modified fields.
   Trip copyWith({
@@ -118,6 +144,8 @@ class Trip {
     TripStatus? status,
     DateTime? startDateTime,
     CurrentLocation? currentLocation,
+    DateTime? departedAt,
+    DateTime? completedAt,
   }) {
     return Trip(
       id: id ?? this.id,
@@ -129,6 +157,8 @@ class Trip {
       status: status ?? this.status,
       startDateTime: startDateTime ?? this.startDateTime,
       currentLocation: currentLocation ?? this.currentLocation,
+      departedAt: departedAt ?? this.departedAt,
+      completedAt: completedAt ?? this.completedAt,
     );
   }
 
@@ -148,6 +178,8 @@ class Trip {
       status: TripStatus.fromString(json['status'] as String? ?? ''),
       startDateTime: parseDateTime(json['startDateTime']) ?? DateTime.now(),
       currentLocation: locationMap != null ? CurrentLocation.fromJson(locationMap) : null,
+      departedAt: parseDateTime(json['departedAt']),
+      completedAt: parseDateTime(json['completedAt']),
     );
   }
 
@@ -163,6 +195,8 @@ class Trip {
       'status': status.toJson(),
       'startDateTime': startDateTime.toIso8601String(),
       if (currentLocation != null) 'currentLocation': currentLocation!.toJson(),
+      if (departedAt != null) 'departedAt': departedAt!.toIso8601String(),
+      if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
     };
   }
 

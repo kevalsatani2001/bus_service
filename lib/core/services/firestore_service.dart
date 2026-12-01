@@ -43,6 +43,7 @@ class FirestoreService {
   static Map<String, String> _localPins = {};
   static List<Bus> _localBuses = [];
   static List<Trip> _localTrips = [];
+  static List<BusRoute> _localRoutes = [];
   static List<Ticket> _localTickets = [];
   static bool _localDbInitialized = false;
 
@@ -69,6 +70,10 @@ class FirestoreService {
       };
       _localBuses = List.from(SeedDataService.defaultBuses);
       _localTrips = List.from(SeedDataService.defaultTrips);
+      _localRoutes = [
+        SeedDataService.suratBardoliRoute,
+        SeedDataService.suratRirampurRoute,
+      ];
       _localTickets = [];
       _localDbInitialized = true;
       return;
@@ -135,6 +140,20 @@ class FirestoreService {
         _localTrips = List.from(SeedDataService.defaultTrips);
       }
 
+      // Load Routes
+      final routesJson = prefs.getString('local_routes');
+      if (routesJson != null) {
+        final List<dynamic> list = jsonDecode(routesJson);
+        _localRoutes = list
+            .map((item) => BusRoute.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+      } else {
+        _localRoutes = [
+          SeedDataService.suratBardoliRoute,
+          SeedDataService.suratRirampurRoute,
+        ];
+      }
+
       // Load Tickets
       final ticketsJson = prefs.getString('local_tickets');
       if (ticketsJson != null) {
@@ -175,6 +194,12 @@ class FirestoreService {
       if (_localTrips.isEmpty) {
         _localTrips = List.from(SeedDataService.defaultTrips);
       }
+      if (_localRoutes.isEmpty) {
+        _localRoutes = [
+          SeedDataService.suratBardoliRoute,
+          SeedDataService.suratRirampurRoute,
+        ];
+      }
       _localDbInitialized = true;
     }
   }
@@ -205,6 +230,13 @@ class FirestoreService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('local_trips', jsonEncode(_localTrips.map((t) => t.toJson()).toList()));
+    } catch (_) {}
+  }
+
+  Future<void> _saveLocalRoutes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('local_routes', jsonEncode(_localRoutes.map((r) => r.toJson()).toList()));
     } catch (_) {}
   }
 
@@ -240,9 +272,7 @@ class FirestoreService {
     await _saveLocalBuses();
     final db = _db;
     if (db != null) {
-      try {
-        await db.collection('buses').doc(bus.id).set(bus.toJson());
-      } catch (_) {}
+      await db.collection('buses').doc(bus.id).set(bus.toJson());
     }
   }
 
@@ -283,17 +313,89 @@ class FirestoreService {
   }
 
   Future<BusRoute?> getRoute(String routeId) async {
+    await _ensureLocalDbInitialized();
     final db = _db;
     if (db != null) {
       try {
         final doc = await db.collection('routes').doc(routeId).get();
         if (doc.exists && doc.data() != null) {
-          return BusRoute.fromJson({...doc.data()!, 'id': doc.id});
+          final route = BusRoute.fromJson({...doc.data()!, 'id': doc.id});
+          _localRoutes.removeWhere((r) => r.id == route.id);
+          _localRoutes.add(route);
+          await _saveLocalRoutes();
+          return route;
         }
       } catch (_) {}
     }
+    final cached = _localRoutes.where((r) => r.id == routeId).firstOrNull;
+    if (cached != null) return cached;
     if (routeId == 'RT001') return SeedDataService.suratBardoliRoute;
+    if (routeId == 'SURAT_RIRAMPUR') return SeedDataService.suratRirampurRoute;
     return SeedDataService.suratRirampurRoute;
+  }
+
+  Future<List<BusRoute>> getRoutes(String tenantId) async {
+    await _ensureLocalDbInitialized();
+    final db = _db;
+    final seedDefaults = <BusRoute>[
+      if (tenantId == SeedDataService.defaultTenantId) ...[
+        SeedDataService.suratBardoliRoute,
+        SeedDataService.suratRirampurRoute,
+      ],
+    ];
+    if (db != null) {
+      try {
+        final snap = await db
+            .collection('routes')
+            .where('tenantId', isEqualTo: tenantId)
+            .get();
+        final remote = snap.docs
+            .map((d) => BusRoute.fromJson({...d.data(), 'id': d.id}))
+            .toList();
+        if (remote.isNotEmpty) {
+          final byId = <String, BusRoute>{
+            for (final r in seedDefaults) r.id: r,
+            for (final r in remote) r.id: r,
+          };
+          final merged = byId.values.toList();
+          _localRoutes.removeWhere((r) => r.tenantId == tenantId);
+          _localRoutes.addAll(merged);
+          await _saveLocalRoutes();
+          return merged;
+        }
+      } catch (_) {}
+    }
+    final localForTenant =
+        _localRoutes.where((r) => r.tenantId == tenantId).toList();
+    if (localForTenant.isNotEmpty) {
+      final byId = <String, BusRoute>{
+        for (final r in seedDefaults) r.id: r,
+        for (final r in localForTenant) r.id: r,
+      };
+      return byId.values.toList();
+    }
+    return seedDefaults;
+  }
+
+  Future<void> saveRoute(BusRoute route) async {
+    await _ensureLocalDbInitialized();
+    _localRoutes.removeWhere((r) => r.id == route.id);
+    _localRoutes.add(route);
+    await _saveLocalRoutes();
+    final db = _db;
+    if (db != null) {
+      await db.collection('routes').doc(route.id).set(route.toJson());
+    }
+  }
+
+  Future<void> deleteRoute(String routeId) async {
+    await _ensureLocalDbInitialized();
+    _localRoutes.removeWhere((r) => r.id == routeId);
+    await _saveLocalRoutes();
+    final db = _db;
+    if (db != null) {
+      await db.collection('routes').doc(routeId).delete();
+    }
   }
 
   Future<List<Trip>> getTrips(String tenantId) async {
@@ -332,6 +434,45 @@ class FirestoreService {
     return _localTrips.where((t) => t.id == tripId).firstOrNull;
   }
 
+  Future<void> updateTripStatus(
+    String tripId,
+    TripStatus status, {
+    DateTime? departedAt,
+    DateTime? completedAt,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final now = DateTime.now();
+    final effectiveDepartedAt = status == TripStatus.live ? (departedAt ?? now) : null;
+    final effectiveCompletedAt = status == TripStatus.completed ? (completedAt ?? now) : null;
+
+    final idx = _localTrips.indexWhere((t) => t.id == tripId);
+    if (idx != -1) {
+      _localTrips[idx] = _localTrips[idx].copyWith(
+        status: status,
+        departedAt: effectiveDepartedAt ?? _localTrips[idx].departedAt,
+        completedAt: effectiveCompletedAt ?? _localTrips[idx].completedAt,
+      );
+      await _saveLocalTrips();
+    }
+
+    final payload = <String, dynamic>{
+      'status': status.toJson(),
+      if (effectiveDepartedAt != null) 'departedAt': effectiveDepartedAt.toIso8601String(),
+      if (effectiveCompletedAt != null) 'completedAt': effectiveCompletedAt.toIso8601String(),
+    };
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('trips').doc(tripId).set(payload, SetOptions(merge: true));
+    }
+
+    if (!_isTesting) {
+      try {
+        await FirebaseDatabase.instance.ref('trips/$tripId').update(payload);
+      } catch (_) {}
+    }
+  }
+
   Future<void> addTrip(Trip trip) async {
     await _ensureLocalDbInitialized();
     _localTrips.removeWhere((t) => t.id == trip.id);
@@ -339,9 +480,7 @@ class FirestoreService {
     await _saveLocalTrips();
     final db = _db;
     if (db != null) {
-      try {
-        await db.collection('trips').doc(trip.id).set(trip.toJson());
-      } catch (_) {}
+      await db.collection('trips').doc(trip.id).set(trip.toJson());
     }
   }
 
@@ -352,9 +491,7 @@ class FirestoreService {
     await _saveLocalTickets();
     final db = _db;
     if (db != null) {
-      try {
-        await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
-      } catch (_) {}
+      await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
     }
   }
 
@@ -543,23 +680,43 @@ class FirestoreService {
     await _ensureLocalDbInitialized();
     final digits = staff.phone.replaceAll(RegExp(r'[^0-9]'), '');
     final normalizedPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : digits;
-    
+
     String uid = staff.uid;
+    FirebaseFirestore? authWriteDb = _db;
+    FirebaseAuth? authToSignOut;
+
     if (!_isTesting) {
       try {
         final authEmail = '$normalizedPhone@mytravels.com';
-        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        // Use a secondary FirebaseApp when creating users so an already logged-in Admin/Agency stays signed in.
+        final primaryApp = Firebase.app();
+        late FirebaseApp secondaryApp;
+        try {
+          secondaryApp = Firebase.app('user_creator');
+        } catch (_) {
+          secondaryApp = await Firebase.initializeApp(
+            name: 'user_creator',
+            options: primaryApp.options,
+          );
+        }
+        final secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+        final cred = await secondaryAuth.createUserWithEmailAndPassword(
           email: authEmail,
           password: pin,
         );
         if (cred.user != null) {
           uid = cred.user!.uid;
         }
+        // Write staff document using the authenticated secondary app so self-registration also has request.auth != null.
+        authWriteDb = FirebaseFirestore.instanceFor(app: secondaryApp, databaseId: 'bus-service');
+        authToSignOut = secondaryAuth;
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
           throw Exception('આ મોબાઈલ નંબર પહેલેથી રજીસ્ટર થયેલ છે (This phone number is already registered)');
+        } else if (e.code == 'weak-password') {
+          throw Exception('પાસવર્ડ ઓછામાં ઓછો ૬ અંકનો હોવો જોઈએ (Password must be at least 6 characters)');
         } else {
-          rethrow;
+          throw Exception('Authentication error: ${e.message ?? e.code}');
         }
       }
     }
@@ -570,15 +727,18 @@ class FirestoreService {
     _localStaff.add(normalizedStaff);
     _localPins[normalizedStaff.uid] = pin;
     await _saveLocalStaff();
-    final db = _db;
-    if (db != null) {
-      try {
-        await db.collection('staff').doc(normalizedStaff.uid).set({
+    try {
+      if (authWriteDb != null) {
+        await authWriteDb.collection('staff').doc(normalizedStaff.uid).set({
           ...normalizedStaff.toJson(),
           'pin': pin,
         });
-      } catch (e) {
-        print("FIRESTORE ERROR in saveStaffWithPin: $e");
+      }
+    } finally {
+      if (authToSignOut != null) {
+        try {
+          await authToSignOut.signOut();
+        } catch (_) {}
       }
     }
   }

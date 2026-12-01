@@ -127,7 +127,14 @@ class AppRouter {
         },
       ),
 
-      // Public tracking URL (mytravels.com/track/TICK-1042)
+      // Public tracking URL (track.html?ticket=TICK-1042 or /track/TICK-1042)
+      GoRoute(
+        path: '/track',
+        redirect: (context, state) {
+          final ticket = state.uri.queryParameters['ticket'] ?? '';
+          return ticket.isNotEmpty ? '/passenger/trip-details/$ticket' : '/passenger/scan';
+        },
+      ),
       GoRoute(
         path: '/track/:ticketHash',
         redirect: (context, state) {

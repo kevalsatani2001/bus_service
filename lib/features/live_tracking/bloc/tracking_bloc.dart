@@ -1,4 +1,8 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/models/trip.dart';
+import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/features/live_tracking/services/driver_tracking_service.dart';
 
 // Events
@@ -46,6 +50,16 @@ class TrackingBloc extends Bloc<TrackingEvent, TrackingState> {
     on<TrackingStartRequested>((event, emit) async {
       final success = await DriverTrackingService.startTracking(event.tripId);
       if (success) {
+        final isTesting = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+        if (!isTesting) {
+          try {
+            await FirestoreService.instance.updateTripStatus(
+              event.tripId,
+              TripStatus.live,
+              departedAt: DateTime.now(),
+            );
+          } catch (_) {}
+        }
         emit(TrackingState(isTrackingActive: true, tripId: event.tripId));
       } else {
         emit(TrackingState(

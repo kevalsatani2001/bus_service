@@ -138,6 +138,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         phone: phone,
         pin: pin,
         expectedRole: widget.expectedRole,
+        alsoAllowRoles: widget.alsoAllowRoles,
       );
 
       if (!mounted) return;
@@ -174,8 +175,8 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       setState(() => _error = 'મોબાઈલ નંબર ૧૦ અંકનો હોવો જોઈએ (Phone must be 10 digits)');
       return;
     }
-    if (password.length < 4) {
-      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૪ અંકનો હોવો જોઈએ (Password min 4 chars)');
+    if (password.length < 6) {
+      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૬ અંકનો હોવો જોઈએ (Password min 6 chars)');
       return;
     }
 
@@ -210,8 +211,9 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         email: email,
       );
 
-      await FirestoreService.instance.saveTenant(tenant);
+      // Create auth user & staff profile first so duplicate phone doesn't leave an orphan pending tenant.
       await FirestoreService.instance.saveStaffWithPin(agent, password);
+      await FirestoreService.instance.saveTenant(tenant);
 
       if (!mounted) return;
 
@@ -254,8 +256,8 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       setState(() => _error = 'મોબાઈલ નંબર ૧૦ અંકનો હોવો જોઈએ (Phone must be 10 digits)');
       return;
     }
-    if (password.length < 4) {
-      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૪ અંકનો હોવો જોઈએ (Password min 4 chars)');
+    if (password.length < 6) {
+      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૬ અંકનો હોવો જોઈએ (Password min 6 chars)');
       return;
     }
 
@@ -319,8 +321,8 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       setState(() => _error = 'મોબાઈલ નંબર ૧૦ અંકનો હોવો જોઈએ (Phone must be 10 digits)');
       return;
     }
-    if (password.length < 4) {
-      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૪ અંકનો હોવો જોઈએ (Password min 4 chars)');
+    if (password.length < 6) {
+      setState(() => _error = 'પાસવર્ડ ઓછામાં ઓછો ૬ અંકનો હોવો જોઈએ (Password min 6 chars)');
       return;
     }
 
@@ -382,7 +384,10 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              padding: EdgeInsets.symmetric(
+                horizontal: MediaQuery.of(context).size.width < 480 ? 16 : 24,
+                vertical: 16,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 460),
                 child: Column(
@@ -488,6 +493,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                 child: Center(
                   child: Text(
                     'Login (લોગિન)',
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: !_isRegister ? Colors.white : Colors.grey.shade600,
@@ -517,6 +523,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                 child: Center(
                   child: Text(
                     'Register (નોંધણી)',
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: _isRegister ? Colors.white : Colors.grey.shade600,
@@ -548,9 +555,9 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         TextField(
           controller: _pinController,
           obscureText: _obscurePin,
-          keyboardType: TextInputType.number,
+          keyboardType: TextInputType.visiblePassword,
           decoration: InputDecoration(
-            labelText: 'PIN / Password (૪ અંક)',
+            labelText: 'PIN / Password (૬+ અંક)',
             prefixIcon: const Icon(Icons.lock_outline),
             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
             suffixIcon: IconButton(
@@ -648,7 +655,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           obscureText: _obscurePin,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'Password / PIN (૪+ અંક) *',
+            labelText: 'Password / PIN (૬+ અંક) *',
             prefixIcon: const Icon(Icons.lock_outline),
             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
             suffixIcon: IconButton(
@@ -759,6 +766,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: _selectedAgencyId,
+          isExpanded: true,
           decoration: const InputDecoration(
             labelText: 'Select Agency (એજન્સી પસંદ કરો) *',
             prefixIcon: Icon(Icons.business_outlined),
@@ -767,7 +775,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           items: _approvedAgencies.map((t) {
             return DropdownMenuItem<String>(
               value: t.id,
-              child: Text(t.name),
+              child: Text(t.name, overflow: TextOverflow.ellipsis),
             );
           }).toList(),
           onChanged: (val) {
@@ -782,7 +790,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           obscureText: _obscurePin,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'Password / PIN (૪+ અંક) *',
+            labelText: 'Password / PIN (૬+ અંક) *',
             prefixIcon: const Icon(Icons.lock_outline),
             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
             suffixIcon: IconButton(
@@ -851,7 +859,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           obscureText: _obscurePin,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'Password / PIN (૪+ અંક) *',
+            labelText: 'Password / PIN (૬+ અંક) *',
             prefixIcon: const Icon(Icons.lock_outline),
             border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
             suffixIcon: IconButton(

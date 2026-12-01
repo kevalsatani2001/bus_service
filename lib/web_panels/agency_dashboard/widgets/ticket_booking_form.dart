@@ -36,8 +36,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   String? _selectedBoarding;
   String? _selectedDrop;
   List<Trip> _trips = [];
+  List<BusRoute> _routes = [];
   List<String> _bookedSeats = [];
+  BusRoute? _activeRoute;
   bool _loadingTrips = true;
+  bool _isSubmitting = false;
 
   @override
   void initState() {
@@ -56,27 +59,58 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   bool get _isTesting => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
   Future<void> _loadTrips() async {
-    final trips = await FirestoreService.instance.getTrips(widget.tenantId);
+    final results = await Future.wait([
+      FirestoreService.instance.getTrips(widget.tenantId),
+      FirestoreService.instance.getRoutes(widget.tenantId),
+    ]);
     if (mounted) {
       setState(() {
-        _trips = trips;
+        _trips = results[0] as List<Trip>;
+        _routes = results[1] as List<BusRoute>;
         _loadingTrips = false;
       });
     }
   }
 
-  Future<void> _loadBookedSeats(String tripId) async {
+  Future<void> _onTripSelected(String tripId) async {
+    final trip = _trips.where((t) => t.id == tripId).firstOrNull;
     final seats = await FirestoreService.instance.getBookedSeats(tripId);
-    if (mounted) setState(() => _bookedSeats = seats);
+    BusRoute? route;
+    if (trip != null) {
+      route = await FirestoreService.instance.getRoute(trip.routeId);
+    }
+    if (mounted) {
+      setState(() {
+        _bookedSeats = seats;
+        _activeRoute = route;
+        if (route != null) {
+          if (_selectedBoarding != null && !route.boardingPoints.contains(_selectedBoarding)) {
+            _selectedBoarding = null;
+          }
+          if (_selectedDrop != null && !route.dropPoints.contains(_selectedDrop)) {
+            _selectedDrop = null;
+          }
+        }
+      });
+    }
   }
 
   String _tripLabel(Trip trip) {
-    final route = trip.routeId == 'RT001' ? 'સુરત - બારડોલી - વ્યારા' : trip.routeId;
+    final matched = _routes.where((r) => r.id == trip.routeId).firstOrNull;
+    final route = matched?.name ??
+        switch (trip.routeId) {
+          'RT001' => 'સુરત - બારડોલી - વ્યારા',
+          'SURAT_RIRAMPUR' => 'સુરત - રામપુર એક્સપ્રેસ',
+          _ => trip.routeId,
+        };
     final status = trip.status == TripStatus.live ? 'Live' : trip.status.name;
-    return '$route ($status)';
+    final dt = trip.startDateTime;
+    final dateStr = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
+    return '${trip.id} • $route ($dateStr, $status)';
   }
 
   Future<void> _submitForm() async {
+    if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedTripId == null) {
@@ -95,6 +129,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _showSnack('Please select drop point');
       return;
     }
+
+    setState(() => _isSubmitting = true);
 
     try {
       final ticketId = _isTesting
@@ -134,9 +170,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _nameController.clear();
       _phoneController.clear();
       setState(() {
+        _bookedSeats = [..._bookedSeats, bookedSeat];
         _selectedSeatNumber = null;
         _selectedBoarding = null;
         _selectedDrop = null;
+        _isSubmitting = false;
       });
 
       if (mounted) {
@@ -152,7 +190,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         );
       }
     } catch (e) {
-      if (mounted) _showSnack('Failed to book ticket: $e');
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        _showSnack('Failed to book ticket: $e');
+      }
     }
   }
 
@@ -188,96 +229,98 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       builder: (context) {
         return Dialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          child: Container(
+          child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 450),
-            padding: const EdgeInsets.all(28.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
-                  child: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Ticket Booked Successfully!',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.black87),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(ticketId, style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade200),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
+                    child: const Icon(Icons.check_circle, color: Colors.green, size: 48),
                   ),
-                  child: QrImageView(
-                    data: trackingUrl,
-                    version: QrVersions.auto,
-                    size: 180.0,
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Ticket Booked Successfully!',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.black87),
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 12),
-                SelectableText(
-                  trackingUrl,
-                  style: TextStyle(color: _primaryColor, fontSize: 11),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    children: [
-                      _detailRow('Seat', seatNo),
-                      _detailRow('Trip', tripId),
-                      _detailRow('Boarding', boarding),
-                      _detailRow('Drop', drop),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        label: const Text('Print Ticket', style: TextStyle(fontSize: 12)),
-                        onPressed: () => printTicket(printData),
-                      ),
+                  const SizedBox(height: 8),
+                  Text(ticketId, style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.grey.shade200),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.share_outlined, size: 18),
-                        label: const Text('Share to WA', style: TextStyle(fontSize: 12)),
-                        onPressed: () => _shareWhatsApp(
-                          phone: passengerPhone,
-                          ticketId: ticketId,
-                          seatNo: seatNo,
-                          tripId: tripId,
-                          trackingUrl: trackingUrl,
-                          boarding: boarding,
-                          drop: drop,
+                    child: QrImageView(
+                      data: trackingUrl,
+                      version: QrVersions.auto,
+                      size: 180.0,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SelectableText(
+                    trackingUrl,
+                    style: TextStyle(color: _primaryColor, fontSize: 11),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: _primaryColor.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        _detailRow('Seat', seatNo),
+                        _detailRow('Trip', tripId),
+                        _detailRow('Boarding', boarding),
+                        _detailRow('Drop', drop),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.print_outlined, size: 18),
+                          label: const Text('Print Ticket', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                          onPressed: () => printTicket(printData),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Dismiss', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.share_outlined, size: 18),
+                          label: const Text('Share to WA', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                          onPressed: () => _shareWhatsApp(
+                            phone: passengerPhone,
+                            ticketId: ticketId,
+                            seatNo: seatNo,
+                            tripId: tripId,
+                            trackingUrl: trackingUrl,
+                            boarding: boarding,
+                            drop: drop,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Dismiss', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -287,12 +330,20 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   Widget _detailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-          Text(value, style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold, fontSize: 13)),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold, fontSize: 13),
+            ),
+          ),
         ],
       ),
     );
@@ -324,172 +375,215 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   @override
   Widget build(BuildContext context) {
-    final boardingPoints = SeedDataService.boardingPoints;
-    final dropPoints = SeedDataService.dropPoints;
+    final boardingPoints = _activeRoute?.boardingPoints.isNotEmpty == true
+        ? _activeRoute!.boardingPoints
+        : SeedDataService.boardingPoints;
+    final dropPoints = _activeRoute?.dropPoints.isNotEmpty == true
+        ? _activeRoute!.dropPoints
+        : SeedDataService.dropPoints;
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final nameField = TextFormField(
+      controller: _nameController,
+      decoration: const InputDecoration(
+        labelText: 'Passenger Name (પેસેન્જર નામ)',
+        prefixIcon: Icon(Icons.person_outline),
+        border: OutlineInputBorder(),
+      ),
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter passenger name' : null,
+    );
+
+    final phoneField = TextFormField(
+      controller: _phoneController,
+      keyboardType: TextInputType.phone,
+      decoration: const InputDecoration(
+        labelText: 'Phone Number (મોબાઇલ)',
+        prefixIcon: Icon(Icons.phone_outlined),
+        border: OutlineInputBorder(),
+      ),
+      validator: (v) {
+        if (v == null || v.trim().isEmpty) return 'Please enter phone number';
+        if (v.trim().length < 8) return 'Enter a valid phone number';
+        return null;
+      },
+    );
+
+    final boardingDropdown = DropdownButtonFormField<String>(
+      value: boardingPoints.contains(_selectedBoarding) ? _selectedBoarding : null,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Boarding Point (બેસવાનું)',
+        prefixIcon: Icon(Icons.location_on_outlined),
+        border: OutlineInputBorder(),
+      ),
+      items: boardingPoints
+          .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis)))
+          .toList(),
+      onChanged: (v) => setState(() => _selectedBoarding = v),
+    );
+
+    final dropDropdown = DropdownButtonFormField<String>(
+      value: dropPoints.contains(_selectedDrop) ? _selectedDrop : null,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Drop Point (ઉતરવાનું ગામ)',
+        prefixIcon: Icon(Icons.flag_outlined),
+        border: OutlineInputBorder(),
+      ),
+      items: dropPoints
+          .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis)))
+          .toList(),
+      onChanged: (v) => setState(() => _selectedDrop = v),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 560;
+
+        return Form(
+          key: _formKey,
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _nameController,
-                  decoration: const InputDecoration(
-                    labelText: 'Passenger Name (પેસેન્જર નામ)',
-                    prefixIcon: Icon(Icons.person_outline),
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter passenger name' : null,
+              if (isCompact) ...[
+                nameField,
+                const SizedBox(height: 16),
+                phoneField,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: nameField),
+                    const SizedBox(width: 16),
+                    Expanded(child: phoneField),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: TextFormField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
+              const SizedBox(height: 18),
+              if (isCompact) ...[
+                boardingDropdown,
+                const SizedBox(height: 16),
+                dropDropdown,
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: boardingDropdown),
+                    const SizedBox(width: 16),
+                    Expanded(child: dropDropdown),
+                  ],
+                ),
+              const SizedBox(height: 18),
+              if (_loadingTrips)
+                const Center(child: CircularProgressIndicator())
+              else
+                DropdownButtonFormField<String>(
+                  value: _selectedTripId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
-                    labelText: 'Phone Number (મોબાઇલ)',
-                    prefixIcon: Icon(Icons.phone_outlined),
+                    labelText: 'Select Scheduled Trip Route',
+                    prefixIcon: Icon(Icons.route_outlined),
                     border: OutlineInputBorder(),
                   ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Please enter phone number';
-                    if (v.trim().length < 8) return 'Enter a valid phone number';
-                    return null;
+                  items: _trips
+                      .map((t) => DropdownMenuItem(
+                            value: t.id,
+                            child: Text(_tripLabel(t), overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (value) {
+                    setState(() {
+                      _selectedTripId = value;
+                      _selectedSeatNumber = null;
+                    });
+                    if (value != null) _onTripSelected(value);
                   },
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: _selectedBoarding,
-                  decoration: const InputDecoration(
-                    labelText: 'Boarding Point (બેસવાનું)',
-                    prefixIcon: Icon(Icons.location_on_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: boardingPoints
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _selectedBoarding = v),
+              if (_selectedTripId != null) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Select Seat from Layout Berth (2x1 Sleeper)',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade800),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: DropdownButtonFormField<String>(
-                  value: _selectedDrop,
-                  decoration: const InputDecoration(
-                    labelText: 'Drop Point (ઉતરવાનું ગામ)',
-                    prefixIcon: Icon(Icons.flag_outlined),
-                    border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.grey.shade200),
                   ),
-                  items: dropPoints
-                      .map((p) => DropdownMenuItem(value: p, child: Text(p)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _selectedDrop = v),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          if (_loadingTrips)
-            const Center(child: CircularProgressIndicator())
-          else
-            DropdownButtonFormField<String>(
-              value: _selectedTripId,
-              decoration: const InputDecoration(
-                labelText: 'Select Scheduled Trip Route',
-                prefixIcon: Icon(Icons.route_outlined),
-                border: OutlineInputBorder(),
-              ),
-              items: _trips
-                  .map((t) => DropdownMenuItem(value: t.id, child: Text(_tripLabel(t))))
-                  .toList(),
-              onChanged: (value) {
-                setState(() {
-                  _selectedTripId = value;
-                  _selectedSeatNumber = null;
-                });
-                if (value != null) _loadBookedSeats(value);
-              },
-            ),
-          if (_selectedTripId != null) ...[
-            const SizedBox(height: 24),
-            Text(
-              'Select Seat from Layout Berth (2x1 Sleeper)',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade800),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  child: Column(
                     children: [
-                      Text('Selected Seat No:', style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-                      Chip(
-                        backgroundColor: _selectedSeatNumber != null
-                            ? _primaryColor.withOpacity(0.12)
-                            : Colors.grey.shade100,
-                        label: Text(
-                          _selectedSeatNumber ?? 'None Selected',
-                          style: TextStyle(
-                            color: _selectedSeatNumber != null ? _primaryColor : Colors.grey,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Selected Seat No:',
+                              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Chip(
+                              backgroundColor: _selectedSeatNumber != null
+                                  ? _primaryColor.withOpacity(0.12)
+                                  : Colors.grey.shade100,
+                              label: Text(
+                                _selectedSeatNumber ?? 'None Selected',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _selectedSeatNumber != null ? _primaryColor : Colors.grey,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(),
+                      SleeperLayout(
+                        key: ValueKey('sleeper_${_selectedTripId}_${_bookedSeats.length}'),
+                        bookedSeats: _bookedSeats,
+                        themeColor: _primaryColor,
+                        onSeatSelected: (seatLabel) {
+                          setState(() {
+                            _selectedSeatNumber =
+                                _selectedSeatNumber == seatLabel ? null : seatLabel;
+                          });
+                        },
                       ),
                     ],
                   ),
-                  const Divider(),
-                  SleeperLayout(
-                    bookedSeats: _bookedSeats,
-                    themeColor: _primaryColor,
-                    onSeatSelected: (seatLabel) {
-                      setState(() {
-                        _selectedSeatNumber =
-                            _selectedSeatNumber == seatLabel ? null : seatLabel;
-                      });
-                    },
+                ),
+              ],
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                ],
+                  onPressed: _isSubmitting ? null : _submitForm,
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                        )
+                      : const Text(
+                          'Confirm Seat & Book Ticket',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        ),
+                ),
               ),
-            ),
-          ],
-          const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: _submitForm,
-              child: const Text(
-                'Confirm Seat & Book Ticket',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-              ),
-            ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

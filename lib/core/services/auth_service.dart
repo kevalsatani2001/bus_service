@@ -21,9 +21,15 @@ class AuthService {
     required String phone,
     required String pin,
     UserRole? expectedRole,
+    List<UserRole>? alsoAllowRoles,
   }) async {
     final normalizedPhone = _normalizePhone(phone);
     if (normalizedPhone.isEmpty || pin.isEmpty) return null;
+
+    final allowedRoles = <UserRole>{
+      if (expectedRole != null) expectedRole,
+      ...?alsoAllowRoles,
+    };
 
     AuthUserSession? session;
     final isTesting = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -32,13 +38,13 @@ class AuthService {
       // 1. Try Firestore staff collection (offline fallback for unit tests)
       final fromDb = await FirestoreService.instance.authenticate(normalizedPhone, pin);
       if (fromDb != null) {
-        if (expectedRole != null && fromDb.role != expectedRole) return null;
+        if (allowedRoles.isNotEmpty && !allowedRoles.contains(fromDb.role)) return null;
         session = fromDb;
       }
     } else {
       // 1. Try Firebase Auth sign in
       final email = '$normalizedPhone@mytravels.com';
-      UserCredential? credential;
+      late final UserCredential credential;
       try {
         credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: email,
@@ -54,11 +60,11 @@ class AuthService {
         throw AuthException('લોગિન ભૂલ: ${e.toString()}');
       }
 
-      if (credential != null && credential.user != null) {
+      if (credential.user != null) {
         final uid = credential.user!.uid;
         final staff = await FirestoreService.instance.getStaffById(uid);
         if (staff != null) {
-          if (expectedRole != null && staff.role != expectedRole) return null;
+          if (allowedRoles.isNotEmpty && !allowedRoles.contains(staff.role)) return null;
           session = AuthUserSession(
             uid: staff.uid,
             name: staff.name,

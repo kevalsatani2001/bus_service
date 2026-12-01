@@ -89,15 +89,17 @@ class DriverControlPanel extends StatelessWidget {
                                 children: [
                                   Text(
                                     isActive ? 'લાઇવ ટ્રેકિંગ ચાલુ છે' : 'ટ્રેકિંગ બંધ છે',
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 15,
+                                      fontSize: 14,
                                       color: isActive ? Colors.green.shade700 : Colors.grey.shade700,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     'ટ્રિપ (Trip): $tripId',
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: Colors.grey.shade500,
                                       fontSize: 12,
@@ -107,15 +109,16 @@ class DriverControlPanel extends StatelessWidget {
                                 ],
                               ),
                             ),
+                            const SizedBox(width: 8),
 
                             // 3. Control Button
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: isActive ? Colors.red.shade600 : Colors.teal.shade600,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                elevation: 3,
+                                elevation: 2,
                               ),
                               onPressed: () {
                                 if (isActive) {
@@ -126,11 +129,15 @@ class DriverControlPanel extends StatelessWidget {
                               },
                               icon: Icon(
                                 isActive ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                                size: 20,
+                                size: 18,
                               ),
-                              label: Text(
-                                isActive ? 'ટ્રેકિંગ બંધ કરો' : 'ટ્રેકિંગ શરૂ કરો',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              label: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 130),
+                                child: Text(
+                                  isActive ? 'ટ્રેકિંગ બંધ કરો' : 'ટ્રેકિંગ શરૂ કરો',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                ),
                               ),
                             ),
                           ],

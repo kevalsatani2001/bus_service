@@ -51,16 +51,22 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     required String phone,
     required String pin,
     UserRole? expectedRole,
+    List<UserRole>? alsoAllowRoles,
   }) async {
     try {
       final session = await AuthService.instance.login(
         phone: phone,
         pin: pin,
         expectedRole: expectedRole,
+        alsoAllowRoles: alsoAllowRoles,
       );
-      if (session == null) return 'ખોટો મોબાઇલ નંબર અથવા PIN';
-      if (expectedRole != null && session.role != expectedRole) {
-        return 'આ લોગિન ${_roleLabel(expectedRole)} માટે નથી';
+      if (session == null) return 'ખોટો મોબાઇલ નંબર અથવા PIN / રોલ મેળ ખાતો નથી';
+      final allowed = <UserRole>{
+        if (expectedRole != null) expectedRole,
+        ...?alsoAllowRoles,
+      };
+      if (allowed.isNotEmpty && !allowed.contains(session.role)) {
+        return 'આ લોગિન ${_roleLabel(expectedRole ?? session.role)} માટે નથી';
       }
       add(AuthLoginRequested(session));
       return null;

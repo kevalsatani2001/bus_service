@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -128,8 +129,9 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
     }
   }
 
-  Future<void> _handleManualTicketId(String ticketId) async {
-    if (ticketId.trim().isEmpty) return;
+  Future<void> _handleManualTicketId(String rawInput) async {
+    final extracted = AppConfig.ticketIdFromUrl(rawInput) ?? rawInput.trim();
+    if (extracted.isEmpty) return;
     if (_isProcessing) return;
 
     setState(() {
@@ -137,24 +139,38 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
     });
 
     try {
+      String resolvedTicketId = extracted;
       String tenantId = 'mock-tenant-custom';
       String themeColorHex = '#3F51B5';
       String? logoUrl;
       String tenantName = 'Multi-Tenant Agency';
 
       if (!_isTesting) {
-        // Query ticket document to get its tenantId
-        final ticketDoc = await FirestoreService.database
+        // Query ticket document (with uppercase fallback for e.g. tick-1042 -> TICK-1042)
+        var ticketDoc = await FirestoreService.database
             .collection('tickets')
-            .doc(ticketId.trim())
+            .doc(resolvedTicketId)
             .get();
 
+        if ((!ticketDoc.exists || ticketDoc.data() == null) &&
+            resolvedTicketId != resolvedTicketId.toUpperCase()) {
+          final upper = resolvedTicketId.toUpperCase();
+          final upperDoc = await FirestoreService.database
+              .collection('tickets')
+              .doc(upper)
+              .get();
+          if (upperDoc.exists && upperDoc.data() != null) {
+            ticketDoc = upperDoc;
+            resolvedTicketId = upper;
+          }
+        }
+
         if (!ticketDoc.exists || ticketDoc.data() == null) {
-          throw Exception('Ticket not found in system database');
+          throw Exception('Ticket "$resolvedTicketId" not found in database');
         }
 
         tenantId = ticketDoc.data()!['tenantId'] as String? ?? '';
-        
+
         final agencyDoc = await FirestoreService.database
             .collection('agencies')
             .doc(tenantId)
@@ -162,12 +178,12 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
 
         if (agencyDoc.exists && agencyDoc.data() != null) {
           final data = agencyDoc.data()!;
-          themeColorHex = data['themeColor'] ?? '#3F51B5';
+          themeColorHex = data['themeColor'] ?? data['themeColorHex'] ?? '#3F51B5';
           logoUrl = data['logoUrl'];
           tenantName = data['name'] ?? 'Travel Agency';
         }
       } else {
-        if (ticketId == 'TCK-MOCK-999') {
+        if (resolvedTicketId == 'TCK-MOCK-999') {
           tenantId = 'mock-tenant-custom';
           themeColorHex = '#E91E63';
           tenantName = 'Custom Test Agency';
@@ -184,13 +200,13 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       }
 
       if (mounted) {
-        context.go('/passenger/trip-details/${ticketId.trim()}');
+        context.go('/passenger/trip-details/$resolvedTicketId');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error locating ticket: ${e.toString()}'),
+            content: Text('Error locating ticket: ${e.toString().replaceFirst('Exception: ', '')}'),
             backgroundColor: Colors.red.shade600,
           ),
         );
@@ -204,6 +220,9 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
   @override
   Widget build(BuildContext context) {
     final themeColor = context.watch<ThemeBloc>().state.themeColor;
+    final size = MediaQuery.of(context).size;
+    final cutOut = math.min(size.width * 0.68, size.height * 0.36);
+
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -229,7 +248,7 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
                     borderRadius: 20,
                     borderLength: 30,
                     borderWidth: 8,
-                    cutOutSize: MediaQuery.of(context).size.width * 0.7,
+                    cutOutSize: cutOut,
                   ),
                 ),
               ),

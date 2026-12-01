@@ -71,7 +71,12 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                     children: [
                       FaIcon(FontAwesomeIcons.chevronDown, size: 10),
                       SizedBox(width: 6),
-                      Text('Lower Berth (નીચલો માળ)'),
+                      Flexible(
+                        child: Text(
+                          'Lower Berth (નીચલો માળ)',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -81,7 +86,12 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                     children: [
                       FaIcon(FontAwesomeIcons.chevronUp, size: 10),
                       SizedBox(width: 6),
-                      Text('Upper Berth (ઉપલો માળ)'),
+                      Flexible(
+                        child: Text(
+                          'Upper Berth (ઉપલો માળ)',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -93,9 +103,11 @@ class _SleeperLayoutState extends State<SleeperLayout> {
 
           // 2. Legend Indicators
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
               children: [
                 _buildLegendItem('Available', Colors.white, Colors.grey.shade300, Colors.grey.shade700),
                 _buildLegendItem('Selected', _primaryColor, _primaryColor, _primaryColor),
@@ -104,47 +116,49 @@ class _SleeperLayoutState extends State<SleeperLayout> {
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
           // 3. Bus Cabin Frame and Seats Scroll View
           Flexible(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               child: Center(
-                child: Container(
-                  width: 340,
-                  margin: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.grey.shade300, width: 3),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      // Bus Front / Cockpit area
-                      _buildBusCockpit(),
-
-                      // Berth Grids inside TabBarView
-                      SizedBox(
-                        height: 480,
-                        child: TabBarView(
-                          children: [
-                            _buildBerthGrid('L'), // Lower Berth (Prefix L)
-                            _buildBerthGrid('U'), // Upper Berth (Prefix U)
-                          ],
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 340),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: Colors.grey.shade300, width: 3),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
-                      ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        // Bus Front / Cockpit area
+                        _buildBusCockpit(),
 
-                      // Rear of Bus indicator
-                      _buildBusRear(),
-                    ],
+                        // Berth Grids inside TabBarView
+                        SizedBox(
+                          height: 480,
+                          child: TabBarView(
+                            children: [
+                              _buildBerthGrid('L'), // Lower Berth (Prefix L)
+                              _buildBerthGrid('U'), // Upper Berth (Prefix U)
+                            ],
+                          ),
+                        ),
+
+                        // Rear of Bus indicator
+                        _buildBusRear(),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -157,6 +171,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
 
   Widget _buildLegendItem(String label, Color fill, Color border, Color textCol) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 24,

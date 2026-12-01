@@ -72,8 +72,15 @@ class _MyAppState extends State<MyApp> {
   }
 
   void _handleDeepLink(Uri uri) {
+    final queryTicket = uri.queryParameters['ticket'] ??
+        uri.queryParameters['t'] ??
+        uri.queryParameters['id'];
+    if (queryTicket != null && queryTicket.trim().isNotEmpty) {
+      AppRouter.router.go('/passenger/trip-details/${queryTicket.trim()}');
+      return;
+    }
     if (uri.path.startsWith('/track/')) {
-      final ticketHash = uri.pathSegments.last;
+      final ticketHash = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
       if (ticketHash.isNotEmpty) {
         AppRouter.router.go('/track/$ticketHash');
       }

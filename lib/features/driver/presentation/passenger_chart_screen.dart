@@ -58,8 +58,8 @@ class PassengerChartScreen extends StatelessWidget {
                 const TabBar(
                   labelColor: Colors.indigo,
                   tabs: [
-                    Tab(text: 'Boarding Point Wise (બેસવાનું)'),
-                    Tab(text: 'Drop Village Wise (ઉતરવાનું)'),
+                    Tab(child: Text('Boarding (બેસવાનું)', overflow: TextOverflow.ellipsis)),
+                    Tab(child: Text('Drop (ઉતરવાનું)', overflow: TextOverflow.ellipsis)),
                   ],
                 ),
                 Expanded(

@@ -191,17 +191,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
     final licenseCtrl = TextEditingController();
-    final passwordCtrl = TextEditingController(text: '1234');
+    final passwordCtrl = TextEditingController(text: '123456');
     var colorHex = '#3F51B5';
     var autoApprove = true;
+    var saving = false;
+    String? dialogError;
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('નવી Agency ઉમેરો (Add Agency)'),
-          content: SizedBox(
-            width: 440,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -210,6 +212,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     'Agency + booking office agent ek sathe create thase.',
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
+                  if (dialogError != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
@@ -239,11 +254,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: passwordCtrl,
-                    decoration: const InputDecoration(labelText: 'PIN/Password *', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(labelText: 'PIN/Password (6+ chars) *', border: OutlineInputBorder()),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: colorHex,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Theme Color', border: OutlineInputBorder()),
                     items: const [
                       DropdownMenuItem(value: '#3F51B5', child: Text('Indigo')),
@@ -265,43 +281,69 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty || ownerCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty || licenseCtrl.text.trim().isEmpty) return;
-                
-                final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
-                final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
-                
-                final tenant = Tenant(
-                  id: tenantId,
-                  name: nameCtrl.text.trim(),
-                  ownerName: ownerCtrl.text.trim(),
-                  email: emailCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  businessLicenseNo: licenseCtrl.text.trim(),
-                  themeColorHex: colorHex,
-                  isActive: autoApprove,
-                  status: autoApprove ? 'approved' : 'pending',
-                  createdAt: DateTime.now(),
-                );
-                
-                final agent = UserStaff(
-                  uid: agentId,
-                  name: ownerCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  role: UserRole.agent,
-                  tenantId: tenantId,
-                  email: emailCtrl.text.trim(),
-                );
-                
-                await FirestoreService.instance.saveTenant(tenant);
-                await FirestoreService.instance.saveStaffWithPin(agent, passwordCtrl.text.trim());
-                
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
-              },
-              child: const Text('Create Agency'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (nameCtrl.text.trim().isEmpty ||
+                          ownerCtrl.text.trim().isEmpty ||
+                          phoneCtrl.text.trim().isEmpty ||
+                          licenseCtrl.text.trim().isEmpty) {
+                        setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                        return;
+                      }
+                      if (passwordCtrl.text.trim().length < 6) {
+                        setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                        return;
+                      }
+
+                      setDialogState(() {
+                        saving = true;
+                        dialogError = null;
+                      });
+
+                      try {
+                        final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
+                        final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
+
+                        final tenant = Tenant(
+                          id: tenantId,
+                          name: nameCtrl.text.trim(),
+                          ownerName: ownerCtrl.text.trim(),
+                          email: emailCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim(),
+                          businessLicenseNo: licenseCtrl.text.trim(),
+                          themeColorHex: colorHex,
+                          isActive: autoApprove,
+                          status: autoApprove ? 'approved' : 'pending',
+                          createdAt: DateTime.now(),
+                        );
+
+                        final agent = UserStaff(
+                          uid: agentId,
+                          name: ownerCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim(),
+                          role: UserRole.agent,
+                          tenantId: tenantId,
+                          email: emailCtrl.text.trim(),
+                        );
+
+                        await FirestoreService.instance.saveStaffWithPin(agent, passwordCtrl.text.trim());
+                        await FirestoreService.instance.saveTenant(tenant);
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _load();
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          dialogError = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Create Agency'),
             ),
           ],
         ),
@@ -317,28 +359,47 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final emailCtrl = TextEditingController();
     final licenseCtrl = TextEditingController();
     final vehicleCtrl = TextEditingController();
-    final pinCtrl = TextEditingController(text: '1234');
+    final pinCtrl = TextEditingController(text: '123456');
+    var saving = false;
+    String? dialogError;
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('નવો ડ્રાઇવર / સ્ટાફ ઉમેરો (Add Driver/Staff)'),
-          content: SizedBox(
-            width: 420,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (dialogError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   DropdownButtonFormField<String>(
                     value: tenantId,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Agency', border: OutlineInputBorder()),
-                    items: _tenants.map((t) => DropdownMenuItem(value: t.id, child: Text(t.name))).toList(),
+                    items: _tenants
+                        .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis)))
+                        .toList(),
                     onChanged: (v) => setDialogState(() => tenantId = v),
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<UserRole>(
                     value: role,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: 'Role', border: OutlineInputBorder()),
                     items: const [
                       DropdownMenuItem(value: UserRole.driver, child: Text('Driver')),
@@ -350,9 +411,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   const SizedBox(height: 12),
                   TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name *', border: OutlineInputBorder())),
                   const SizedBox(height: 12),
-                  TextField(controller: phoneCtrl, decoration: const InputDecoration(labelText: 'Mobile *', border: OutlineInputBorder())),
+                  TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile *', border: OutlineInputBorder())),
                   const SizedBox(height: 12),
-                  TextField(controller: emailCtrl, decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder())),
+                  TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder())),
                   if (role == UserRole.driver) ...[
                     const SizedBox(height: 12),
                     TextField(controller: licenseCtrl, decoration: const InputDecoration(labelText: 'License Number *', border: OutlineInputBorder())),
@@ -360,35 +421,61 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     TextField(controller: vehicleCtrl, decoration: const InputDecoration(labelText: 'Vehicle Number *', border: OutlineInputBorder())),
                   ],
                   const SizedBox(height: 12),
-                  TextField(controller: pinCtrl, decoration: const InputDecoration(labelText: 'PIN/Password *', border: OutlineInputBorder())),
+                  TextField(controller: pinCtrl, decoration: const InputDecoration(labelText: 'PIN/Password (6+ chars) *', border: OutlineInputBorder())),
                 ],
               ),
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () async {
-                if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) return;
-                if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) return;
-                
-                final staff = UserStaff(
-                  uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
-                  name: nameCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  role: role,
-                  tenantId: tenantId!,
-                  email: emailCtrl.text.trim(),
-                  licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
-                  vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
-                  status: 'approved',
-                );
-                
-                await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
-              },
-              child: const Text('Save Staff'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
+                        setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                        return;
+                      }
+                      if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
+                        setDialogState(() => dialogError = 'License and Vehicle Number are required for drivers');
+                        return;
+                      }
+                      if (pinCtrl.text.trim().length < 6) {
+                        setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                        return;
+                      }
+
+                      setDialogState(() {
+                        saving = true;
+                        dialogError = null;
+                      });
+
+                      try {
+                        final staff = UserStaff(
+                          uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
+                          name: nameCtrl.text.trim(),
+                          phone: phoneCtrl.text.trim(),
+                          role: role,
+                          tenantId: tenantId!,
+                          email: emailCtrl.text.trim(),
+                          licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
+                          vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
+                          status: 'approved',
+                        );
+
+                        await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        _load();
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          dialogError = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Text('Save Staff'),
             ),
           ],
         ),
@@ -404,37 +491,59 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       if (name != null) userName = name;
     } catch (_) {}
 
+    final isMobile = MediaQuery.of(context).size.width < 760;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Super Admin Panel'),
+        title: const Text('Super Admin Panel', overflow: TextOverflow.ellipsis),
         backgroundColor: Colors.deepPurple,
         foregroundColor: Colors.white,
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Center(child: Text(userName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
-          ),
+          IconButton(icon: const Icon(Icons.refresh), onPressed: _load, tooltip: 'Refresh'),
+          if (!isMobile)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(userName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ),
           IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: _tabIndex,
-                  onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: const [
-                    NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), label: Text('Overview')),
-                    NavigationRailDestination(icon: Icon(Icons.business_outlined), label: Text('Agencies')),
-                    NavigationRailDestination(icon: Icon(Icons.people_outline), label: Text('Drivers')),
+          : isMobile
+              ? _buildTab()
+              : Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: _tabIndex,
+                      onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                      labelType: NavigationRailLabelType.all,
+                      destinations: const [
+                        NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), label: Text('Overview')),
+                        NavigationRailDestination(icon: Icon(Icons.business_outlined), label: Text('Agencies')),
+                        NavigationRailDestination(icon: Icon(Icons.people_outline), label: Text('Drivers')),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: _buildTab()),
                   ],
                 ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _buildTab()),
+      bottomNavigationBar: isMobile
+          ? NavigationBar(
+              selectedIndex: _tabIndex,
+              onDestinationSelected: (i) => setState(() => _tabIndex = i),
+              destinations: const [
+                NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
+                NavigationDestination(icon: Icon(Icons.business_outlined), label: 'Agencies'),
+                NavigationDestination(icon: Icon(Icons.people_outline), label: 'Drivers'),
               ],
-            ),
+            )
+          : null,
       floatingActionButton: _tabIndex == 1
           ? FloatingActionButton.extended(
               onPressed: _showAddAgencyDialog,
@@ -471,47 +580,51 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget _overviewTab() {
     final totalDrivers = _allStaff.where((s) => s.role == UserRole.driver).length;
     final totalRevenue = _allTickets.length * 350;
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Platform Overview', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           const Text('Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.'),
-          const SizedBox(height: 24),
-          
-          Wrap(
-            spacing: 16,
-            runSpacing: 16,
-            children: [
-              _statCard('Total Agencies', '${_tenants.length}', Icons.business, Colors.teal),
-              _statCard('Total Drivers', '$totalDrivers', Icons.directions_bus, Colors.orange),
-              _statCard('Total Bookings', '${_allTickets.length}', Icons.confirmation_number_outlined, Colors.blue),
-              _statCard('Total Revenue', '₹$totalRevenue', Icons.currency_rupee, Colors.green),
-            ],
+          const SizedBox(height: 20),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth < 420
+                  ? 1
+                  : (constraints.maxWidth < 760 ? 2 : 4);
+              final cardWidth = (constraints.maxWidth - (16 * (cols - 1))) / cols;
+              return Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  _statCard('Total Agencies', '${_tenants.length}', Icons.business, Colors.teal, cardWidth),
+                  _statCard('Total Drivers', '$totalDrivers', Icons.directions_bus, Colors.orange, cardWidth),
+                  _statCard('Total Bookings', '${_allTickets.length}', Icons.confirmation_number_outlined, Colors.blue, cardWidth),
+                  _statCard('Total Revenue', '₹$totalRevenue', Icons.currency_rupee, Colors.green, cardWidth),
+                ],
+              );
+            },
           ),
-          
-          const SizedBox(height: 32),
+          const SizedBox(height: 28),
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            elevation: 2,
+            elevation: 1,
             child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
+              padding: EdgeInsets.all(isMobile ? 16 : 24),
+              child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Quick Guide (માલિક માટે)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  const SizedBox(height: 12),
-                  const Text('1. "Agencies" tab → pending એજન્સીઓ મંજૂર કરો અથવા નવી એજન્સી ઉમેરો (Mobile + Password)'),
-                  const Text('2. "Drivers" tab → ડ્રાઇવર ની વિગતો જુઓ, એજન્સી દ્વારા ફિલ્ટર કરો'),
-                  const Text('3. એજન્સી લોગિન કરી ને બસ અને બુકિંગ સેવાઓનું સંચાલન કરી શકે છે'),
-                  const SizedBox(height: 16),
-                  const Text('Demo credentials:', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const Text('• Admin Login: 9999999999 / 1234'),
-                  const Text('• Agency Login: 8888888888 / 1234'),
-                  const Text('• Driver Login: 7777777777 / 1234'),
+                  Text('Quick Guide (માલિક માટે)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  SizedBox(height: 12),
+                  Text('1. "Agencies" tab → pending એજન્સીઓ મંજૂર કરો અથવા નવી એજન્સી ઉમેરો (Mobile + Password)'),
+                  SizedBox(height: 4),
+                  Text('2. "Drivers" tab → ડ્રાઇવર ની વિગતો જુઓ, એજન્સી દ્વારા ફિલ્ટર કરો'),
+                  SizedBox(height: 4),
+                  Text('3. એજન્સી લોગિન કરી ને બસ અને બુકિંગ સેવાઓનું સંચાલન કરી શકે છે'),
                 ],
               ),
             ),
@@ -521,25 +634,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _statCard(String title, String value, IconData icon, Color color) {
+  Widget _statCard(String title, String value, IconData icon, Color color, double width) {
     return SizedBox(
-      width: 220,
+      width: width,
       child: Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        elevation: 2,
+        elevation: 1,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CircleAvatar(
-                backgroundColor: color.withOpacity(0.1),
+                backgroundColor: color.withOpacity(0.12),
                 child: Icon(icon, color: color),
               ),
-              const SizedBox(height: 16),
-              Text(value, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
-              Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
+              Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 13), overflow: TextOverflow.ellipsis),
             ],
           ),
         ),
@@ -551,16 +664,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final pendingAgencies = _tenants.where((t) => t.status == 'pending').toList();
     final approvedAgencies = _tenants.where((t) => t.status == 'approved' || t.isActive).toList();
     final blockedAgencies = _tenants.where((t) => t.status == 'blocked').toList();
+    final isMobile = MediaQuery.of(context).size.width < 600;
 
     return DefaultTabController(
       length: 3,
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, isMobile ? 16 : 24, isMobile ? 16 : 24, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 const Text('Agencies Management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                 ElevatedButton.icon(
@@ -571,8 +688,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
                 Tab(text: 'Pending Approval'),
                 Tab(text: 'Approved'),
@@ -582,7 +701,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               unselectedLabelColor: Colors.grey,
               indicatorColor: Colors.deepPurple,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Expanded(
               child: TabBarView(
                 children: [
@@ -606,6 +725,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
 
     return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 84),
       itemCount: list.length,
       itemBuilder: (context, index) {
         final t = list[index];
@@ -625,23 +745,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             childrenPadding: const EdgeInsets.all(16),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              Wrap(
+                spacing: 16,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Owner Name: ${t.ownerName ?? "N/A"}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        Text('Email: ${t.email ?? "N/A"}'),
-                        Text('Phone/Login ID: ${t.phone ?? agent?.phone ?? "N/A"}'),
-                        Text('License No: ${t.businessLicenseNo ?? "N/A"}'),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Owner Name: ${t.ownerName ?? "N/A"}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Email: ${t.email ?? "N/A"}'),
+                      Text('Phone/Login ID: ${t.phone ?? agent?.phone ?? "N/A"}'),
+                      Text('License No: ${t.businessLicenseNo ?? "N/A"}'),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('${agencyStaff.length} Staff members'),
                       Text('Created: ${t.createdAt.day}/${t.createdAt.month}/${t.createdAt.year}'),
@@ -650,8 +769,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ],
               ),
               const Divider(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   if (t.status == 'pending') ...[
                     OutlinedButton.icon(
@@ -660,7 +781,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       icon: const Icon(Icons.delete),
                       label: const Text('Reject & Delete'),
                     ),
-                    const SizedBox(width: 12),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                       onPressed: () => _approveAgency(t.id),
@@ -674,7 +794,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       icon: const Icon(Icons.block),
                       label: const Text('Block'),
                     ),
-                    const SizedBox(width: 12),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: () => _deleteAgency(t.id),
@@ -688,7 +807,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       icon: const Icon(Icons.check),
                       label: const Text('Unblock & Approve'),
                     ),
-                    const SizedBox(width: 12),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: () => _deleteAgency(t.id),
@@ -707,6 +825,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _driverTab() {
     final drivers = _allStaff.where((s) => s.role == UserRole.driver).toList();
+    final isMobile = MediaQuery.of(context).size.width < 640;
 
     // Filter drivers
     final filteredDrivers = drivers.where((d) {
@@ -715,13 +834,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       return matchesAgency && matchesSearch;
     }).toList();
 
+    final agencyDropdown = DropdownButtonFormField<String?>(
+      value: _selectedFilterAgencyId,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Filter by Agency', border: OutlineInputBorder()),
+      items: [
+        const DropdownMenuItem<String?>(value: null, child: Text('All Agencies (બધી એજન્સીઓ)', overflow: TextOverflow.ellipsis)),
+        ..._tenants.where((t) => t.status == 'approved' || t.isActive).map((t) => DropdownMenuItem<String?>(
+              value: t.id,
+              child: Text(t.name, overflow: TextOverflow.ellipsis),
+            )),
+      ],
+      onChanged: (val) => setState(() => _selectedFilterAgencyId = val),
+    );
+
+    final searchField = TextField(
+      decoration: const InputDecoration(
+        labelText: 'Search by Name or Phone',
+        prefixIcon: Icon(Icons.search),
+        border: OutlineInputBorder(),
+      ),
+      onChanged: (val) => setState(() => _driverSearchQuery = val),
+    );
+
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, isMobile ? 16 : 24, isMobile ? 16 : 24, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               const Text('Drivers Management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
               ElevatedButton.icon(
@@ -733,51 +878,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          // Filter Row
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: DropdownButtonFormField<String?>(
-                  value: _selectedFilterAgencyId,
-                  decoration: const InputDecoration(labelText: 'Filter by Agency', border: OutlineInputBorder()),
-                  items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('All Agencies (બધી એજન્સીઓ)')),
-                    ..._tenants.where((t) => t.status == 'approved' || t.isActive).map((t) => DropdownMenuItem<String?>(
-                          value: t.id,
-                          child: Text(t.name),
-                        )),
-                  ],
-                  onChanged: (val) {
-                    setState(() {
-                      _selectedFilterAgencyId = val;
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  decoration: const InputDecoration(
-                    labelText: 'Search by Name or Phone',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (val) {
-                    setState(() {
-                      _driverSearchQuery = val;
-                    });
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
+          if (isMobile) ...[
+            agencyDropdown,
+            const SizedBox(height: 12),
+            searchField,
+          ] else
+            Row(
+              children: [
+                Expanded(flex: 2, child: agencyDropdown),
+                const SizedBox(width: 16),
+                Expanded(flex: 3, child: searchField),
+              ],
+            ),
+          const SizedBox(height: 16),
           Expanded(
             child: filteredDrivers.isEmpty
                 ? const Center(child: Text('No drivers found matching criteria'))
                 : ListView.builder(
+                    padding: const EdgeInsets.only(bottom: 84),
                     itemCount: filteredDrivers.length,
                     itemBuilder: (context, index) {
                       final driver = filteredDrivers[index];
