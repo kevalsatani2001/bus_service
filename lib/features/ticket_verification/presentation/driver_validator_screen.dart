@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'passenger_scan_screen.dart';
 
 class DriverValidatorScreen extends StatefulWidget {
@@ -236,21 +237,37 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                   final scannedCount = snapshot.data?[0] ?? 0;
                   final totalBooked = snapshot.data?[1] ?? 0;
 
+                  final progress = totalBooked > 0 ? (scannedCount / totalBooked).clamp(0.0, 1.0) : 0.0;
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.8),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.blue.withOpacity(0.5)),
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    decoration: AppDesign.darkGlassDecoration(
+                      borderColor: Colors.blue.withValues(alpha: 0.45),
+                      radius: 20,
                     ),
-                    child: Text(
-                      'બોર્ડિંગ થયેલ પેસેન્જર: $scannedCount/$totalBooked',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        letterSpacing: 0.5,
-                      ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'બોર્ડિંગ થયેલ પેસેન્જર: $scannedCount/$totalBooked',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 5,
+                            backgroundColor: Colors.white.withValues(alpha: 0.16),
+                            valueColor: const AlwaysStoppedAnimation<Color>(Colors.greenAccent),
+                          ),
+                        ),
+                      ],
                     ),
                   );
                 },

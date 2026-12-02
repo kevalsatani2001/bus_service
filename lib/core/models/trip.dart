@@ -104,6 +104,7 @@ class Trip {
   final CurrentLocation? currentLocation;
   final DateTime? departedAt;
   final DateTime? completedAt;
+  final int delayMinutes;
 
   const Trip({
     required this.id,
@@ -117,7 +118,31 @@ class Trip {
     this.currentLocation,
     this.departedAt,
     this.completedAt,
+    this.delayMinutes = 0,
   });
+
+  /// Effective departure time used to compute stop ETAs:
+  /// 1) Actual [departedAt] timestamp if already started (e.g., bus scheduled at 4:00 PM
+  ///    but departed at 4:35 PM shifts all downstream stop times cleanly by +35m).
+  /// 2) Otherwise scheduled [startDateTime] + explicit [delayMinutes] — and if still
+  ///    parked (`scheduled`) past that time, automatically slides forward to [now].
+  DateTime effectiveDepartureTime({DateTime? now}) {
+    if (departedAt != null) return departedAt!;
+    final delayedStart = startDateTime.add(Duration(minutes: delayMinutes));
+    if (status == TripStatus.scheduled) {
+      final refNow = now ?? DateTime.now();
+      if (refNow.isAfter(delayedStart)) {
+        return refNow;
+      }
+    }
+    return delayedStart;
+  }
+
+  /// Effective departure delay in minutes vs scheduled [startDateTime].
+  int effectiveDelayMinutes({DateTime? now}) {
+    final diff = effectiveDepartureTime(now: now).difference(startDateTime).inMinutes;
+    return diff > 0 ? diff : 0;
+  }
 
   /// Determines passenger-facing tracking phase from status and scheduled start time.
   TripTrackingPhase trackingPhase({DateTime? now}) {
@@ -146,6 +171,7 @@ class Trip {
     CurrentLocation? currentLocation,
     DateTime? departedAt,
     DateTime? completedAt,
+    int? delayMinutes,
   }) {
     return Trip(
       id: id ?? this.id,
@@ -159,6 +185,7 @@ class Trip {
       currentLocation: currentLocation ?? this.currentLocation,
       departedAt: departedAt ?? this.departedAt,
       completedAt: completedAt ?? this.completedAt,
+      delayMinutes: delayMinutes ?? this.delayMinutes,
     );
   }
 
@@ -180,6 +207,7 @@ class Trip {
       currentLocation: locationMap != null ? CurrentLocation.fromJson(locationMap) : null,
       departedAt: parseDateTime(json['departedAt']),
       completedAt: parseDateTime(json['completedAt']),
+      delayMinutes: (json['delayMinutes'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -197,6 +225,7 @@ class Trip {
       if (currentLocation != null) 'currentLocation': currentLocation!.toJson(),
       if (departedAt != null) 'departedAt': departedAt!.toIso8601String(),
       if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
+      if (delayMinutes != 0) 'delayMinutes': delayMinutes,
     };
   }
 

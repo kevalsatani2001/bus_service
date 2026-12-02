@@ -10,6 +10,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 
 class PassengerScanScreen extends StatefulWidget {
   const PassengerScanScreen({super.key});
@@ -263,64 +264,73 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Translucent Manual Entry & Info card
+                // Frosted Glass Manual Entry & Info card
                 Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.8),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: themeColor.withOpacity(0.5), width: 1.5),
+                  padding: const EdgeInsets.all(18),
+                  decoration: AppDesign.darkGlassDecoration(
+                    borderColor: themeColor.withValues(alpha: 0.55),
+                    radius: 22,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Instructions Label
-                      Center(
-                        child: Text(
-                          _isProcessing ? 'Verifying Ticket...' : 'Align ticket QR inside bounds',
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.qr_code_2_rounded, color: themeColor, size: 17),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              _isProcessing ? 'Verifying Ticket...' : 'Align ticket QR inside bounds',
+                              style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       
                       // Manual Input Field Row
                       Row(
                         children: [
                           Expanded(
                             child: SizedBox(
-                              height: 42,
+                              height: 46,
                               child: TextField(
                                 controller: _ticketIdController,
-                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                                onSubmitted: _handleManualTicketId,
+                                style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
                                 decoration: InputDecoration(
                                   hintText: 'Or enter Ticket ID manually...',
-                                  hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  hintStyle: const TextStyle(color: Colors.white54, fontSize: 12.5),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   filled: true,
-                                  fillColor: Colors.white.withOpacity(0.08),
+                                  fillColor: Colors.white.withValues(alpha: 0.10),
                                   enabledBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: Colors.white24, width: 1),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.22), width: 1),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                   focusedBorder: OutlineInputBorder(
-                                    borderSide: BorderSide(color: themeColor, width: 1.5),
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderSide: BorderSide(color: themeColor, width: 1.7),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          IconButton(
-                            style: IconButton.styleFrom(
-                              backgroundColor: themeColor,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            height: 46,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: themeColor,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () => _handleManualTicketId(_ticketIdController.text),
+                              child: const Icon(Icons.arrow_forward_rounded, size: 20),
                             ),
-                            icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                            onPressed: () {
-                              _handleManualTicketId(_ticketIdController.text);
-                            },
                           ),
                         ],
                       ),

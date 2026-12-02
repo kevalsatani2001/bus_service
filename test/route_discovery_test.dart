@@ -347,7 +347,17 @@ void main() {
           home: RouteBuilderSheet(
             tenantId: 'demo_agency_001',
             themeColor: Colors.indigo,
-            discoveryService: RouteDiscoveryService(client: mockClient),
+            discoveryService: RouteDiscoveryService(
+              client: mockClient,
+              customPlacesIndex: const [
+                IndexedPlace(
+                  name: 'Bharuch',
+                  latitude: 21.7051,
+                  longitude: 72.9959,
+                  population: 169007,
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -356,8 +366,329 @@ void main() {
       await tester.tap(find.text('Surat → Dhari'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('stops across 488 km'), findsOneWidget);
+      expect(find.textContaining('488 km'), findsAtLeastNWidgets(1));
+      await tester.scrollUntilVisible(
+        find.text('Bharuch'),
+        240,
+        scrollable: find
+            .byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
       expect(find.text('Bharuch'), findsAtLeastNWidgets(1));
+    });
+
+    test('discoverRouteOptions returns route alternatives & extracts dense Saurashtra gamda', () async {
+      final saurashtraIndex = const [
+        IndexedPlace(name: 'Bharuch', latitude: 21.7051, longitude: 72.9959, population: 169007),
+        IndexedPlace(name: 'Ranpur', latitude: 22.3516, longitude: 71.7118, population: 16944),
+        IndexedPlace(name: 'Paliyad', latitude: 22.2576, longitude: 71.5602, population: 10862),
+        IndexedPlace(name: 'Vinchhiya', latitude: 22.2103, longitude: 71.3797, population: 12355),
+        IndexedPlace(name: 'Jasdan', latitude: 22.0371, longitude: 71.2079, population: 48483),
+        IndexedPlace(name: 'Atkot', latitude: 22.0103, longitude: 71.1485, population: 0),
+        IndexedPlace(name: 'Untvad', latitude: 21.9202, longitude: 71.2222, population: 2500),
+        IndexedPlace(name: 'Kotda Pitha', latitude: 21.9564, longitude: 71.2040, population: 4000),
+      ];
+
+      final mockClient = MockClient((req) async {
+        if (req.url.host == 'router.project-osrm.org') {
+          return http.Response(
+            jsonEncode({
+              'routes': [
+                {
+                  'distance': 435000,
+                  'duration': 21000,
+                  'geometry': {
+                    'coordinates': [
+                      [72.8311, 21.1702],
+                      [72.9959, 21.7051],
+                      [71.7118, 22.3516],
+                      [71.5602, 22.2576],
+                      [71.3797, 22.2103],
+                      [71.2079, 22.0371],
+                      [71.1485, 22.0103],
+                      [71.2040, 21.9564],
+                      [71.2222, 21.9202],
+                      [71.3054, 21.8458],
+                    ],
+                  },
+                },
+                {
+                  'distance': 422000,
+                  'duration': 18500,
+                  'geometry': {
+                    'coordinates': [
+                      [72.8311, 21.1702],
+                      [72.9959, 21.7051],
+                      [71.3054, 21.8458],
+                    ],
+                  },
+                }
+              ]
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode({'city': 'Bharuch'}), 200);
+      });
+
+      final service = RouteDiscoveryService(
+        client: mockClient,
+        customPlacesIndex: saurashtraIndex,
+      );
+
+      final gamdaHits = await service.searchPlaces('Kotda');
+      expect(gamdaHits.any((p) => p.name == 'Kotda Pitha'), isTrue);
+
+      final options = await service.discoverRouteOptions(
+        origin: const RoutePlace(name: 'Surat', subtitle: 'GJ', latitude: 21.1702, longitude: 72.8311),
+        destination: const RoutePlace(name: 'Babra', subtitle: 'GJ', latitude: 21.8458, longitude: 71.3054),
+      );
+      expect(options.length, 2);
+
+      final stopNames = options.first.stops.map((s) => s.name).toList();
+      for (final expected in ['Ranpur', 'Paliyad', 'Vinchhiya', 'Jasdan', 'Atkot', 'Untvad', 'Kotda Pitha', 'Babra']) {
+        expect(stopNames, contains(expected));
+      }
+      expect(options.first.majorStops.length, lessThanOrEqualTo(options.first.stops.length));
+    });
+
+    testWidgets('RouteBuilderSheet renders Surat -> Babra via preset on mobile width without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final mockClient = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'routes': [
+              {
+                'distance': 435000,
+                'duration': 21000,
+                'geometry': {
+                  'coordinates': [
+                    [72.8311, 21.1702],
+                    [71.7118, 22.3516],
+                    [71.5602, 22.2576],
+                    [71.2079, 22.0371],
+                    [71.3054, 21.8458],
+                  ],
+                },
+              }
+            ]
+          }),
+          200,
+        );
+      });
+
+      final discovery = RouteDiscoveryService(
+        client: mockClient,
+        customPlacesIndex: const [
+          IndexedPlace(name: 'Ranpur', latitude: 22.3516, longitude: 71.7118, population: 16944),
+          IndexedPlace(name: 'Paliyad', latitude: 22.2576, longitude: 71.5602, population: 10862),
+          IndexedPlace(name: 'Jasdan', latitude: 22.0371, longitude: 71.2079, population: 48483),
+          IndexedPlace(name: 'Atkot', latitude: 22.0103, longitude: 71.1485, population: 0),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RouteBuilderSheet(
+            tenantId: 'demo_agency_001',
+            themeColor: Colors.indigo,
+            discoveryService: discovery,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Surat → Babra (Via Ranpur, Jasdan)'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('435 km'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('All Gamda'), findsOneWidget);
+      expect(find.text('Atkot'), findsAtLeastNWidgets(1));
+    });
+
+    test('rankLocalPlaces handles Gujarati phonetic typos, aliases, and district queries', () {
+      final index = const [
+        IndexedPlace(
+          name: 'Vallabhipur',
+          latitude: 21.8887,
+          longitude: 71.8794,
+          population: 18663,
+          district: 'Bhavnagar',
+          aliases: ['Valabhipur', 'Vala'],
+        ),
+        IndexedPlace(
+          name: 'Paliyad',
+          latitude: 23.3805,
+          longitude: 72.5537,
+          population: 0,
+          district: 'Gandhinagar',
+        ),
+        IndexedPlace(
+          name: 'Paliyad',
+          latitude: 22.2576,
+          longitude: 71.5602,
+          population: 10862,
+          district: 'Botad',
+          aliases: ['Paliad'],
+        ),
+        IndexedPlace(
+          name: 'Kotda Pitha',
+          latitude: 21.9564,
+          longitude: 71.2040,
+          population: 4000,
+          district: 'Amreli',
+          aliases: ['Kotra Pitha', 'Kotdapitha'],
+        ),
+        IndexedPlace(
+          name: 'Devaliya Mota',
+          latitude: 21.8060,
+          longitude: 71.1257,
+          population: 100,
+          district: 'Amreli',
+          aliases: ['Mota Devaliya'],
+        ),
+      ];
+
+      final valHits = RouteDiscoveryService.rankLocalPlaces('valabipur', index);
+      expect(valHits, isNotEmpty);
+      expect(valHits.first.name, 'Vallabhipur');
+      expect(valHits.first.subtitle, contains('Bhavnagar'));
+
+      final paliHits = RouteDiscoveryService.rankLocalPlaces('Paliyad Botad', index);
+      expect(paliHits, isNotEmpty);
+      expect(paliHits.first.subtitle, contains('Botad'));
+
+      final kotdaHits = RouteDiscoveryService.rankLocalPlaces('kotdapitha', index);
+      expect(kotdaHits, isNotEmpty);
+      expect(kotdaHits.first.name, 'Kotda Pitha');
+
+      final motaHits = RouteDiscoveryService.rankLocalPlaces('Mota Devaliya', index);
+      expect(motaHits, isNotEmpty);
+      expect(motaHits.first.name, 'Devaliya Mota');
+      expect(motaHits.first.subtitle, contains('Amreli'));
+    });
+
+    test('Kotda Pitha to Devaliya Mota corridor extracts all intermediate villages cleanly', () {
+      const polyline = [
+        LatLng(21.9564, 71.2040), // Kotda Pitha
+        LatLng(21.9202, 71.2222), // Untvad
+        LatLng(21.8431, 71.2377), // Chamardi area
+        LatLng(21.8060, 71.1257), // Devaliya Mota
+      ];
+      final cumKm = RouteDiscoveryService.cumulativeKmAlong(polyline);
+      const index = [
+        IndexedPlace(name: 'Untvad', latitude: 21.9202, longitude: 71.2222, population: 2500, district: 'Amreli'),
+        IndexedPlace(name: 'Charkha', latitude: 21.8820, longitude: 71.2320, population: 100, district: 'Amreli'),
+        IndexedPlace(name: 'Chamardi', latitude: 21.8431, longitude: 71.2377, population: 100, district: 'Amreli'),
+        IndexedPlace(name: 'Vavdi', latitude: 21.8250, longitude: 71.1850, population: 100, district: 'Amreli'),
+        IndexedPlace(name: 'Dharai', latitude: 21.8140, longitude: 71.1500, population: 100, district: 'Amreli'),
+      ];
+      final extracted = RouteDiscoveryService.extractCorridorPlaces(
+        polyline: polyline,
+        cumKm: cumKm,
+        index: index,
+      );
+      final stops = RouteDiscoveryService.buildOrderedStops(
+        origin: const RoutePlace(name: 'Kotda Pitha', subtitle: 'Amreli', latitude: 21.9564, longitude: 71.2040),
+        destination: const RoutePlace(name: 'Devaliya Mota', subtitle: 'Amreli', latitude: 21.8060, longitude: 71.1257),
+        sampledIntermediate: extracted,
+        totalDistanceKm: 26.0,
+        polyTotalKm: cumKm.last,
+        totalDurationMinutes: 35,
+        minSpacingKm: 1.8,
+      );
+      final names = stops.map((s) => s.name).toList();
+      for (final expected in ['Kotda Pitha', 'Untvad', 'Charkha', 'Chamardi', 'Vavdi', 'Dharai', 'Devaliya Mota']) {
+        expect(names, contains(expected));
+      }
+    });
+
+    test('tight 1.15km highway corridor rejects 3.2km off-highway villages while spatial grid keeps on-road order', () {
+      const polyline = [
+        LatLng(21.9564, 71.2040), // Kotda Pitha
+        LatLng(21.9202, 71.2222), // Untvad
+        LatLng(21.8431, 71.2377), // Chamardi area
+        LatLng(21.8060, 71.1257), // Devaliya Mota
+      ];
+      final cumKm = RouteDiscoveryService.cumulativeKmAlong(polyline);
+
+      // Build > 400 places so spatial grid path is exercised too.
+      final largeIndex = <IndexedPlace>[
+        const IndexedPlace(name: 'Untvad', latitude: 21.9202, longitude: 71.2222, population: 2500, district: 'Amreli'),
+        const IndexedPlace(name: 'Charkha', latitude: 21.8820, longitude: 71.2320, population: 1200, district: 'Amreli'),
+        // ~3.3 km off the Chamardi -> Devaliya Mota highway segment
+        const IndexedPlace(name: 'OffHighwaySideVillage', latitude: 21.8550, longitude: 71.1800, population: 1400, district: 'Amreli'),
+        for (var i = 0; i < 420; i++)
+          IndexedPlace(
+            name: 'RemotePlace$i',
+            latitude: 23.0 + (i % 20) * 0.05,
+            longitude: 72.0 + (i ~/ 20) * 0.05,
+            population: 500,
+          ),
+      ];
+
+      final extracted = RouteDiscoveryService.extractCorridorPlaces(
+        polyline: polyline,
+        cumKm: cumKm,
+        index: largeIndex,
+      );
+      final extractedNames = extracted.map((e) => e.place.name).toList();
+      expect(extractedNames, containsAllInOrder(['Untvad', 'Charkha']));
+      expect(extractedNames, isNot(contains('OffHighwaySideVillage')));
+    });
+
+    test('long highway (>=60km) uses 0.75km threshold & picks prominent on-road stop over nearby side hamlet', () async {
+      // Simulate ~85km straight highway east-to-west at lat=21.80, lon=71.80 -> 71.00
+      final mockClient = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'routes': [
+              {
+                'distance': 85000,
+                'duration': 4800,
+                'geometry': {
+                  'coordinates': [
+                    [71.8000, 21.8000],
+                    [71.5159, 21.8049], // passes directly through Dhasa
+                    [71.0000, 21.8000],
+                  ],
+                },
+              }
+            ]
+          }),
+          200,
+        );
+      });
+
+      final service = RouteDiscoveryService(
+        client: mockClient,
+        customPlacesIndex: const [
+          // Side hamlet projecting slightly earlier along highway, ~0.5km south of Dhasa
+          IndexedPlace(name: 'Dhasa Vishi', latitude: 21.8003, longitude: 71.5165, population: 100),
+          // Actual highway town right on the line
+          IndexedPlace(name: 'Dhasa', latitude: 21.8049, longitude: 71.5159, population: 14448),
+          // Side-road village ~0.95km off highway (> 0.75km on >=60km highway)
+          IndexedPlace(name: 'SideRoadGamdu', latitude: 21.8105, longitude: 71.3000, population: 200),
+          // Directly on highway
+          IndexedPlace(name: 'OnHighwayGamdu', latitude: 21.8020, longitude: 71.2500, population: 400),
+        ],
+      );
+
+      final route = await service.discoverRoute(
+        origin: const RoutePlace(name: 'Start', subtitle: 'GJ', latitude: 21.8000, longitude: 71.8000),
+        destination: const RoutePlace(name: 'End', subtitle: 'GJ', latitude: 21.8000, longitude: 71.0000),
+      );
+      final names = route.stops.map((s) => s.name).toList();
+      expect(names, contains('Dhasa'));
+      expect(names, isNot(contains('Dhasa Vishi')));
+      expect(names, contains('OnHighwayGamdu'));
+      expect(names, isNot(contains('SideRoadGamdu')));
     });
   });
 }

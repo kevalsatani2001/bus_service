@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/features/auth/presentation/role_login_screen.dart';
 
 class AdminLoginScreen extends StatelessWidget {
@@ -47,8 +48,8 @@ class DriverLoginScreen extends StatelessWidget {
     return const RoleLoginScreen(
       title: 'Driver / Conductor Login',
       subtitle: 'GPS tracking, passenger chart ane boarding verification',
-      icon: Icons.settings_remote_outlined,
-      accentColor: Colors.orange,
+      icon: Icons.directions_bus_filled_rounded,
+      accentColor: Color(0xFFEA580C),
       expectedRole: UserRole.driver,
       successRoute: '/driver/home',
       alsoAllowRoles: [UserRole.conductor],
@@ -495,6 +496,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: Container(
+          decoration: BoxDecoration(
+            gradient: AppDesign.heroGradient(Colors.deepPurple),
+          ),
+        ),
         title: const Text('Super Admin Panel', overflow: TextOverflow.ellipsis),
         backgroundColor: Colors.deepPurple,
         foregroundColor: Colors.white,
@@ -587,9 +593,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Platform Overview', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.'),
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(isMobile ? 18 : 24),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF0B1120), Color(0xFF1E1B4B)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppDesign.statusBadge(
+                  label: 'PLATFORM CONTROL CENTER',
+                  color: Colors.white,
+                  backgroundColor: Colors.white.withValues(alpha: 0.14),
+                  icon: Icons.shield_rounded,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Platform Overview',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.4),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13.5),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 20),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -637,24 +673,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget _statCard(String title, String value, IconData icon, Color color, double width) {
     return SizedBox(
       width: width,
-      child: Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        elevation: 1,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                backgroundColor: color.withOpacity(0.12),
-                child: Icon(icon, color: color),
-              ),
-              const SizedBox(height: 14),
-              Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 4),
-              Text(title, style: TextStyle(color: Colors.grey.shade600, fontSize: 13), overflow: TextOverflow.ellipsis),
-            ],
-          ),
+      child: Container(
+        decoration: AppDesign.cardDecoration(radius: 20, shadowColor: color),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                AppDesign.iconBadge(icon: icon, color: color, size: 44, iconSize: 22),
+                AppDesign.statusBadge(label: 'LIVE', color: color),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              value,
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppDesign.ink, letterSpacing: -0.5),
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              title,
+              style: const TextStyle(color: AppDesign.inkMuted, fontSize: 13, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );

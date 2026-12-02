@@ -82,4 +82,29 @@ void main() {
     // Callback should not be triggered, selectedSeat remains empty
     expect(selectedSeat, isEmpty);
   });
+
+  testWidgets('SleeperLayout uses standard Indian RedBus/AbhiBus 1+2 orientation (Single Left, Double Right, Driver Right)',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SleeperLayout(
+          bookedSeats: const [],
+          onSeatSelected: (_) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final l1Center = tester.getCenter(find.text('L1'));
+    final l2Center = tester.getCenter(find.text('L2'));
+    final l3Center = tester.getCenter(find.text('L3'));
+    final entryCenter = tester.getCenter(find.text('Entry'));
+    final driverCenter = tester.getCenter(find.text('Driver'));
+
+    // Door on Left, Driver on Right
+    expect(entryCenter.dx, lessThan(driverCenter.dx));
+    // Single berth L1 on Left, paired Double berths L2 & L3 on Right
+    expect(l1Center.dx, lessThan(l2Center.dx));
+    expect(l2Center.dx, lessThan(l3Center.dx));
+  });
 }

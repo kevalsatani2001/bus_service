@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
@@ -200,87 +201,129 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       final name = context.watch<AuthBloc>().state.userName;
       if (name != null) userName = name;
     } catch (_) {}
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      decoration: AppDesign.cardDecoration(radius: 18, shadowColor: _primaryColor),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _navItems[_activeTabIndex]['title'] as String,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppDesign.ink,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                  'Welcome back! Here is a summary of your agency metrics.',
+                  style: TextStyle(fontSize: 13, color: AppDesign.inkMuted),
+                ),
+              ],
+            ),
+          ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                _navItems[_activeTabIndex]['title'] as String,
-                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87),
+              AppDesign.statusBadge(
+                label: userName,
+                color: _primaryColor,
+                icon: Icons.verified_user_outlined,
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Welcome back! Here is a summary of your agency metrics.',
-                style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
-              ),
+              const SizedBox(width: 8),
+              IconButton(icon: const Icon(Icons.refresh), onPressed: _loadData, tooltip: 'Refresh'),
+              IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
             ],
           ),
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(userName, style: TextStyle(color: Colors.grey.shade600, fontSize: 13, fontWeight: FontWeight.bold)),
-            const SizedBox(width: 8),
-            IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildSidebar() {
     return Material(
-      color: Colors.white,
+      color: AppDesign.sidebarDark,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        width: _isSidebarCollapsed ? 80 : 250,
-        decoration: BoxDecoration(
-          border: Border(right: BorderSide(color: Colors.grey.shade200, width: 1.5)),
-        ),
+        width: _isSidebarCollapsed ? 80 : 254,
         child: Column(
           children: [
             Container(
-              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
               child: Row(
                 children: [
-                  Icon(Icons.directions_bus, color: _primaryColor, size: 28),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      gradient: AppDesign.heroGradient(_primaryColor),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.directions_bus, color: Colors.white, size: 22),
+                  ),
                   if (!_isSidebarCollapsed) ...[
                     const SizedBox(width: 12),
                     const Expanded(
-                      child: Text('AgencyPortal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                      child: Text(
+                        'AgencyPortal',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          color: Colors.white,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
             Expanded(
               child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
                 itemCount: _navItems.length,
                 itemBuilder: (context, index) {
                   final item = _navItems[index];
                   final isSelected = _activeTabIndex == index;
-                  return ListTile(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    selected: isSelected,
-                    selectedTileColor: _primaryColor.withOpacity(0.08),
-                    selectedColor: _primaryColor,
-                    leading: Icon(item['icon'] as IconData, size: 18),
-                    title: _isSidebarCollapsed
-                        ? null
-                        : Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    onTap: () => setState(() => _activeTabIndex = index),
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      selected: isSelected,
+                      selectedTileColor: _primaryColor,
+                      selectedColor: Colors.white,
+                      iconColor: Colors.white60,
+                      textColor: Colors.white70,
+                      leading: Icon(item['icon'] as IconData, size: 19),
+                      title: _isSidebarCollapsed
+                          ? null
+                          : Text(
+                              item['title'] as String,
+                              style: TextStyle(
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                      onTap: () => setState(() => _activeTabIndex = index),
+                    ),
                   );
                 },
               ),
             ),
+            Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
             ListTile(
+              iconColor: Colors.white60,
+              textColor: Colors.white70,
               leading: Icon(_isSidebarCollapsed ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left),
-              title: _isSidebarCollapsed ? null : const Text('Collapse Sidebar'),
+              title: _isSidebarCollapsed
+                  ? null
+                  : const Text('Collapse Sidebar', style: TextStyle(fontSize: 13)),
               onTap: () => setState(() => _isSidebarCollapsed = !_isSidebarCollapsed),
             ),
           ],
@@ -412,28 +455,32 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildKPICard(String title, String value, IconData icon, Color color) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: color.withOpacity(0.12), shape: BoxShape.circle),
-              child: Icon(icon, color: color),
+    return Container(
+      decoration: AppDesign.cardDecoration(radius: 20, shadowColor: color),
+      padding: const EdgeInsets.all(20),
+      child: Row(
+        children: [
+          AppDesign.iconBadge(icon: icon, color: color, size: 50, iconSize: 24, radius: 15),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(color: AppDesign.inkMuted, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppDesign.ink, letterSpacing: -0.4),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(color: Colors.grey.shade500, fontSize: 12), overflow: TextOverflow.ellipsis),
-                  Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -583,27 +630,20 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 : null);
 
                         return Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.grey.shade200),
-                          ),
+                          padding: const EdgeInsets.all(18),
+                          decoration: AppDesign.cardDecoration(radius: 18, shadowColor: _primaryColor),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: _primaryColor.withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Icon(Icons.alt_route,
-                                        color: _primaryColor),
+                                  AppDesign.iconBadge(
+                                    icon: Icons.alt_route_rounded,
+                                    color: _primaryColor,
+                                    size: 46,
+                                    iconSize: 22,
                                   ),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
@@ -612,19 +652,35 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                         Text(
                                           route.name,
                                           style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
+                                            fontWeight: FontWeight.w800,
                                             fontSize: 16,
+                                            color: AppDesign.ink,
                                           ),
                                         ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '${route.origin} → ${route.destination}  •  ${route.stops.length} stops ($boardingCount pickup, $dropCount drop)'
-                                          '${dist != null ? '  •  ${dist.toStringAsFixed(0)} km' : ''}'
-                                          '${dur != null ? '  •  ~${RouteDiscoveryService.formatDuration(dur)}' : ''}',
-                                          style: TextStyle(
-                                            color: Colors.grey.shade600,
-                                            fontSize: 12,
-                                          ),
+                                        const SizedBox(height: 3),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            AppDesign.statusBadge(
+                                              label: '${route.origin} → ${route.destination}',
+                                              color: _primaryColor,
+                                            ),
+                                            AppDesign.statusBadge(
+                                              label: '${route.stops.length} stops ($boardingCount↑ $dropCount↓)',
+                                              color: Colors.teal.shade700,
+                                            ),
+                                            if (dist != null)
+                                              AppDesign.statusBadge(
+                                                label: '${dist.toStringAsFixed(0)} km',
+                                                color: Colors.indigo,
+                                              ),
+                                            if (dur != null)
+                                              AppDesign.statusBadge(
+                                                label: '~${RouteDiscoveryService.formatDuration(dur)}',
+                                                color: Colors.deepOrange.shade700,
+                                              ),
+                                          ],
                                         ),
                                       ],
                                     ),
@@ -654,28 +710,35 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 Wrap(
                                   spacing: 6,
                                   runSpacing: 6,
-                                  children: route.stops.map((s) {
-                                    final mins =
-                                        s.estimatedMinutesFromOrigin;
-                                    return Chip(
-                                      visualDensity: VisualDensity.compact,
-                                      backgroundColor:
-                                          s.isBoardingPoint && !s.isDropPoint
-                                              ? Colors.green.shade50
-                                              : (!s.isBoardingPoint &&
-                                                      s.isDropPoint
-                                                  ? Colors.red.shade50
-                                                  : Colors.orange.shade50),
-                                      side: BorderSide(
-                                          color: Colors.grey.shade200),
-                                      label: Text(
-                                        mins != null
-                                            ? '${s.name} (+${RouteDiscoveryService.formatDuration(mins)})'
-                                            : s.name,
-                                        style: const TextStyle(fontSize: 11),
+                                  children: [
+                                    for (final s in (route.stops.length > 8
+                                        ? route.stops.take(7)
+                                        : route.stops))
+                                      _buildStopPreviewPill(s),
+                                    if (route.stops.length > 8) ...[
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 9, vertical: 5),
+                                        decoration: BoxDecoration(
+                                          color: _primaryColor.withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          border: Border.all(
+                                              color: _primaryColor
+                                                  .withOpacity(0.3)),
+                                        ),
+                                        child: Text(
+                                          '+${route.stops.length - 8} more stops',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: _primaryColor,
+                                          ),
+                                        ),
                                       ),
-                                    );
-                                  }).toList(),
+                                      _buildStopPreviewPill(route.stops.last),
+                                    ],
+                                  ],
                                 ),
                               ],
                             ],
@@ -686,6 +749,29 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildStopPreviewPill(RouteStop s) {
+    final mins = s.estimatedMinutesFromOrigin;
+    final bg = s.isBoardingPoint && !s.isDropPoint
+        ? Colors.green.shade50
+        : (!s.isBoardingPoint && s.isDropPoint
+            ? Colors.red.shade50
+            : Colors.orange.shade50);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Text(
+        mins != null
+            ? '${s.name} (+${RouteDiscoveryService.formatDuration(mins)})'
+            : s.name,
+        style: const TextStyle(fontSize: 11),
       ),
     );
   }
@@ -745,7 +831,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                             DataColumn(label: Text('Route')),
                             DataColumn(label: Text('Bus')),
                             DataColumn(label: Text('Driver')),
-                            DataColumn(label: Text('Conductor')),
+                            DataColumn(label: Text('Departure & Delay')),
                             DataColumn(label: Text('Status')),
                           ],
                           rows: _trips.map((trip) {
@@ -754,18 +840,87 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                               TripStatus.scheduled => Colors.blue,
                               TripStatus.completed => Colors.grey,
                             };
+                            final effDep = trip.effectiveDepartureTime();
+                            final delayMin = trip.effectiveDelayMinutes();
+                            String fmtClock(DateTime dt) {
+                              final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+                              final m = dt.minute.toString().padLeft(2, '0');
+                              return '$h:$m ${dt.hour >= 12 ? "PM" : "AM"}';
+                            }
+
                             return DataRow(cells: [
                               DataCell(Text(trip.id)),
                               DataCell(Text(_routeName(trip.routeId))),
                               DataCell(Text(_busNumber(trip.busId))),
                               DataCell(Text(_staffName(trip.driverId))),
-                              DataCell(Text(_staffName(trip.conductorId))),
+                              DataCell(
+                                PopupMenuButton<int>(
+                                  tooltip: 'Update Delay / Departure Time',
+                                  onSelected: (delay) async {
+                                    try {
+                                      await FirestoreService.instance
+                                          .updateTripScheduleDelay(
+                                        trip.id,
+                                        delayMinutes: delay,
+                                      );
+                                      _loadData();
+                                    } catch (e) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('Failed to set delay: $e')),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(value: 0, child: Text('On Time (Reset Delay)')),
+                                    PopupMenuItem(value: 15, child: Text('+15 mins Late')),
+                                    PopupMenuItem(value: 30, child: Text('+30 mins Late')),
+                                    PopupMenuItem(value: 45, child: Text('+45 mins Late')),
+                                    PopupMenuItem(value: 60, child: Text('+60 mins Late')),
+                                  ],
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        delayMin > 0
+                                            ? '${fmtClock(trip.startDateTime)} → ${fmtClock(effDep)}'
+                                            : fmtClock(trip.startDateTime),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600, fontSize: 12),
+                                      ),
+                                      Text(
+                                        trip.departedAt != null
+                                            ? (delayMin > 0 ? 'Departed +${delayMin}m late' : 'Departed on time')
+                                            : (delayMin > 0 ? '+${delayMin}m Late (Tap to change)' : 'On Schedule (Tap to delay)'),
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: delayMin > 0
+                                              ? Colors.deepOrange
+                                              : Colors.grey.shade600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                               DataCell(
                                 PopupMenuButton<TripStatus>(
                                   tooltip: 'Change Trip Status',
                                   onSelected: (newStatus) async {
                                     try {
-                                      await FirestoreService.instance.updateTripStatus(trip.id, newStatus);
+                                      await FirestoreService.instance.updateTripStatus(
+                                        trip.id,
+                                        newStatus,
+                                        departedAt: newStatus == TripStatus.live
+                                            ? DateTime.now()
+                                            : null,
+                                        completedAt: newStatus == TripStatus.completed
+                                            ? DateTime.now()
+                                            : null,
+                                      );
                                       _loadData();
                                     } catch (e) {
                                       if (mounted) {
@@ -1442,7 +1597,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   const SizedBox(height: 8),
                   const Text('Book ticket with boarding/drop points and generate tracking QR.', style: TextStyle(color: Colors.grey)),
                   const SizedBox(height: 20),
-                  TicketBookingForm(tenantId: _tenantId, themeColor: _primaryColor, onTicketBooked: _loadData),
+                  TicketBookingForm(
+                    tenantId: _tenantId,
+                    themeColor: _primaryColor,
+                    onTicketBooked: _loadData,
+                    refreshVersion: _trips.length * 100 + _routes.length * 10 + _buses.length,
+                  ),
                 ],
               ),
             ),

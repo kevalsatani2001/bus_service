@@ -41,47 +41,46 @@ class DriverControlPanel extends StatelessWidget {
             Align(
               alignment: Alignment.bottomCenter,
               child: SafeArea(
-                child: Card(
-                  margin: const EdgeInsets.all(16),
-                  elevation: 10,
-                  shadowColor: Colors.black.withOpacity(0.2),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      gradient: LinearGradient(
-                        colors: [Colors.white, Colors.grey.shade50],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
+                child: BlocBuilder<TrackingBloc, TrackingState>(
+                  builder: (context, state) {
+                    final isActive = state.isTrackingActive;
+                    return Container(
+                      margin: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0B1120),
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(
+                          color: isActive ? const Color(0xFF22C55E).withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.14),
+                          width: 1.4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.28),
+                            blurRadius: 22,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
                       ),
-                    ),
-                    child: BlocBuilder<TrackingBloc, TrackingState>(
-                      builder: (context, state) {
-                        final isActive = state.isTrackingActive;
-
-                        return Row(
-                          children: [
-                            // 1. Status Indicator
+                      child: Row(
+                        children: [
                             Container(
-                              width: 14,
-                              height: 14,
+                              width: 12,
+                              height: 12,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: isActive ? Colors.green.shade500 : Colors.grey.shade400,
+                                color: isActive ? const Color(0xFF22C55E) : Colors.grey.shade500,
                                 boxShadow: [
                                   if (isActive)
                                     BoxShadow(
-                                      color: Colors.green.withOpacity(0.5),
-                                      blurRadius: 8,
+                                      color: const Color(0xFF22C55E).withValues(alpha: 0.65),
+                                      blurRadius: 10,
                                       spreadRadius: 2,
                                     ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 12),
-
-                            // 2. Localized Status Metadata
                             Expanded(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -91,9 +90,9 @@ class DriverControlPanel extends StatelessWidget {
                                     isActive ? 'લાઇવ ટ્રેકિંગ ચાલુ છે' : 'ટ્રેકિંગ બંધ છે',
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight: FontWeight.w800,
                                       fontSize: 14,
-                                      color: isActive ? Colors.green.shade700 : Colors.grey.shade700,
+                                      color: isActive ? const Color(0xFF4ADE80) : Colors.white,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -101,9 +100,9 @@ class DriverControlPanel extends StatelessWidget {
                                     'ટ્રિપ (Trip): $tripId',
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: Colors.grey.shade500,
+                                      color: Colors.white.withValues(alpha: 0.65),
                                       fontSize: 12,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                   ),
                                 ],
@@ -141,12 +140,11 @@ class DriverControlPanel extends StatelessWidget {
                               ),
                             ),
                           ],
-                        );
-                      },
-                    ),
+                        ),
+                      );
+                    },
                   ),
                 ),
-              ),
             ),
           ],
         ),

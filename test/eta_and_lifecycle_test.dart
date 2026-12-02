@@ -151,5 +151,61 @@ void main() {
 
       expect(fast[7].etaMinutes!, lessThan(slow[7].etaMinutes!));
     });
+
+    test('delayed departure at 4:35 PM instead of 4:00 PM shifts all downstream stop ETAs by +35m', () {
+      final route = SeedDataService.suratBardoliRoute;
+      final scheduled4pm = DateTime(2026, 12, 2, 16, 0);
+      final actual435pm = DateTime(2026, 12, 2, 16, 35);
+
+      final onTimeTrip = Trip(
+        id: 'TR-ONTIME',
+        tenantId: 'T1',
+        busId: 'B1',
+        driverId: 'D1',
+        routeId: 'RT001',
+        status: TripStatus.scheduled,
+        startDateTime: scheduled4pm,
+      );
+      final delayedTrip = onTimeTrip.copyWith(
+        status: TripStatus.live,
+        departedAt: actual435pm,
+        delayMinutes: 35,
+      );
+
+      expect(delayedTrip.effectiveDelayMinutes(now: actual435pm), 35);
+      expect(delayedTrip.effectiveDepartureTime(now: actual435pm), actual435pm);
+
+      final basePreds = EtaService.predictStopEtas(
+        route: route,
+        referenceStartTime: onTimeTrip.effectiveDepartureTime(now: scheduled4pm),
+        now: scheduled4pm,
+      );
+      final shiftedPreds = EtaService.predictStopEtas(
+        route: route,
+        referenceStartTime: delayedTrip.effectiveDepartureTime(now: actual435pm),
+        now: actual435pm,
+      );
+
+      expect(
+        shiftedPreds[6].estimatedArrivalTime!.difference(basePreds[6].estimatedArrivalTime!).inMinutes,
+        equals(35),
+      );
+    });
+
+    test('parked scheduled bus past departure time auto-slides effectiveDepartureTime to now', () {
+      final scheduled4pm = DateTime(2026, 12, 2, 16, 0);
+      final parkedAt420pm = DateTime(2026, 12, 2, 16, 20);
+      final parkedTrip = Trip(
+        id: 'TR-PARK-LATE',
+        tenantId: 'T1',
+        busId: 'B1',
+        driverId: 'D1',
+        routeId: 'RT001',
+        status: TripStatus.scheduled,
+        startDateTime: scheduled4pm,
+      );
+      expect(parkedTrip.effectiveDelayMinutes(now: parkedAt420pm), 20);
+      expect(parkedTrip.effectiveDepartureTime(now: parkedAt420pm), parkedAt420pm);
+    });
   });
 }

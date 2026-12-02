@@ -3,8 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/models.dart';
-import 'package:bus_service/core/services/auth_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 
 /// Shared login & registration UI used by Admin, Agency, and Driver portals.
 class RoleLoginScreen extends StatefulWidget {
@@ -372,131 +372,276 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [widget.accentColor.withOpacity(0.08), Colors.white],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: MediaQuery.of(context).size.width < 480 ? 16 : 24,
-                vertical: 16,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        onPressed: () => context.go('/'),
-                        icon: const Icon(Icons.arrow_back),
-                      ),
-                    ),
-                    CircleAvatar(
-                      radius: 36,
-                      backgroundColor: widget.accentColor.withOpacity(0.15),
-                      child: Icon(widget.icon, size: 36, color: widget.accentColor),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      _isRegister ? 'નવી નોંધણી (Register)' : widget.title,
-                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isRegister 
-                          ? 'કૃપા કરીને ખાતું બનાવવા માટે માહિતી ભરો' 
-                          : widget.subtitle,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey.shade600),
-                    ),
-                    const SizedBox(height: 24),
-                    
-                    Card(
-                      elevation: 4,
-                      shadowColor: widget.accentColor.withOpacity(0.1),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildToggle(),
-                            
-                            // Error message
-                            if (_error != null) ...[
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: Colors.red.shade50,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: Colors.red.shade200),
-                                ),
-                                child: Text(
-                                  _error!,
-                                  style: const TextStyle(color: Colors.red, fontSize: 13),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
+    final isWide = MediaQuery.of(context).size.width >= 760;
+    final eyebrow = switch (widget.expectedRole) {
+      UserRole.driver || UserRole.conductor => 'CREW OPERATIONS',
+      UserRole.agent => 'AGENCY WORKSPACE',
+      UserRole.admin => 'PLATFORM OWNER',
+    };
 
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 300),
-                              curve: Curves.easeInOut,
-                              child: _isRegister ? _buildRegisterForm() : _buildLoginForm(),
+    final heroHeader = Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF0B1120), Color(0xFF162033)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: isWide
+            ? BorderRadius.circular(28)
+            : const BorderRadius.vertical(bottom: Radius.circular(32)),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -30,
+            top: -30,
+            child: Container(
+              width: 170,
+              height: 170,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.accentColor.withValues(alpha: 0.16),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(22, isWide ? 24 : 12, 22, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => context.go('/'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.arrow_back_rounded, color: Colors.white, size: 15),
+                              SizedBox(width: 6),
+                              Text('Hub', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: widget.accentColor.withValues(alpha: 0.20),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: widget.accentColor.withValues(alpha: 0.45)),
+                        ),
+                        child: Text(
+                          eyebrow,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          gradient: AppDesign.heroGradient(widget.accentColor),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: widget.accentColor.withValues(alpha: 0.35),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Icon(widget.icon, color: Colors.white, size: 26),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _isRegister ? 'નવી નોંધણી (Register)' : widget.title,
+                              style: const TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                letterSpacing: -0.4,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _isRegister
+                                  ? 'કૃપા કરીને ખાતું બનાવવા માટે માહિતી ભરો'
+                                  : widget.subtitle,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.74),
+                                fontSize: 12.5,
+                                height: 1.35,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
-        ),
+        ],
       ),
+    );
+
+    final formCard = Container(
+      decoration: AppDesign.cardDecoration(radius: 26, shadowColor: AppDesign.ink),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildToggle(),
+          if (_error != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.red.shade200),
+              ),
+              child: Text(
+                _error!,
+                style: TextStyle(
+                  color: Colors.red.shade800,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeInOut,
+            child: _isRegister ? _buildRegisterForm() : _buildLoginForm(),
+          ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.verified_user_outlined, size: 14, color: Colors.grey.shade500),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Secured Multi-Tenant SaaS Access',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: AppDesign.canvas,
+      body: isWide
+          ? Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(28),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      heroHeader,
+                      const SizedBox(height: 18),
+                      formCard,
+                    ],
+                  ),
+                ),
+              ),
+            )
+          : SingleChildScrollView(
+              child: Column(
+                children: [
+                  heroHeader,
+                  Transform.translate(
+                    offset: const Offset(0, -14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: formCard,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+              ),
+            ),
     );
   }
 
   Widget _buildToggle() {
     return Container(
-      margin: const EdgeInsets.only(bottom: 24),
+      margin: const EdgeInsets.only(bottom: 22),
+      padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
           Expanded(
             child: InkWell(
+              borderRadius: BorderRadius.circular(10),
               onTap: () => setState(() {
                 _isRegister = false;
                 _error = null;
               }),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 decoration: BoxDecoration(
-                  color: !_isRegister ? widget.accentColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  color: !_isRegister ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: !_isRegister
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Center(
                   child: Text(
                     'Login (લોગિન)',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: !_isRegister ? Colors.white : Colors.grey.shade600,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: !_isRegister ? AppDesign.ink : AppDesign.inkMuted,
                     ),
                   ),
                 ),
@@ -505,6 +650,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           ),
           Expanded(
             child: InkWell(
+              borderRadius: BorderRadius.circular(10),
               onTap: () {
                 setState(() {
                   _isRegister = true;
@@ -514,19 +660,30 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                   _loadAgencies();
                 }
               },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 decoration: BoxDecoration(
-                  color: _isRegister ? widget.accentColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  color: _isRegister ? Colors.white : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: _isRegister
+                      ? [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Center(
                   child: Text(
                     'Register (નોંધણી)',
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: _isRegister ? Colors.white : Colors.grey.shade600,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                      color: _isRegister ? AppDesign.ink : AppDesign.inkMuted,
                     ),
                   ),
                 ),
@@ -542,46 +699,71 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Text(
+          'MOBILE NUMBER',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            color: AppDesign.inkMuted,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 6),
         TextField(
           controller: _phoneController,
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(
             labelText: 'Mobile Number (મોબાઇલ)',
-            prefixIcon: Icon(Icons.phone_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+            prefixIcon: Icon(Icons.phone_outlined, size: 20),
           ),
         ),
         const SizedBox(height: 16),
+        const Text(
+          'PIN / PASSWORD',
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            color: AppDesign.inkMuted,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 6),
         TextField(
           controller: _pinController,
           obscureText: _obscurePin,
           keyboardType: TextInputType.visiblePassword,
+          onSubmitted: (_) => _login(),
           decoration: InputDecoration(
             labelText: 'PIN / Password (૬+ અંક)',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
             suffixIcon: IconButton(
-              icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
+              icon: Icon(_obscurePin ? Icons.visibility_off_outlined : Icons.visibility_outlined),
               onPressed: () => setState(() => _obscurePin = !_obscurePin),
             ),
           ),
         ),
         const SizedBox(height: 24),
         SizedBox(
-          height: 50,
-          child: ElevatedButton(
+          height: 52,
+          child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accentColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
             onPressed: _loading ? null : _login,
-            child: _loading
+            icon: _loading
                 ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
                   )
-                : const Text('Login (લોગિન)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                : Icon(Icons.arrow_forward_rounded, size: 18, color: widget.accentColor),
+            label: Text(
+              _loading ? 'Signing in...' : 'Sign In Securely',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
           ),
         ),
       ],

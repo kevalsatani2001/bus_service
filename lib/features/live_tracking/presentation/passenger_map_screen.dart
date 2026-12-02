@@ -57,6 +57,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   TripStatus? _liveStreamStatus;
   DateTime? _liveDepartedAt;
   DateTime? _liveCompletedAt;
+  int? _liveDelayMinutes;
   late final Stream<DatabaseEvent> _databaseStream;
 
   @override
@@ -136,9 +137,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     }
   }
 
-  TripTrackingPhase get _trackingPhase {
+  Trip get _effectiveTrip {
     final effectiveStatus = _liveStreamStatus ?? _trip?.status ?? TripStatus.live;
-    final effectiveTrip = (_trip ??
+    return (_trip ??
             Trip(
               id: widget.tripId,
               tenantId: SeedDataService.defaultTenantId,
@@ -152,19 +153,22 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       status: effectiveStatus,
       departedAt: _liveDepartedAt ?? _trip?.departedAt,
       completedAt: _liveCompletedAt ?? _trip?.completedAt,
+      delayMinutes: _liveDelayMinutes ?? _trip?.delayMinutes,
     );
-    return effectiveTrip.trackingPhase();
   }
+
+  TripTrackingPhase get _trackingPhase => _effectiveTrip.trackingPhase();
 
   void _recalculateEta() {
     if (_route == null) return;
     final phase = _trackingPhase;
+    final effTrip = _effectiveTrip;
     final predictions = EtaService.predictStopEtas(
       route: _route!,
       busLat: phase == TripTrackingPhase.live ? _currentPosition?.latitude : null,
       busLng: phase == TripTrackingPhase.live ? _currentPosition?.longitude : null,
       liveSpeedKmh: _speed > 0 ? _speed : null,
-      referenceStartTime: _trip?.startDateTime,
+      referenceStartTime: effTrip.effectiveDepartureTime(),
       isCompleted: phase == TripTrackingPhase.completed,
     );
 
@@ -374,7 +378,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             busLat: _trackingPhase == TripTrackingPhase.live ? _currentPosition?.latitude : null,
             busLng: _trackingPhase == TripTrackingPhase.live ? _currentPosition?.longitude : null,
             liveSpeedKmh: _speed > 0 ? _speed : null,
-            referenceStartTime: _trip?.startDateTime,
+            referenceStartTime: _effectiveTrip.effectiveDepartureTime(),
             isCompleted: _trackingPhase == TripTrackingPhase.completed,
           );
 
@@ -499,13 +503,15 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                 final parsedStatus = statusStr != null ? TripStatus.fromString(statusStr) : null;
                 final departedAt = parseDateTime(data['departedAt']);
                 final completedAt = parseDateTime(data['completedAt']);
+                final delayMin = (data['delayMinutes'] as num?)?.toInt();
 
                 if (_speed != speed ||
                     _activeStopIndex != stopIdx ||
                     _isGpsLost != gpsLost ||
                     _liveStreamStatus != parsedStatus ||
                     _liveDepartedAt != departedAt ||
-                    _liveCompletedAt != completedAt) {
+                    _liveCompletedAt != completedAt ||
+                    _liveDelayMinutes != delayMin) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (mounted) {
                       setState(() {
@@ -515,6 +521,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                         _liveStreamStatus = parsedStatus;
                         _liveDepartedAt = departedAt ?? _liveDepartedAt;
                         _liveCompletedAt = completedAt ?? _liveCompletedAt;
+                        _liveDelayMinutes = delayMin ?? _liveDelayMinutes;
                       });
                       _recalculateEta();
                     }
@@ -639,6 +646,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   Widget _buildHeaderCard() {
     final phase = _trackingPhase;
+    final delayMin = _effectiveTrip.effectiveDelayMinutes();
     final (badgeText, badgeBg, badgeFg, headerTitle) = switch (phase) {
       TripTrackingPhase.futureScheduled => (
           'UPCOMING',
@@ -674,32 +682,66 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.94),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 10)],
+        color: Colors.white.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.10),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          Icon(Icons.radar, color: _primaryColor),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: _primaryColor.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.radar, color: _primaryColor, size: 20),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(headerTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), overflow: TextOverflow.ellipsis),
-                Text('Trip: ${widget.tripId}', style: TextStyle(color: Colors.grey.shade500, fontSize: 11)),
+                Text(headerTitle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF0F172A)), overflow: TextOverflow.ellipsis),
+                Text('Trip: ${widget.tripId}', style: TextStyle(color: Colors.grey.shade600, fontSize: 11, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
+          if (delayMin > 0) ...[
+            Container(
+              margin: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: Colors.deepOrange.shade50,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.deepOrange.shade200),
+              ),
+              child: Text(
+                '+${delayMin}m LATE',
+                style: TextStyle(
+                  color: Colors.deepOrange.shade800,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: badgeBg,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: badgeFg.withValues(alpha: 0.25)),
             ),
-            child: Text(badgeText, style: TextStyle(color: badgeFg, fontSize: 10, fontWeight: FontWeight.bold)),
+            child: Text(badgeText, style: TextStyle(color: badgeFg, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
           ),
         ],
       ),
@@ -708,24 +750,62 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   Widget? _buildLifecycleBanner() {
     final phase = _trackingPhase;
-    if (phase == TripTrackingPhase.live) return null;
+    final effTrip = _effectiveTrip;
+    final delayMin = effTrip.effectiveDelayMinutes();
+    final effDep = effTrip.effectiveDepartureTime();
+    final formattedScheduled = _trip != null ? EtaService.formatClockTime(_trip!.startDateTime) : '';
+    final formattedEffective = EtaService.formatClockTime(effDep);
 
-    final start = _trip?.startDateTime;
-    final formattedStart = start != null ? EtaService.formatDateTime(start) : '';
+    if (phase == TripTrackingPhase.live) {
+      if (delayMin <= 0) return null;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF7ED).withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.deepOrange.shade200),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8)],
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.schedule_send_rounded, color: Colors.deepOrange.shade800, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'બસ +$delayMin મિનિટ મોડી ઉપડી ($formattedScheduled → $formattedEffective) — બધા સ્ટોપનો અંદાજિત સમય તે મુજબ અપડેટ કરેલ છે.',
+                style: TextStyle(
+                  color: Colors.deepOrange.shade900,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final start = effTrip.effectiveDepartureTime();
+    final formattedStart = EtaService.formatDateTime(start);
+    final delayNote = delayMin > 0
+        ? ' (+${delayMin}m મોડી: Scheduled $formattedScheduled → Expected $formattedEffective)'
+        : (formattedScheduled.isNotEmpty ? ' (ઉપડવાનો સમય: $formattedStart)' : '');
+
     final (IconData icon, Color bg, Color fg, String title, String desc) = switch (phase) {
       TripTrackingPhase.futureScheduled => (
           Icons.event_available_rounded,
           const Color(0xFFEEF2FF),
           const Color(0xFF312E81),
           'આ ટ્રિપ ભવિષ્યની તારીખ માટે છે',
-          'તમારી બસ $formattedStart વાગ્યે ઉપડવાની છે. ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે લાઇવ ટ્રેકિંગ ચાલુ થશે.',
+          'તમારી બસ $formattedStart વાગ્યે ઉપડવાની છે.$delayNote ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે લાઇવ ટ્રેકિંગ ચાલુ થશે.',
         ),
       TripTrackingPhase.atParking => (
           Icons.local_parking_rounded,
           const Color(0xFFFFFBEB),
           const Color(0xFF92400E),
-          'બસ હજી પાર્કિંગમાંથી ઉપડી નથી',
-          'ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે તરત જ અહીં લાઇવ લોકેશન અને સ્ટોપનો સમય દેખાશે.${formattedStart.isNotEmpty ? " (ઉપડવાનો સમય: $formattedStart)" : ""}',
+          delayMin > 0 ? 'બસ +$delayMin મિનિટ મોડી ઉપડશે' : 'બસ હજી પાર્કિંગમાંથી ઉપડી નથી',
+          'ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે લાઇવ લોકેશન દેખાશે.$delayNote બધા સ્ટોપનો સમય તે મુજબ સેટ કરેલ છે.',
         ),
       TripTrackingPhase.completed => (
           Icons.check_circle_rounded,
@@ -858,14 +938,28 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           const SizedBox(width: 8),
                         ],
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(color: _primaryColor, borderRadius: BorderRadius.circular(16)),
+                          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF0B1120), Color(0xFF1E293B)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF0B1120).withValues(alpha: 0.24),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
                           child: Column(
                             children: [
-                              const Text('SEAT', style: TextStyle(color: Colors.white70, fontSize: 8)),
+                              const Text('SEAT', style: TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
                               Text(
                                 _seatNumber,
-                                style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                                style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900),
                               ),
                             ],
                           ),

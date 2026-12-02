@@ -331,7 +331,7 @@ class FirestoreService {
     if (cached != null) return cached;
     if (routeId == 'RT001') return SeedDataService.suratBardoliRoute;
     if (routeId == 'SURAT_RIRAMPUR') return SeedDataService.suratRirampurRoute;
-    return SeedDataService.suratRirampurRoute;
+    return null;
   }
 
   Future<List<BusRoute>> getRoutes(String tenantId) async {
@@ -445,12 +445,19 @@ class FirestoreService {
     final effectiveDepartedAt = status == TripStatus.live ? (departedAt ?? now) : null;
     final effectiveCompletedAt = status == TripStatus.completed ? (completedAt ?? now) : null;
 
+    int? computedDelayMinutes;
     final idx = _localTrips.indexWhere((t) => t.id == tripId);
     if (idx != -1) {
-      _localTrips[idx] = _localTrips[idx].copyWith(
+      final trip = _localTrips[idx];
+      if (effectiveDepartedAt != null) {
+        final diff = effectiveDepartedAt.difference(trip.startDateTime).inMinutes;
+        computedDelayMinutes = diff > 0 ? diff : 0;
+      }
+      _localTrips[idx] = trip.copyWith(
         status: status,
-        departedAt: effectiveDepartedAt ?? _localTrips[idx].departedAt,
-        completedAt: effectiveCompletedAt ?? _localTrips[idx].completedAt,
+        departedAt: effectiveDepartedAt ?? trip.departedAt,
+        completedAt: effectiveCompletedAt ?? trip.completedAt,
+        delayMinutes: computedDelayMinutes ?? trip.delayMinutes,
       );
       await _saveLocalTrips();
     }
@@ -459,6 +466,42 @@ class FirestoreService {
       'status': status.toJson(),
       if (effectiveDepartedAt != null) 'departedAt': effectiveDepartedAt.toIso8601String(),
       if (effectiveCompletedAt != null) 'completedAt': effectiveCompletedAt.toIso8601String(),
+      if (computedDelayMinutes != null) 'delayMinutes': computedDelayMinutes,
+    };
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('trips').doc(tripId).set(payload, SetOptions(merge: true));
+    }
+
+    if (!_isTesting) {
+      try {
+        await FirebaseDatabase.instance.ref('trips/$tripId').update(payload);
+      } catch (_) {}
+    }
+  }
+
+  /// Updates expected delay or rescheduled departure for a trip and syncs to live RTDB.
+  Future<void> updateTripScheduleDelay(
+    String tripId, {
+    required int delayMinutes,
+    DateTime? startDateTime,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final safeDelay = delayMinutes < 0 ? 0 : delayMinutes;
+
+    final idx = _localTrips.indexWhere((t) => t.id == tripId);
+    if (idx != -1) {
+      _localTrips[idx] = _localTrips[idx].copyWith(
+        delayMinutes: safeDelay,
+        startDateTime: startDateTime ?? _localTrips[idx].startDateTime,
+      );
+      await _saveLocalTrips();
+    }
+
+    final payload = <String, dynamic>{
+      'delayMinutes': safeDelay,
+      if (startDateTime != null) 'startDateTime': startDateTime.toIso8601String(),
     };
 
     final db = _db;
@@ -513,6 +556,14 @@ class FirestoreService {
     return _localTickets.where((t) => t.id == ticketId).firstOrNull;
   }
 
+  static List<String> _expandSeatTokens(String rawSeatNumber) {
+    return rawSeatNumber
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
   Future<List<String>> getBookedSeats(String tripId) async {
     await _ensureLocalDbInitialized();
     final db = _db;
@@ -520,15 +571,13 @@ class FirestoreService {
       try {
         final snap = await db.collection('tickets').where('tripId', isEqualTo: tripId).get();
         return snap.docs
-            .map((d) => d.data()['seatNumber'] as String? ?? '')
-            .where((s) => s.isNotEmpty)
+            .expand((d) => _expandSeatTokens(d.data()['seatNumber'] as String? ?? ''))
             .toList();
       } catch (_) {}
     }
     return _localTickets
         .where((t) => t.tripId == tripId)
-        .map((t) => t.seatNumber)
-        .where((s) => s.isNotEmpty)
+        .expand((t) => _expandSeatTokens(t.seatNumber))
         .toList();
   }
 

@@ -7,19 +7,21 @@ import 'printer.dart';
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
-import 'package:bus_service/core/services/seed_data_service.dart';
+import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/features/seat_layout/widgets/sleeper_layout.dart';
 
 class TicketBookingForm extends StatefulWidget {
   final String tenantId;
   final Color? themeColor;
   final VoidCallback? onTicketBooked;
+  final int refreshVersion;
 
   const TicketBookingForm({
     super.key,
     required this.tenantId,
     this.themeColor,
     this.onTicketBooked,
+    this.refreshVersion = 0,
   });
 
   @override
@@ -32,11 +34,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _phoneController = TextEditingController();
 
   String? _selectedTripId;
-  String? _selectedSeatNumber;
+  final Set<String> _selectedSeats = {};
   String? _selectedBoarding;
   String? _selectedDrop;
   List<Trip> _trips = [];
   List<BusRoute> _routes = [];
+  List<Bus> _buses = [];
   List<String> _bookedSeats = [];
   BusRoute? _activeRoute;
   bool _loadingTrips = true;
@@ -49,6 +52,15 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   }
 
   @override
+  void didUpdateWidget(covariant TicketBookingForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion ||
+        oldWidget.tenantId != widget.tenantId) {
+      _loadTrips();
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
@@ -58,18 +70,38 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
   bool get _isTesting => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
+  Trip? get _selectedTrip =>
+      _selectedTripId == null ? null : _trips.where((t) => t.id == _selectedTripId).firstOrNull;
+
   Future<void> _loadTrips() async {
     final results = await Future.wait([
       FirestoreService.instance.getTrips(widget.tenantId),
       FirestoreService.instance.getRoutes(widget.tenantId),
+      FirestoreService.instance.getBuses(widget.tenantId),
     ]);
-    if (mounted) {
-      setState(() {
-        _trips = results[0] as List<Trip>;
-        _routes = results[1] as List<BusRoute>;
-        _loadingTrips = false;
-      });
-    }
+    if (!mounted) return;
+    final loadedTrips = results[0] as List<Trip>;
+    final loadedRoutes = results[1] as List<BusRoute>;
+    final loadedBuses = results[2] as List<Bus>;
+
+    setState(() {
+      _trips = loadedTrips;
+      _routes = loadedRoutes;
+      _buses = loadedBuses;
+      _loadingTrips = false;
+      if (_selectedTripId != null) {
+        final activeTrip = loadedTrips.where((t) => t.id == _selectedTripId).firstOrNull;
+        if (activeTrip != null) {
+          _activeRoute =
+              loadedRoutes.where((r) => r.id == activeTrip.routeId).firstOrNull ?? _activeRoute;
+        } else {
+          _selectedTripId = null;
+          _activeRoute = null;
+          _selectedBoarding = null;
+          _selectedDrop = null;
+        }
+      }
+    });
   }
 
   Future<void> _onTripSelected(String tripId) async {
@@ -77,36 +109,231 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     final seats = await FirestoreService.instance.getBookedSeats(tripId);
     BusRoute? route;
     if (trip != null) {
-      route = await FirestoreService.instance.getRoute(trip.routeId);
+      route = _routes.where((r) => r.id == trip.routeId).firstOrNull ??
+          await FirestoreService.instance.getRoute(trip.routeId);
     }
-    if (mounted) {
-      setState(() {
-        _bookedSeats = seats;
-        _activeRoute = route;
-        if (route != null) {
-          if (_selectedBoarding != null && !route.boardingPoints.contains(_selectedBoarding)) {
-            _selectedBoarding = null;
-          }
-          if (_selectedDrop != null && !route.dropPoints.contains(_selectedDrop)) {
-            _selectedDrop = null;
-          }
-        }
-      });
+    if (!mounted) return;
+    setState(() {
+      _bookedSeats = seats;
+      _activeRoute = route;
+      final validBoarding = _computeBoardingStops(route).map(_stopValue).toSet();
+      if (_selectedBoarding == null || !validBoarding.contains(_selectedBoarding)) {
+        _selectedBoarding = null;
+      }
+      final validDrops = _computeDropStops(route, _selectedBoarding).map(_stopValue).toSet();
+      if (_selectedDrop == null || !validDrops.contains(_selectedDrop)) {
+        _selectedDrop = null;
+      }
+    });
+  }
+
+  String _stopValue(RouteStop s) =>
+      s.nameGuj.trim().isNotEmpty ? s.nameGuj.trim() : s.name.trim();
+
+  String _formatClockTime(DateTime dt) {
+    final h12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final m = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$h12:$m $period';
+  }
+
+  List<String> _sortedSelectedSeats() {
+    final list = _selectedSeats.toList();
+    list.sort((a, b) {
+      final aPrefix = a.isNotEmpty ? a[0] : '';
+      final bPrefix = b.isNotEmpty ? b[0] : '';
+      if (aPrefix != bPrefix) return aPrefix.compareTo(bPrefix);
+      final aNum = int.tryParse(a.length > 1 ? a.substring(1) : '') ?? 0;
+      final bNum = int.tryParse(b.length > 1 ? b.substring(1) : '') ?? 0;
+      return aNum.compareTo(bNum);
+    });
+    return list;
+  }
+
+  String _stopDisplayLabel(RouteStop s, Trip? trip) {
+    final primary = s.name.trim().isNotEmpty ? s.name.trim() : s.nameGuj.trim();
+    final hasGujDiff =
+        s.nameGuj.trim().isNotEmpty && s.nameGuj.trim().toLowerCase() != primary.toLowerCase();
+    final namePart = hasGujDiff ? '$primary (${s.nameGuj.trim()})' : primary;
+    final meta = <String>[];
+    if (trip != null && s.estimatedMinutesFromOrigin != null) {
+      final baseDep = trip.effectiveDepartureTime();
+      meta.add(
+        _formatClockTime(
+          baseDep.add(Duration(minutes: s.estimatedMinutesFromOrigin!)),
+        ),
+      );
     }
+    if (s.distanceFromOriginKm != null && s.distanceFromOriginKm! > 0) {
+      meta.add('${s.distanceFromOriginKm!.toStringAsFixed(0)} km');
+    }
+    return meta.isEmpty ? namePart : '$namePart • ${meta.join(' • ')}';
+  }
+
+  List<RouteStop> _sortedRouteStops(BusRoute? route) {
+    if (route == null || route.stops.isEmpty) return const [];
+    return List<RouteStop>.from(route.stops)
+      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+  }
+
+  List<RouteStop> _dedupeStops(List<RouteStop> raw) {
+    final seen = <String>{};
+    final out = <RouteStop>[];
+    for (final s in raw) {
+      final val = _stopValue(s);
+      if (val.isEmpty || !seen.add(val)) continue;
+      out.add(s);
+    }
+    return out;
+  }
+
+  List<RouteStop> _computeBoardingStops(BusRoute? route) {
+    final stops = _sortedRouteStops(route);
+    if (stops.isEmpty) return const [];
+    final explicit = stops.where((s) => s.isBoardingPoint).toList();
+    if (explicit.isNotEmpty) return _dedupeStops(explicit);
+    return _dedupeStops(stops.length > 1 ? stops.sublist(0, stops.length - 1) : stops);
+  }
+
+  RouteStop? _findStopByValue(List<RouteStop> stops, String? value) {
+    if (value == null) return null;
+    for (final s in stops) {
+      if (_stopValue(s) == value) return s;
+    }
+    return null;
+  }
+
+  List<RouteStop> _computeDropStops(BusRoute? route, String? boardingValue) {
+    final stops = _sortedRouteStops(route);
+    if (stops.isEmpty) return const [];
+    final boardingStop = _findStopByValue(stops, boardingValue);
+    final minOrder = boardingStop?.orderIndex ?? stops.first.orderIndex;
+
+    final forwardDrops = stops
+        .where((s) =>
+            s.isDropPoint &&
+            s.orderIndex > minOrder &&
+            _stopValue(s) != boardingValue)
+        .toList();
+    if (forwardDrops.isNotEmpty) return _dedupeStops(forwardDrops);
+
+    final fallbackForward = stops
+        .where((s) => s.orderIndex > minOrder && _stopValue(s) != boardingValue)
+        .toList();
+    if (fallbackForward.isNotEmpty) return _dedupeStops(fallbackForward);
+    return _dedupeStops(stops.where((s) => s.isDropPoint).toList());
   }
 
   String _tripLabel(Trip trip) {
-    final matched = _routes.where((r) => r.id == trip.routeId).firstOrNull;
-    final route = matched?.name ??
+    final matchedRoute = _routes.where((r) => r.id == trip.routeId).firstOrNull;
+    final matchedBus = _buses.where((b) => b.id == trip.busId).firstOrNull;
+    final routeName = matchedRoute?.name ??
         switch (trip.routeId) {
-          'RT001' => 'સુરત - બારડોલી - વ્યારા',
-          'SURAT_RIRAMPUR' => 'સુરત - રામપુર એક્સપ્રેસ',
+          'RT001' => 'Surat - Bardoli - Vyara',
+          'SURAT_RIRAMPUR' => 'Surat - Rirampur Express',
           _ => trip.routeId,
         };
+    final busTag = matchedBus?.busNumber ?? trip.busId;
     final status = trip.status == TripStatus.live ? 'Live' : trip.status.name;
-    final dt = trip.startDateTime;
-    final dateStr = '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}';
-    return '${trip.id} • $route ($dateStr, $status)';
+    final effDt = trip.effectiveDepartureTime();
+    final delayMin = trip.effectiveDelayMinutes();
+    final dateStr =
+        '${effDt.day.toString().padLeft(2, '0')}/${effDt.month.toString().padLeft(2, '0')} ${_formatClockTime(effDt)}';
+    final delayTag = delayMin > 0 ? ' • +${delayMin}m Late' : '';
+    return '$busTag • $routeName ($dateStr • $status$delayTag)';
+  }
+
+  Future<void> _openStopSearchModal({
+    required String title,
+    required List<RouteStop> stops,
+    required Trip? trip,
+    required ValueChanged<String> onSelected,
+  }) async {
+    var query = '';
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final filtered = query.isEmpty
+              ? stops
+              : stops
+                  .where((s) =>
+                      s.name.toLowerCase().contains(query) ||
+                      s.nameGuj.toLowerCase().contains(query))
+                  .toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.7,
+            maxChildSize: 0.9,
+            minChildSize: 0.45,
+            expand: false,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 16)),
+                      const SizedBox(height: 10),
+                      TextField(
+                        autofocus: true,
+                        onChanged: (v) =>
+                            setModalState(() => query = v.trim().toLowerCase()),
+                        decoration: const InputDecoration(
+                          hintText: 'Search village / stop name...',
+                          prefixIcon: Icon(Icons.search, size: 18),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const Center(child: Text('No matching stop on this route'))
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final stop = filtered[idx];
+                            final val = _stopValue(stop);
+                            return ListTile(
+                              dense: true,
+                              leading: CircleAvatar(
+                                radius: 12,
+                                backgroundColor: _primaryColor.withValues(alpha: 0.12),
+                                child: Text(
+                                  '${stop.orderIndex + 1}',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: _primaryColor),
+                                ),
+                              ),
+                              title: Text(_stopDisplayLabel(stop, trip),
+                                  style: const TextStyle(fontSize: 13.5)),
+                              onTap: () => Navigator.of(ctx).pop(val),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null && mounted) {
+      onSelected(picked);
+    }
   }
 
   Future<void> _submitForm() async {
@@ -117,8 +344,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _showSnack('Please select a trip');
       return;
     }
-    if (_selectedSeatNumber == null) {
-      _showSnack('Please select a sleeper seat');
+    if (_selectedSeats.isEmpty) {
+      _showSnack('Please select at least one sleeper seat');
       return;
     }
     if (_selectedBoarding == null) {
@@ -133,6 +360,24 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     setState(() => _isSubmitting = true);
 
     try {
+      final chosenList = _sortedSelectedSeats();
+      if (!_isTesting) {
+        final latestBooked =
+            await FirestoreService.instance.getBookedSeats(_selectedTripId!);
+        final conflict = chosenList.where(latestBooked.contains).toList();
+        if (conflict.isNotEmpty) {
+          if (!mounted) return;
+          setState(() {
+            _bookedSeats = latestBooked;
+            _selectedSeats.removeAll(conflict);
+            _isSubmitting = false;
+          });
+          _showSnack('Seat(s) ${conflict.join(', ')} already booked — please pick another berth.');
+          return;
+        }
+      }
+
+      final bookedSeatLabel = chosenList.join(', ');
       final ticketId = _isTesting
           ? 'TICK-${DateTime.now().millisecondsSinceEpoch % 100000}'
           : await FirestoreService.instance.generateTicketId();
@@ -145,7 +390,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         tripId: _selectedTripId!,
         passengerName: _nameController.text.trim(),
         passengerPhone: _phoneController.text.trim(),
-        seatNumber: _selectedSeatNumber!,
+        seatNumber: bookedSeatLabel,
         boardingPoint: _selectedBoarding!,
         dropPoint: _selectedDrop!,
         qrHash: ticketId,
@@ -160,7 +405,6 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
       widget.onTicketBooked?.call();
 
-      final bookedSeat = _selectedSeatNumber!;
       final tripId = _selectedTripId!;
       final passengerName = _nameController.text.trim();
       final passengerPhone = _phoneController.text.trim();
@@ -170,8 +414,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _nameController.clear();
       _phoneController.clear();
       setState(() {
-        _bookedSeats = [..._bookedSeats, bookedSeat];
-        _selectedSeatNumber = null;
+        _bookedSeats = [..._bookedSeats, ...chosenList];
+        _selectedSeats.clear();
         _selectedBoarding = null;
         _selectedDrop = null;
         _isSubmitting = false;
@@ -181,7 +425,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         _showSuccessModal(
           ticketId: ticketId,
           tripId: tripId,
-          seatNo: bookedSeat,
+          seatNo: bookedSeatLabel,
           trackingUrl: trackingUrl,
           passengerName: passengerName,
           passengerPhone: passengerPhone,
@@ -375,12 +619,176 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   @override
   Widget build(BuildContext context) {
-    final boardingPoints = _activeRoute?.boardingPoints.isNotEmpty == true
-        ? _activeRoute!.boardingPoints
-        : SeedDataService.boardingPoints;
-    final dropPoints = _activeRoute?.dropPoints.isNotEmpty == true
-        ? _activeRoute!.dropPoints
-        : SeedDataService.dropPoints;
+    final activeTrip = _selectedTrip;
+    final hasRoute = _selectedTripId != null && _activeRoute != null;
+    final boardingStops = hasRoute ? _computeBoardingStops(_activeRoute) : const <RouteStop>[];
+    final boardingValues = boardingStops.map(_stopValue).toSet();
+    final safeBoarding = boardingValues.contains(_selectedBoarding) ? _selectedBoarding : null;
+
+    final dropStops = hasRoute ? _computeDropStops(_activeRoute, safeBoarding) : const <RouteStop>[];
+    final dropValues = dropStops.map(_stopValue).toSet();
+    final safeDrop = dropValues.contains(_selectedDrop) ? _selectedDrop : null;
+
+    final selectedBoardingStop = _findStopByValue(boardingStops, safeBoarding);
+    final selectedDropStop = _findStopByValue(dropStops, safeDrop);
+
+    final tripSelector = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            initialValue: _trips.any((t) => t.id == _selectedTripId) ? _selectedTripId : null,
+            isExpanded: true,
+            menuMaxHeight: 360,
+            decoration: const InputDecoration(
+              labelText: 'Select Scheduled Trip Route',
+              prefixIcon: Icon(Icons.route_outlined),
+              border: OutlineInputBorder(),
+            ),
+            items: _trips
+                .map((t) => DropdownMenuItem(
+                      value: t.id,
+                      child: Text(_tripLabel(t), overflow: TextOverflow.ellipsis),
+                    ))
+                .toList(),
+            onChanged: (value) {
+              setState(() {
+                _selectedTripId = value;
+                _selectedSeats.clear();
+                _selectedBoarding = null;
+                _selectedDrop = null;
+              });
+              if (value != null) _onTripSelected(value);
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          height: 54,
+          child: IconButton(
+            tooltip: 'Refresh Trips & Routes',
+            onPressed: _loadTrips,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ),
+      ],
+    );
+
+    final boardingField = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: safeBoarding,
+          isExpanded: true,
+          menuMaxHeight: 360,
+          hint: Text(
+            hasRoute ? 'Choose boarding stop' : 'Select trip route above first',
+            overflow: TextOverflow.ellipsis,
+          ),
+          decoration: const InputDecoration(
+            labelText: 'Boarding Point (બેસવાનું)',
+            prefixIcon: Icon(Icons.location_on_outlined),
+            border: OutlineInputBorder(),
+          ),
+          items: boardingStops
+              .map((s) => DropdownMenuItem(
+                    value: _stopValue(s),
+                    child: Text(
+                      _stopDisplayLabel(s, activeTrip),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ))
+              .toList(),
+          onChanged: hasRoute
+              ? (v) {
+                  setState(() {
+                    _selectedBoarding = v;
+                    final nextDrops =
+                        _computeDropStops(_activeRoute, v).map(_stopValue).toSet();
+                    if (_selectedDrop != null && !nextDrops.contains(_selectedDrop)) {
+                      _selectedDrop = null;
+                    }
+                  });
+                }
+              : null,
+        ),
+        if (hasRoute && boardingStops.length > 8)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.search, size: 15),
+              label: Text('Search (${boardingStops.length} stops)',
+                  style: const TextStyle(fontSize: 11.5)),
+              onPressed: () => _openStopSearchModal(
+                title: 'Search Boarding Stop (બેસવાનું)',
+                stops: boardingStops,
+                trip: activeTrip,
+                onSelected: (v) {
+                  setState(() {
+                    _selectedBoarding = v;
+                    final nextDrops =
+                        _computeDropStops(_activeRoute, v).map(_stopValue).toSet();
+                    if (_selectedDrop != null && !nextDrops.contains(_selectedDrop)) {
+                      _selectedDrop = null;
+                    }
+                  });
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+
+    final dropField = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: safeDrop,
+          isExpanded: true,
+          menuMaxHeight: 360,
+          hint: Text(
+            !hasRoute
+                ? 'Select trip route above first'
+                : (safeBoarding == null
+                    ? 'Choose drop stop'
+                    : 'Stops after $safeBoarding'),
+            overflow: TextOverflow.ellipsis,
+          ),
+          decoration: const InputDecoration(
+            labelText: 'Drop Point (ઉતરવાનું ગામ)',
+            prefixIcon: Icon(Icons.flag_outlined),
+            border: OutlineInputBorder(),
+          ),
+          items: dropStops
+              .map((s) => DropdownMenuItem(
+                    value: _stopValue(s),
+                    child: Text(
+                      _stopDisplayLabel(s, activeTrip),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ))
+              .toList(),
+          onChanged: hasRoute ? (v) => setState(() => _selectedDrop = v) : null,
+        ),
+        if (hasRoute && dropStops.length > 8)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              icon: const Icon(Icons.search, size: 15),
+              label: Text('Search (${dropStops.length} stops)',
+                  style: const TextStyle(fontSize: 11.5)),
+              onPressed: () => _openStopSearchModal(
+                title: 'Search Drop Stop (ઉતરવાનું ગામ)',
+                stops: dropStops,
+                trip: activeTrip,
+                onSelected: (v) => setState(() => _selectedDrop = v),
+              ),
+            ),
+          ),
+      ],
+    );
 
     final nameField = TextFormField(
       controller: _nameController,
@@ -407,34 +815,6 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       },
     );
 
-    final boardingDropdown = DropdownButtonFormField<String>(
-      value: boardingPoints.contains(_selectedBoarding) ? _selectedBoarding : null,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Boarding Point (બેસવાનું)',
-        prefixIcon: Icon(Icons.location_on_outlined),
-        border: OutlineInputBorder(),
-      ),
-      items: boardingPoints
-          .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis)))
-          .toList(),
-      onChanged: (v) => setState(() => _selectedBoarding = v),
-    );
-
-    final dropDropdown = DropdownButtonFormField<String>(
-      value: dropPoints.contains(_selectedDrop) ? _selectedDrop : null,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Drop Point (ઉતરવાનું ગામ)',
-        prefixIcon: Icon(Icons.flag_outlined),
-        border: OutlineInputBorder(),
-      ),
-      items: dropPoints
-          .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis)))
-          .toList(),
-      onChanged: (v) => setState(() => _selectedDrop = v),
-    );
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompact = constraints.maxWidth < 560;
@@ -444,6 +824,142 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Step 1: Select Bus & Scheduled Trip Route FIRST
+              if (_loadingTrips)
+                const Center(child: CircularProgressIndicator())
+              else
+                tripSelector,
+              const SizedBox(height: 12),
+              if (!hasRoute)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline, size: 18, color: Colors.amber.shade900),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          'પહેલા ઉપરથી Bus & Scheduled Trip Route પસંદ કરો — તે રૂટ મુજબ જ Boarding અને Drop સ્ટોપ ખુલશે.',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: _primaryColor.withValues(alpha: 0.07),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _primaryColor.withValues(alpha: 0.25)),
+                  ),
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.alt_route, size: 16, color: _primaryColor),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${_activeRoute!.origin} → ${_activeRoute!.destination}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12.5,
+                              color: _primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        '• ${boardingStops.length} Boarding / ${dropStops.length} Drop stops'
+                        '${_activeRoute!.totalDistanceKm != null ? ' • ${_activeRoute!.totalDistanceKm!.toStringAsFixed(0)} km' : ''}'
+                        '${_activeRoute!.estimatedDurationMinutes != null ? ' • ~${RouteDiscoveryService.formatDuration(_activeRoute!.estimatedDurationMinutes!)}' : ''}',
+                        style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                      ),
+                    ],
+                  ),
+                ),
+              if (hasRoute && activeTrip != null && activeTrip.effectiveDelayMinutes() > 0) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber.shade300),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.schedule_send_rounded,
+                          size: 16, color: Colors.amber.shade900),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'બસ +${activeTrip.effectiveDelayMinutes()} min મોડી છે (Scheduled: ${_formatClockTime(activeTrip.startDateTime)} → Actual: ${_formatClockTime(activeTrip.effectiveDepartureTime())}) — બધા સ્ટોપનો સમય અપડેટ કરેલ છે.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.amber.shade900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+
+              // Step 2: Route-ordered Boarding -> Drop
+              if (isCompact) ...[
+                boardingField,
+                const SizedBox(height: 14),
+                dropField,
+              ] else
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: boardingField),
+                    const SizedBox(width: 16),
+                    Expanded(child: dropField),
+                  ],
+                ),
+              if (selectedBoardingStop != null && selectedDropStop != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.green.shade200),
+                  ),
+                  child: Text(
+                    'Journey: ${selectedBoardingStop.name} → ${selectedDropStop.name}'
+                    '${(selectedBoardingStop.distanceFromOriginKm != null && selectedDropStop.distanceFromOriginKm != null) ? ' (${(selectedDropStop.distanceFromOriginKm! - selectedBoardingStop.distanceFromOriginKm!).abs().toStringAsFixed(0)} km)' : ''}'
+                    '${(selectedBoardingStop.estimatedMinutesFromOrigin != null && selectedDropStop.estimatedMinutesFromOrigin != null) ? ' • ~${RouteDiscoveryService.formatDuration((selectedDropStop.estimatedMinutesFromOrigin! - selectedBoardingStop.estimatedMinutesFromOrigin!).abs())}' : ''}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.green.shade900,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+
+              // Step 3: Passenger Name & Phone
               if (isCompact) ...[
                 nameField,
                 const SizedBox(height: 16),
@@ -457,45 +973,6 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     Expanded(child: phoneField),
                   ],
                 ),
-              const SizedBox(height: 18),
-              if (isCompact) ...[
-                boardingDropdown,
-                const SizedBox(height: 16),
-                dropDropdown,
-              ] else
-                Row(
-                  children: [
-                    Expanded(child: boardingDropdown),
-                    const SizedBox(width: 16),
-                    Expanded(child: dropDropdown),
-                  ],
-                ),
-              const SizedBox(height: 18),
-              if (_loadingTrips)
-                const Center(child: CircularProgressIndicator())
-              else
-                DropdownButtonFormField<String>(
-                  value: _selectedTripId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Select Scheduled Trip Route',
-                    prefixIcon: Icon(Icons.route_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  items: _trips
-                      .map((t) => DropdownMenuItem(
-                            value: t.id,
-                            child: Text(_tripLabel(t), overflow: TextOverflow.ellipsis),
-                          ))
-                      .toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedTripId = value;
-                      _selectedSeatNumber = null;
-                    });
-                    if (value != null) _onTripSelected(value);
-                  },
-                ),
               if (_selectedTripId != null) ...[
                 const SizedBox(height: 24),
                 Text(
@@ -503,58 +980,128 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade800),
                 ),
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Builder(
+                  builder: (context) {
+                    final matchedBus = activeTrip == null
+                        ? null
+                        : _buses.where((b) => b.id == activeTrip.busId).firstOrNull;
+                    final deckCapacity =
+                        (matchedBus != null && matchedBus.totalSeats > 0)
+                            ? (matchedBus.totalSeats ~/ 2).clamp(12, 24)
+                            : 15;
+                    final orderedSelected = _sortedSelectedSeats();
+                    final totalCapacity = deckCapacity * 2;
+                    final bookedOnTrip = _bookedSeats.toSet().length;
+                    final remainingSeats =
+                        (totalCapacity - bookedOnTrip).clamp(0, totalCapacity);
+
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              'Selected Seat No:',
-                              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Chip(
-                              backgroundColor: _selectedSeatNumber != null
-                                  ? _primaryColor.withOpacity(0.12)
-                                  : Colors.grey.shade100,
-                              label: Text(
-                                _selectedSeatNumber ?? 'None Selected',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: _selectedSeatNumber != null ? _primaryColor : Colors.grey,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  matchedBus != null
+                                      ? '${matchedBus.busNumber} • $remainingSeats/$totalCapacity Seats Free'
+                                      : '$remainingSeats/$totalCapacity Seats Free',
+                                  style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: orderedSelected.isNotEmpty
+                                      ? _primaryColor.withValues(alpha: 0.12)
+                                      : Colors.grey.shade100,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: orderedSelected.isNotEmpty
+                                        ? _primaryColor.withValues(alpha: 0.4)
+                                        : Colors.grey.shade300,
+                                  ),
+                                ),
+                                child: Text(
+                                  orderedSelected.isEmpty
+                                      ? 'None Selected'
+                                      : '${orderedSelected.length} Seat${orderedSelected.length > 1 ? "s" : ""}: ${orderedSelected.join(", ")}',
+                                  style: TextStyle(
+                                    color: orderedSelected.isNotEmpty
+                                        ? _primaryColor
+                                        : Colors.grey.shade600,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (orderedSelected.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                for (final s in orderedSelected)
+                                  InputChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(s,
+                                        style: const TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.bold)),
+                                    onDeleted: () =>
+                                        setState(() => _selectedSeats.remove(s)),
+                                  ),
+                                if (orderedSelected.length > 1)
+                                  TextButton(
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                    onPressed: () =>
+                                        setState(() => _selectedSeats.clear()),
+                                    child: const Text('Clear all',
+                                        style: TextStyle(fontSize: 11.5)),
+                                  ),
+                              ],
                             ),
+                          ],
+                          const Divider(height: 20),
+                          SleeperLayout(
+                            key: ValueKey('sleeper_${_selectedTripId}_${_bookedSeats.length}'),
+                            bookedSeats: _bookedSeats,
+                            selectedSeats: _selectedSeats,
+                            seatsPerDeck: deckCapacity,
+                            multiSelect: true,
+                            themeColor: _primaryColor,
+                            onSeatSelected: (seatLabel) {
+                              setState(() {
+                                if (_selectedSeats.contains(seatLabel)) {
+                                  _selectedSeats.remove(seatLabel);
+                                } else {
+                                  _selectedSeats.add(seatLabel);
+                                }
+                              });
+                            },
                           ),
                         ],
                       ),
-                      const Divider(),
-                      SleeperLayout(
-                        key: ValueKey('sleeper_${_selectedTripId}_${_bookedSeats.length}'),
-                        bookedSeats: _bookedSeats,
-                        themeColor: _primaryColor,
-                        onSeatSelected: (seatLabel) {
-                          setState(() {
-                            _selectedSeatNumber =
-                                _selectedSeatNumber == seatLabel ? null : seatLabel;
-                          });
-                        },
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ],
               const SizedBox(height: 24),
