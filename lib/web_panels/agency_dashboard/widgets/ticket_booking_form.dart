@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/premium_form_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
@@ -8,11 +9,13 @@ import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/features/seat_layout/widgets/sleeper_layout.dart';
 
 class TicketBookingForm extends StatefulWidget {
   final String tenantId;
   final Color? themeColor;
+  final String? agencyName;
   final VoidCallback? onTicketBooked;
   final int refreshVersion;
 
@@ -20,6 +23,7 @@ class TicketBookingForm extends StatefulWidget {
     super.key,
     required this.tenantId,
     this.themeColor,
+    this.agencyName,
     this.onTicketBooked,
     this.refreshVersion = 0,
   });
@@ -32,6 +36,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _whatsappPhoneController = TextEditingController();
+  bool _hasSeparateWhatsapp = false;
 
   String? _selectedTripId;
   final Set<String> _selectedSeats = {};
@@ -64,6 +70,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _whatsappPhoneController.dispose();
     super.dispose();
   }
 
@@ -73,11 +80,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   Trip? get _selectedTrip =>
       _selectedTripId == null ? null : _trips.where((t) => t.id == _selectedTripId).firstOrNull;
 
-  Future<void> _loadTrips() async {
+  Future<void> _loadTrips({bool forceRefresh = false}) async {
     final results = await Future.wait([
-      FirestoreService.instance.getTrips(widget.tenantId),
-      FirestoreService.instance.getRoutes(widget.tenantId),
-      FirestoreService.instance.getBuses(widget.tenantId),
+      FirestoreService.instance.getTrips(widget.tenantId, forceRefresh: forceRefresh),
+      FirestoreService.instance.getRoutes(widget.tenantId, forceRefresh: forceRefresh),
+      FirestoreService.instance.getBuses(widget.tenantId, forceRefresh: forceRefresh),
     ]);
     if (!mounted) return;
     final loadedTrips = results[0] as List<Trip>;
@@ -362,8 +369,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     try {
       final chosenList = _sortedSelectedSeats();
       if (!_isTesting) {
-        final latestBooked =
-            await FirestoreService.instance.getBookedSeats(_selectedTripId!);
+        final latestBooked = await FirestoreService.instance
+            .getBookedSeats(_selectedTripId!, forceRefresh: true);
         final conflict = chosenList.where(latestBooked.contains).toList();
         if (conflict.isNotEmpty) {
           if (!mounted) return;
@@ -383,13 +390,31 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           : await FirestoreService.instance.generateTicketId();
 
       final trackingUrl = AppConfig.trackingUrl(ticketId);
+      final passengerName = _nameController.text.trim();
+      final passengerPhone = _phoneController.text.trim();
+      final altWaPhone = _hasSeparateWhatsapp ? _whatsappPhoneController.text.trim() : '';
+
+      final trip = _selectedTrip;
+      final matchedBus =
+          trip == null ? null : _buses.where((b) => b.id == trip.busId).firstOrNull;
+      final busNumber = matchedBus?.busNumber ?? trip?.busId ?? '';
+      final routeName = _activeRoute?.name ?? trip?.routeId ?? '';
+      final depDt = trip?.effectiveDepartureTime();
+      final depLabel = depDt != null
+          ? '${depDt.day.toString().padLeft(2, '0')}/${depDt.month.toString().padLeft(2, '0')} ${_formatClockTime(depDt)}'
+          : '';
+      final boardingStop = _findStopByValue(_computeBoardingStops(_activeRoute), _selectedBoarding);
+      final pickupTimeLabel = (depDt != null && boardingStop?.estimatedMinutesFromOrigin != null)
+          ? _formatClockTime(depDt.add(Duration(minutes: boardingStop!.estimatedMinutesFromOrigin!)))
+          : depLabel;
 
       final ticket = Ticket(
         id: ticketId,
         tenantId: widget.tenantId,
         tripId: _selectedTripId!,
-        passengerName: _nameController.text.trim(),
-        passengerPhone: _phoneController.text.trim(),
+        passengerName: passengerName,
+        passengerPhone: passengerPhone,
+        whatsappPhone: altWaPhone,
         seatNumber: bookedSeatLabel,
         boardingPoint: _selectedBoarding!,
         dropPoint: _selectedDrop!,
@@ -406,14 +431,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       widget.onTicketBooked?.call();
 
       final tripId = _selectedTripId!;
-      final passengerName = _nameController.text.trim();
-      final passengerPhone = _phoneController.text.trim();
       final boarding = _selectedBoarding!;
       final drop = _selectedDrop!;
 
       _nameController.clear();
       _phoneController.clear();
+      _whatsappPhoneController.clear();
       setState(() {
+        _hasSeparateWhatsapp = false;
         _bookedSeats = [..._bookedSeats, ...chosenList];
         _selectedSeats.clear();
         _selectedBoarding = null;
@@ -429,8 +454,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           trackingUrl: trackingUrl,
           passengerName: passengerName,
           passengerPhone: passengerPhone,
+          whatsappPhone: altWaPhone,
           boarding: boarding,
           drop: drop,
+          busNumber: busNumber,
+          routeName: routeName,
+          departureTimeLabel: depLabel,
+          boardingTimeLabel: pickupTimeLabel,
         );
       }
     } catch (e) {
@@ -452,124 +482,236 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     required String trackingUrl,
     required String passengerName,
     required String passengerPhone,
+    String whatsappPhone = '',
     required String boarding,
     required String drop,
+    String busNumber = '',
+    String routeName = '',
+    String departureTimeLabel = '',
+    String boardingTimeLabel = '',
   }) {
-    final printData = TicketPrintData(
+    final basePrintData = TicketPrintData(
       ticketId: ticketId,
       passengerName: passengerName,
       passengerPhone: passengerPhone,
+      whatsappPhone: whatsappPhone,
       seatNumber: seatNo,
       tripId: tripId,
       boardingPoint: boarding,
       dropPoint: drop,
       trackingUrl: trackingUrl,
       qrData: trackingUrl,
+      agencyName: widget.agencyName ?? 'Travel Agency',
+      busNumber: busNumber,
+      routeName: routeName,
+      departureTimeLabel: departureTimeLabel,
+      boardingTimeLabel: boardingTimeLabel,
+    );
+
+    final waController = TextEditingController(
+      text: whatsappPhone.trim().isNotEmpty ? whatsappPhone.trim() : passengerPhone,
     );
 
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 450),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Colors.green.shade50, shape: BoxShape.circle),
-                    child: const Icon(Icons.check_circle, color: Colors.green, size: 48),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Ticket Booked Successfully!',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20, color: Colors.black87),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(ticketId, style: TextStyle(color: Colors.grey.shade500, fontSize: 12)),
-                  const SizedBox(height: 20),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: QrImageView(
-                      data: trackingUrl,
-                      version: QrVersions.auto,
-                      size: 180.0,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SelectableText(
-                    trackingUrl,
-                    style: TextStyle(color: _primaryColor, fontSize: 11),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+      builder: (dialogCtx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            final currentPrintData = TicketPrintData(
+              ticketId: basePrintData.ticketId,
+              passengerName: basePrintData.passengerName,
+              passengerPhone: basePrintData.passengerPhone,
+              whatsappPhone: waController.text.trim(),
+              seatNumber: basePrintData.seatNumber,
+              tripId: basePrintData.tripId,
+              boardingPoint: basePrintData.boardingPoint,
+              dropPoint: basePrintData.dropPoint,
+              trackingUrl: basePrintData.trackingUrl,
+              qrData: basePrintData.qrData,
+              agencyName: basePrintData.agencyName,
+              busNumber: basePrintData.busNumber,
+              routeName: basePrintData.routeName,
+              departureTimeLabel: basePrintData.departureTimeLabel,
+              boardingTimeLabel: basePrintData.boardingTimeLabel,
+            );
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Container(
+                  decoration: AppDesign.cardDecoration(radius: 28, shadowColor: _primaryColor),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _detailRow('Seat', seatNo),
-                        _detailRow('Trip', tripId),
-                        _detailRow('Boarding', boarding),
-                        _detailRow('Drop', drop),
+                        AppDesign.glowingIconBox(
+                          icon: Icons.verified_rounded,
+                          color: AppDesign.emerald,
+                          size: 58,
+                          iconSize: 30,
+                          radius: 18,
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Ticket Booked Successfully!',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19.5, color: AppDesign.ink, letterSpacing: -0.3),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 4),
+                        AppDesign.statusBadge(label: '$ticketId • E-Pass & PDF Ready', color: _primaryColor),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppDesign.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: AppDesign.border),
+                          ),
+                          child: QrImageView(
+                            data: trackingUrl,
+                            version: QrVersions.auto,
+                            size: 160.0,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          trackingUrl,
+                          style: TextStyle(color: _primaryColor, fontSize: 11, fontWeight: FontWeight.w600),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 10),
+                        AppDesign.ticketPerforation(holeColor: AppDesign.canvas, dashColor: AppDesign.border),
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: _primaryColor.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: _primaryColor.withValues(alpha: 0.16)),
+                          ),
+                          child: Column(
+                            children: [
+                              _detailRow('Seat', seatNo),
+                              if (busNumber.isNotEmpty) _detailRow('Bus No', busNumber),
+                              if (departureTimeLabel.isNotEmpty) _detailRow('Departure', departureTimeLabel),
+                              _detailRow('Trip', tripId),
+                              _detailRow('Boarding', boardingTimeLabel.isNotEmpty ? '$boarding ($boardingTimeLabel)' : boarding),
+                              _detailRow('Drop', drop),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        // Editable target WhatsApp number (supports alternate number cleanly)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFBBF7D0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'WhatsApp Send Number (મોબાઈલ / અલગ WA)',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF166534)),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (waController.text.trim() != passengerPhone && passengerPhone.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
+                                    InkWell(
+                                      onTap: () => setDialogState(() => waController.text = passengerPhone),
+                                      child: const Text(
+                                        'Reset',
+                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: waController,
+                                keyboardType: TextInputType.phone,
+                                onChanged: (_) => setDialogState(() {}),
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  filled: true,
+                                  fillColor: Colors.white,
+                                  hintText: 'Enter WhatsApp number (if different)',
+                                  prefixIcon: const Icon(Icons.phone_android_rounded, size: 17, color: Color(0xFF16A34A)),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                                label: const Text('Download / Share PDF', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                                onPressed: () => shareTicketPdf(currentPrintData),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.print_outlined, size: 17),
+                                label: const Text('Print Ticket', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                                onPressed: () => printTicket(currentPrintData),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF16A34A),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.share_rounded, size: 18),
+                            label: const Text('Share to WA', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+                            onPressed: () => _shareWhatsApp(
+                              printData: currentPrintData,
+                              phone: waController.text.trim().isNotEmpty
+                                  ? waController.text.trim()
+                                  : passengerPhone,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogCtx).pop(),
+                          child: const Text('Dismiss', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.print_outlined, size: 18),
-                          label: const Text('Print Ticket', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
-                          onPressed: () => printTicket(printData),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.share_outlined, size: 18),
-                          label: const Text('Share to WA', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
-                          onPressed: () => _shareWhatsApp(
-                            phone: passengerPhone,
-                            ticketId: ticketId,
-                            seatNo: seatNo,
-                            tripId: tripId,
-                            trackingUrl: trackingUrl,
-                            boarding: boarding,
-                            drop: drop,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Dismiss', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         );
       },
-    );
+    ).whenComplete(waController.dispose);
   }
 
   Widget _detailRow(String label, String value) {
@@ -594,26 +736,53 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   }
 
   Future<void> _shareWhatsApp({
+    required TicketPrintData printData,
     required String phone,
-    required String ticketId,
-    required String seatNo,
-    required String tripId,
-    required String trackingUrl,
-    required String boarding,
-    required String drop,
   }) async {
-    final formattedPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.startsWith('0') && digits.length == 11) {
+      digits = digits.substring(1);
+    }
+    if (digits.length == 10) {
+      digits = '91$digits';
+    }
+    final busInfo = printData.busNumber.isNotEmpty ? '\nબસ નંબર: ${printData.busNumber}' : '';
+    final timeInfo = printData.boardingTimeLabel.isNotEmpty
+        ? '\nબસ આવવાનો સમય: ${printData.boardingTimeLabel}'
+        : (printData.departureTimeLabel.isNotEmpty
+            ? '\nઉપડવાનો સમય: ${printData.departureTimeLabel}'
+            : '');
     final message =
-        'નમસ્કાર! તમારી બસની ટિકિટ સફળતાપૂર્વક બુક થઈ ગઈ છે.\n'
-        'ટિકિટ ID: $ticketId\n'
-        'સીટ: $seatNo | ટ્રિપ: $tripId\n'
-        'બેસવાનું: $boarding\n'
-        'ઉતરવાનું: $drop\n'
-        'લાઇવ ટ્રેકિંગ: $trackingUrl';
+        'નમસ્કાર! તમારો ડિજિટલ ટિકિટ મેમો તૈયાર છે.\n'
+        'ટિકિટ ID: ${printData.ticketId}$busInfo\n'
+        'સીટ નંબર: ${printData.seatNumber} | ટ્રિપ: ${printData.tripId}\n'
+        'બેસવાનું: ${printData.boardingPoint}$timeInfo\n'
+        'ઉતરવાનું: ${printData.dropPoint}\n'
+        'લાઇવ બસ ટ્રેક કરવા અહીં ક્લિક કરો: ${printData.trackingUrl}';
 
-    final uri = Uri.parse('https://wa.me/$formattedPhone?text=${Uri.encodeComponent(message)}');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final handledDirectPdf = await sharePdfToWhatsApp(
+      printData,
+      targetPhone: digits,
+      message: message,
+    );
+    if (handledDirectPdf) return;
+
+    final encodedMsg = Uri.encodeComponent(message);
+    final waWebUri = Uri.parse(
+      digits.isNotEmpty
+          ? 'https://wa.me/$digits?text=$encodedMsg'
+          : 'https://wa.me/?text=$encodedMsg',
+    );
+    var launched = false;
+    try {
+      launched = await launchUrl(waWebUri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+
+    if (!mounted) return;
+    if (launched) {
+      _showSnack('Ticket PDF download થઈ ગઈ છે — ખુલેલી WhatsApp ચેટમાં PDF attach કરો.');
+    } else {
+      _showSnack('WhatsApp ખોલી શકાયું નહીં — "Download / Share PDF" બટન વાપરી PDF શેર કરો.');
     }
   }
 
@@ -632,6 +801,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     final selectedBoardingStop = _findStopByValue(boardingStops, safeBoarding);
     final selectedDropStop = _findStopByValue(dropStops, safeDrop);
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final tripSelector = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -640,10 +810,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             initialValue: _trips.any((t) => t.id == _selectedTripId) ? _selectedTripId : null,
             isExpanded: true,
             menuMaxHeight: 360,
-            decoration: const InputDecoration(
-              labelText: 'Select Scheduled Trip Route',
-              prefixIcon: Icon(Icons.route_outlined),
-              border: OutlineInputBorder(),
+            decoration: premiumInputDecoration(
+              context,
+              label: 'Select Scheduled Trip Route',
+              prefixIcon: Icons.route_outlined,
+              accent: _primaryColor,
             ),
             items: _trips
                 .map((t) => DropdownMenuItem(
@@ -667,8 +838,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           height: 54,
           child: IconButton(
             tooltip: 'Refresh Trips & Routes',
-            onPressed: _loadTrips,
-            icon: const Icon(Icons.refresh_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: _primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: () => _loadTrips(forceRefresh: true),
+            icon: Icon(Icons.refresh_rounded, color: _primaryColor),
           ),
         ),
       ],
@@ -685,10 +860,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             hasRoute ? 'Choose boarding stop' : 'Select trip route above first',
             overflow: TextOverflow.ellipsis,
           ),
-          decoration: const InputDecoration(
-            labelText: 'Boarding Point (બેસવાનું)',
-            prefixIcon: Icon(Icons.location_on_outlined),
-            border: OutlineInputBorder(),
+          decoration: premiumInputDecoration(
+            context,
+            label: 'Boarding Point (બેસવાનું)',
+            prefixIcon: Icons.location_on_outlined,
+            accent: _primaryColor,
           ),
           items: boardingStops
               .map((s) => DropdownMenuItem(
@@ -755,10 +931,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     : 'Stops after $safeBoarding'),
             overflow: TextOverflow.ellipsis,
           ),
-          decoration: const InputDecoration(
-            labelText: 'Drop Point (ઉતરવાનું ગામ)',
-            prefixIcon: Icon(Icons.flag_outlined),
-            border: OutlineInputBorder(),
+          decoration: premiumInputDecoration(
+            context,
+            label: 'Drop Point (ઉતરવાનું ગામ)',
+            prefixIcon: Icons.flag_outlined,
+            accent: _primaryColor,
           ),
           items: dropStops
               .map((s) => DropdownMenuItem(
@@ -792,10 +969,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
     final nameField = TextFormField(
       controller: _nameController,
-      decoration: const InputDecoration(
-        labelText: 'Passenger Name (પેસેન્જર નામ)',
-        prefixIcon: Icon(Icons.person_outline),
-        border: OutlineInputBorder(),
+      decoration: premiumInputDecoration(
+        context,
+        label: 'Passenger Name (પેસેન્જર નામ)',
+        prefixIcon: Icons.person_outline,
+        accent: _primaryColor,
       ),
       validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter passenger name' : null,
     );
@@ -803,10 +981,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     final phoneField = TextFormField(
       controller: _phoneController,
       keyboardType: TextInputType.phone,
-      decoration: const InputDecoration(
-        labelText: 'Phone Number (મોબાઇલ)',
-        prefixIcon: Icon(Icons.phone_outlined),
-        border: OutlineInputBorder(),
+      decoration: premiumInputDecoration(
+        context,
+        label: 'Phone Number (મોબાઇલ)',
+        prefixIcon: Icons.phone_outlined,
+        accent: _primaryColor,
       ),
       validator: (v) {
         if (v == null || v.trim().isEmpty) return 'Please enter phone number';
@@ -817,108 +996,291 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 560;
+        final isTwoColumnStudio =
+            constraints.maxWidth >= 880 && _selectedTripId != null;
+        final isCompact = isTwoColumnStudio || constraints.maxWidth < 560;
 
-        return Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Step 1: Select Bus & Scheduled Trip Route FIRST
-              if (_loadingTrips)
-                const Center(child: CircularProgressIndicator())
-              else
-                tripSelector,
-              const SizedBox(height: 12),
-              if (!hasRoute)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.amber.shade200),
-                  ),
-                  child: Row(
+        final submitBtn = AppDesign.primaryButton(
+          label: 'Confirm Seat & Book Ticket',
+          color: _primaryColor,
+          icon: Icons.confirmation_number_rounded,
+          loading: _isSubmitting,
+          onPressed: _submitForm,
+        );
+
+        final Widget? seatSelectorSection = _selectedTripId == null
+            ? null
+            : Builder(
+                builder: (context) {
+                  final matchedBus = activeTrip == null
+                      ? null
+                      : _buses.where((b) => b.id == activeTrip.busId).firstOrNull;
+                  final isSeater = matchedBus?.layoutType == BusLayoutType.seater;
+                  final deckCapacity =
+                      (matchedBus != null && matchedBus.totalSeats > 0)
+                          ? (matchedBus.totalSeats ~/ 2).clamp(12, 24)
+                          : 15;
+                  final seaterTotal =
+                      (matchedBus != null && matchedBus.totalSeats > 0)
+                          ? matchedBus.totalSeats.clamp(16, 60)
+                          : 40;
+                  final orderedSelected = _sortedSelectedSeats();
+                  final totalCapacity = isSeater ? seaterTotal : deckCapacity * 2;
+                  final bookedOnTrip = _bookedSeats.toSet().length;
+                  final remainingSeats =
+                      (totalCapacity - bookedOnTrip).clamp(0, totalCapacity);
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline, size: 18, color: Colors.amber.shade900),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text(
-                          'પહેલા ઉપરથી Bus & Scheduled Trip Route પસંદ કરો — તે રૂટ મુજબ જ Boarding અને Drop સ્ટોપ ખુલશે.',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                      Text(
+                        isSeater
+                            ? 'Select Seat from 2x2 Seater Coach'
+                            : 'Select Seat from Layout Berth (2x1 Sleeper)',
+                        style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: AppDesign.inkOf(context)),
+                      ),
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppDesign.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: AppDesign.borderOf(context)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    matchedBus != null
+                                        ? '${matchedBus.busNumber} • $remainingSeats/$totalCapacity Seats Free'
+                                        : '$remainingSeats/$totalCapacity Seats Free',
+                                    style: TextStyle(
+                                        color: AppDesign.inkMutedOf(context),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: orderedSelected.isNotEmpty
+                                        ? _primaryColor.withValues(alpha: 0.14)
+                                        : AppDesign.surfaceSubtleOf(context),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: orderedSelected.isNotEmpty
+                                          ? _primaryColor.withValues(alpha: 0.45)
+                                          : AppDesign.borderOf(context),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    orderedSelected.isEmpty
+                                        ? 'None Selected'
+                                        : '${orderedSelected.length} Seat${orderedSelected.length > 1 ? "s" : ""}: ${orderedSelected.join(", ")}',
+                                    style: TextStyle(
+                                      color: orderedSelected.isNotEmpty
+                                          ? _primaryColor
+                                          : AppDesign.inkMutedOf(context),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (orderedSelected.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  for (final s in orderedSelected)
+                                    InputChip(
+                                      visualDensity: VisualDensity.compact,
+                                      label: Text(s,
+                                          style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.bold)),
+                                      onDeleted: () =>
+                                          setState(() => _selectedSeats.remove(s)),
+                                    ),
+                                  if (orderedSelected.length > 1)
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _selectedSeats.clear()),
+                                      child: const Text('Clear all',
+                                          style: TextStyle(fontSize: 11.5)),
+                                    ),
+                                ],
+                              ),
+                            ],
+                            const Divider(height: 20),
+                            SleeperLayout(
+                              key: ValueKey(
+                                  'sleeper_${_selectedTripId}_${matchedBus?.layoutType.name}_${_bookedSeats.length}'),
+                              bookedSeats: _bookedSeats,
+                              selectedSeats: _selectedSeats,
+                              seatsPerDeck: deckCapacity,
+                              layoutType:
+                                  matchedBus?.layoutType ?? BusLayoutType.sleeper,
+                              totalSeaterSeats: seaterTotal,
+                              multiSelect: true,
+                              themeColor: _primaryColor,
+                              onSeatSelected: (seatLabel) {
+                                setState(() {
+                                  if (_selectedSeats.contains(seatLabel)) {
+                                    _selectedSeats.remove(seatLabel);
+                                  } else {
+                                    _selectedSeats.add(seatLabel);
+                                  }
+                                });
+                              },
+                            ),
+                          ],
                         ),
                       ),
                     ],
-                  ),
-                )
-              else
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withValues(alpha: 0.07),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _primaryColor.withValues(alpha: 0.25)),
-                  ),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
+                  );
+                },
+              );
+
+        final formStepsColumn = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+              // Step 1: Select Bus & Scheduled Trip Route FIRST
+              PremiumFormSection(
+                title: 'Trip & Route',
+                icon: Icons.route_rounded,
+                accent: _primaryColor,
+                children: [
+                  if (_loadingTrips)
+                    const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+                  else
+                    tripSelector,
+                  const SizedBox(height: 12),
+                  if (!hasRoute)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.amber.withValues(alpha: 0.14) : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark ? Colors.amber.withValues(alpha: 0.35) : Colors.amber.shade200,
+                        ),
+                      ),
+                      child: Row(
                         children: [
-                          Icon(Icons.alt_route, size: 16, color: _primaryColor),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${_activeRoute!.origin} → ${_activeRoute!.destination}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12.5,
-                              color: _primaryColor,
+                          Icon(
+                            Icons.info_outline,
+                            size: 18,
+                            color: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'પહેલા ઉપરથી Bus & Scheduled Trip Route પસંદ કરો — તે રૂટ મુજબ જ Boarding અને Drop સ્ટોપ ખુલશે.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      Text(
-                        '• ${boardingStops.length} Boarding / ${dropStops.length} Drop stops'
-                        '${_activeRoute!.totalDistanceKm != null ? ' • ${_activeRoute!.totalDistanceKm!.toStringAsFixed(0)} km' : ''}'
-                        '${_activeRoute!.estimatedDurationMinutes != null ? ' • ~${RouteDiscoveryService.formatDuration(_activeRoute!.estimatedDurationMinutes!)}' : ''}',
-                        style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                    )
+                  else
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withValues(alpha: isDark ? 0.16 : 0.07),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: _primaryColor.withValues(alpha: 0.25)),
                       ),
-                    ],
-                  ),
-                ),
-              if (hasRoute && activeTrip != null && activeTrip.effectiveDelayMinutes() > 0) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.amber.shade300),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.schedule_send_rounded,
-                          size: 16, color: Colors.amber.shade900),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'બસ +${activeTrip.effectiveDelayMinutes()} min મોડી છે (Scheduled: ${_formatClockTime(activeTrip.startDateTime)} → Actual: ${_formatClockTime(activeTrip.effectiveDepartureTime())}) — બધા સ્ટોપનો સમય અપડેટ કરેલ છે.',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.amber.shade900,
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.alt_route, size: 16, color: _primaryColor),
+                              const SizedBox(width: 6),
+                              Text(
+                                '${_activeRoute!.origin} → ${_activeRoute!.destination}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12.5,
+                                  color: _primaryColor,
+                                ),
+                              ),
+                            ],
                           ),
+                          Text(
+                            '• ${boardingStops.length} Boarding / ${dropStops.length} Drop stops'
+                            '${_activeRoute!.totalDistanceKm != null ? ' • ${_activeRoute!.totalDistanceKm!.toStringAsFixed(0)} km' : ''}'
+                            '${_activeRoute!.estimatedDurationMinutes != null ? ' • ~${RouteDiscoveryService.formatDuration(_activeRoute!.estimatedDurationMinutes!)}' : ''}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (hasRoute && activeTrip != null && activeTrip.effectiveDelayMinutes() > 0) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.amber.withValues(alpha: 0.14) : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isDark ? Colors.amber.withValues(alpha: 0.35) : Colors.amber.shade300,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ],
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_send_rounded,
+                            size: 16,
+                            color: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'બસ +${activeTrip.effectiveDelayMinutes()} min મોડી છે (Scheduled: ${_formatClockTime(activeTrip.startDateTime)} → Actual: ${_formatClockTime(activeTrip.effectiveDepartureTime())}) — બધા સ્ટોપનો સમય અપડેટ કરેલ છે.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               const SizedBox(height: 16),
 
               // Step 2: Route-ordered Boarding -> Drop
@@ -959,7 +1321,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
               ],
               const SizedBox(height: 16),
 
-              // Step 3: Passenger Name & Phone
+              // Step 3: Passenger Name, Calling Phone & Optional Alternate WhatsApp Number
               if (isCompact) ...[
                 nameField,
                 const SizedBox(height: 16),
@@ -973,162 +1335,86 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     Expanded(child: phoneField),
                   ],
                 ),
-              if (_selectedTripId != null) ...[
-                const SizedBox(height: 24),
-                Text(
-                  'Select Seat from Layout Berth (2x1 Sleeper)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.grey.shade800),
+              const SizedBox(height: 10),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(() => _hasSeparateWhatsapp = !_hasSeparateWhatsapp),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      value: _hasSeparateWhatsapp,
+                      visualDensity: VisualDensity.compact,
+                      activeColor: _primaryColor,
+                      onChanged: (v) => setState(() => _hasSeparateWhatsapp = v ?? false),
+                    ),
+                    Flexible(
+                      child: Text(
+                        'Different WhatsApp Number? (કોલિંગ નંબર WhatsApp માં ન હોય તો અલગ નંબર નાખો)',
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMuted),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                Builder(
-                  builder: (context) {
-                    final matchedBus = activeTrip == null
-                        ? null
-                        : _buses.where((b) => b.id == activeTrip.busId).firstOrNull;
-                    final deckCapacity =
-                        (matchedBus != null && matchedBus.totalSeats > 0)
-                            ? (matchedBus.totalSeats ~/ 2).clamp(12, 24)
-                            : 15;
-                    final orderedSelected = _sortedSelectedSeats();
-                    final totalCapacity = deckCapacity * 2;
-                    final bookedOnTrip = _bookedSeats.toSet().length;
-                    final remainingSeats =
-                        (totalCapacity - bookedOnTrip).clamp(0, totalCapacity);
-
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  matchedBus != null
-                                      ? '${matchedBus.busNumber} • $remainingSeats/$totalCapacity Seats Free'
-                                      : '$remainingSeats/$totalCapacity Seats Free',
-                                  style: TextStyle(
-                                      color: Colors.grey.shade700,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: orderedSelected.isNotEmpty
-                                      ? _primaryColor.withValues(alpha: 0.12)
-                                      : Colors.grey.shade100,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: orderedSelected.isNotEmpty
-                                        ? _primaryColor.withValues(alpha: 0.4)
-                                        : Colors.grey.shade300,
-                                  ),
-                                ),
-                                child: Text(
-                                  orderedSelected.isEmpty
-                                      ? 'None Selected'
-                                      : '${orderedSelected.length} Seat${orderedSelected.length > 1 ? "s" : ""}: ${orderedSelected.join(", ")}',
-                                  style: TextStyle(
-                                    color: orderedSelected.isNotEmpty
-                                        ? _primaryColor
-                                        : Colors.grey.shade600,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (orderedSelected.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                for (final s in orderedSelected)
-                                  InputChip(
-                                    visualDensity: VisualDensity.compact,
-                                    label: Text(s,
-                                        style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.bold)),
-                                    onDeleted: () =>
-                                        setState(() => _selectedSeats.remove(s)),
-                                  ),
-                                if (orderedSelected.length > 1)
-                                  TextButton(
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => _selectedSeats.clear()),
-                                    child: const Text('Clear all',
-                                        style: TextStyle(fontSize: 11.5)),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const Divider(height: 20),
-                          SleeperLayout(
-                            key: ValueKey('sleeper_${_selectedTripId}_${_bookedSeats.length}'),
-                            bookedSeats: _bookedSeats,
-                            selectedSeats: _selectedSeats,
-                            seatsPerDeck: deckCapacity,
-                            multiSelect: true,
-                            themeColor: _primaryColor,
-                            onSeatSelected: (seatLabel) {
-                              setState(() {
-                                if (_selectedSeats.contains(seatLabel)) {
-                                  _selectedSeats.remove(seatLabel);
-                                } else {
-                                  _selectedSeats.add(seatLabel);
-                                }
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                    );
+              ),
+              if (_hasSeparateWhatsapp) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: _whatsappPhoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: premiumInputDecoration(
+                    context,
+                    label: 'Alternate WhatsApp Number (અલગ WhatsApp નંબર)',
+                    prefixIcon: Icons.chat_outlined,
+                    accent: const Color(0xFF16A34A),
+                  ),
+                  validator: (v) {
+                    if (!_hasSeparateWhatsapp) return null;
+                    if (v == null || v.trim().isEmpty) return 'Enter alternate WhatsApp number';
+                    if (v.trim().length < 8) return 'Enter a valid WhatsApp number';
+                    return null;
                   },
                 ),
               ],
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: _isSubmitting ? null : _submitForm,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                        )
-                      : const Text(
-                          'Confirm Seat & Book Ticket',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                        ),
-                ),
-              ),
             ],
-          ),
+          );
+
+        return Form(
+          key: _formKey,
+          child: isTwoColumnStudio
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          formStepsColumn,
+                          const SizedBox(height: 20),
+                          submitBtn,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      flex: 5,
+                      child: seatSelectorSection!,
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    formStepsColumn,
+                    if (seatSelectorSection != null) ...[
+                      const SizedBox(height: 22),
+                      seatSelectorSection,
+                    ],
+                    const SizedBox(height: 24),
+                    submitBtn,
+                  ],
+                ),
         );
       },
     );

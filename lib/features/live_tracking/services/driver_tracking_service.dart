@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:geolocator/geolocator.dart';
@@ -40,54 +41,122 @@ class DriverTrackingService {
 
   static Timer? _foregroundTimer;
   static String? _activeForegroundTripId;
+  static double? _lastPushedLat;
+  static double? _lastPushedLng;
+  static String? _lastPushedTripId;
+  static DateTime? _lastPushedAt;
+
+  /// Adaptive cost-saving throttle: pushes immediately when bus is moving (>= 15m or >= 3 km/h)
+  /// or on trip switch, otherwise sends a heartbeat only once every 30s when stationary.
+  static bool shouldPushGpsUpdate({
+    required String tripId,
+    required double lat,
+    required double lng,
+    required double speedKmh,
+    required DateTime now,
+    String? lastTripId,
+    double? lastLat,
+    double? lastLng,
+    DateTime? lastPushAt,
+  }) {
+    if (lastTripId != tripId || lastLat == null || lastLng == null || lastPushAt == null) {
+      return true;
+    }
+    final movedMeters = Geolocator.distanceBetween(lastLat, lastLng, lat, lng);
+    if (movedMeters >= 15.0 || speedKmh >= 3.0) {
+      return true;
+    }
+    return now.difference(lastPushAt).inSeconds >= 30;
+  }
+
+  /// Shared helper to capture current GPS coordinates & push live speed/location
+  /// to Firebase Realtime Database (with motion-adaptive throttling & offline queue).
+  static Future<void> _pushGpsFix(String tripId) async {
+    try {
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 7),
+          ),
+        );
+      } catch (_) {
+        if (!kIsWeb) {
+          position = await Geolocator.getLastKnownPosition();
+        }
+      }
+      if (position == null) return;
+
+      final speedKmh = (position.speed.isFinite && position.speed >= 0)
+          ? (position.speed * 3.6).clamp(0.0, 140.0)
+          : 0.0;
+      final now = DateTime.now();
+
+      if (!shouldPushGpsUpdate(
+        tripId: tripId,
+        lat: position.latitude,
+        lng: position.longitude,
+        speedKmh: speedKmh,
+        now: now,
+        lastTripId: _lastPushedTripId,
+        lastLat: _lastPushedLat,
+        lastLng: _lastPushedLng,
+        lastPushAt: _lastPushedAt,
+      )) {
+        FirestoreService.metrics.rtdbWritesSaved++;
+        return;
+      }
+
+      final tripRef = FirebaseDatabase.instance.ref('trips/$tripId');
+
+      final locationData = {
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'lat': position.latitude,
+        'lng': position.longitude,
+        'speedKmh': speedKmh,
+        'heading': position.heading.isFinite ? position.heading : 0.0,
+        'accuracy': position.accuracy.isFinite ? position.accuracy : 0.0,
+        'lastUpdated': now.toIso8601String(),
+      };
+
+      try {
+        await tripRef.update({
+          'status': 'live',
+          'speed': speedKmh,
+          'isGpsLost': false,
+          'currentLocation': locationData,
+        });
+        _lastPushedTripId = tripId;
+        _lastPushedLat = position.latitude;
+        _lastPushedLng = position.longitude;
+        _lastPushedAt = now;
+        await OfflineLocationQueue.instance.syncPending();
+      } catch (_) {
+        await OfflineLocationQueue.instance.enqueue(
+          tripId: tripId,
+          lat: position.latitude,
+          lng: position.longitude,
+        );
+      }
+    } catch (_) {
+      // GPS timeout or hardware warmup — next tick retries automatically
+    }
+  }
 
   static void _startForegroundFallbackTracking(String tripId) {
     _foregroundTimer?.cancel();
     _activeForegroundTripId = tripId;
+    unawaited(_pushGpsFix(tripId));
 
-    _foregroundTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
-      if (_activeForegroundTripId == null) {
+    _foregroundTimer = Timer.periodic(const Duration(seconds: 6), (timer) async {
+      final activeId = _activeForegroundTripId;
+      if (activeId == null) {
         timer.cancel();
         return;
       }
-
-      try {
-        final position = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-          ),
-        );
-
-        final speedKmh = (position.speed * 3.6).clamp(0.0, 140.0);
-        final tripRef = FirebaseDatabase.instance.ref('trips/$_activeForegroundTripId');
-
-        final locationData = {
-          'latitude': position.latitude,
-          'longitude': position.longitude,
-          'lat': position.latitude,
-          'lng': position.longitude,
-          'speedKmh': speedKmh,
-          'lastUpdated': DateTime.now().toIso8601String(),
-        };
-
-        try {
-          await tripRef.update({
-            'status': 'live',
-            'speed': speedKmh,
-            'isGpsLost': false,
-            'currentLocation': locationData,
-          });
-          await OfflineLocationQueue.instance.syncPending();
-        } catch (_) {
-          await OfflineLocationQueue.instance.enqueue(
-            tripId: _activeForegroundTripId!,
-            lat: position.latitude,
-            lng: position.longitude,
-          );
-        }
-      } catch (_) {
-        // GPS timeout or network issues
-      }
+      await _pushGpsFix(activeId);
     });
   }
 
@@ -134,7 +203,12 @@ class DriverTrackingService {
       return false;
     }
 
-    // 3. Start the background service with foreground fallback
+    // 3. Start foreground/web tracking immediately, and background isolate on mobile
+    if (kIsWeb) {
+      _startForegroundFallbackTracking(tripId);
+      return true;
+    }
+
     try {
       final service = FlutterBackgroundService();
       bool isRunning = await service.isRunning();
@@ -142,7 +216,7 @@ class DriverTrackingService {
         await service.startService();
       }
 
-      // 4. Wait for the service to be initialized, then send the start tracking event with tripId
+      // Wait for the background isolate to be ready, then send tripId
       int retries = 0;
       while (!(await service.isRunning()) && retries < 15) {
         await Future.delayed(const Duration(milliseconds: 200));
@@ -150,6 +224,8 @@ class DriverTrackingService {
       }
 
       service.invoke('startTracking', {'tripId': tripId});
+      // Also push an immediate initial fix right away so Agency & Passengers see it in <2s
+      unawaited(_pushGpsFix(tripId));
     } catch (e) {
       debugPrint("Background service not supported or failed to start: $e. Falling back to foreground tracking.");
       _startForegroundFallbackTracking(tripId);
@@ -232,51 +308,15 @@ void onStart(ServiceInstance service) async {
         );
       }
 
-      // Configure location periodic updates (every 10 seconds)
+      // Configure location periodic updates (immediate initial fix + every 6 seconds)
       trackingTimer?.cancel();
-      trackingTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
+      unawaited(DriverTrackingService._pushGpsFix(activeTripId!));
+      trackingTimer = Timer.periodic(const Duration(seconds: 6), (timer) async {
         if (activeTripId == null) {
           timer.cancel();
           return;
         }
-
-        try {
-          final position = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-            ),
-          );
-
-          final speedKmh = (position.speed * 3.6).clamp(0.0, 140.0);
-          final tripRef = FirebaseDatabase.instance.ref('trips/$activeTripId');
-
-          final locationData = {
-            'latitude': position.latitude,
-            'longitude': position.longitude,
-            'lat': position.latitude,
-            'lng': position.longitude,
-            'speedKmh': speedKmh,
-            'lastUpdated': DateTime.now().toIso8601String(),
-          };
-
-          try {
-            await tripRef.update({
-              'status': 'live',
-              'speed': speedKmh,
-              'isGpsLost': false,
-              'currentLocation': locationData,
-            });
-            await OfflineLocationQueue.instance.syncPending();
-          } catch (_) {
-            await OfflineLocationQueue.instance.enqueue(
-              tripId: activeTripId!,
-              lat: position.latitude,
-              lng: position.longitude,
-            );
-          }
-        } catch (_) {
-          // GPS timeout — skip this cycle
-        }
+        await DriverTrackingService._pushGpsFix(activeTripId!);
       });
     }
   });

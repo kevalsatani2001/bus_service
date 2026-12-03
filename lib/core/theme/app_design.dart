@@ -1,45 +1,161 @@
 import 'package:flutter/material.dart';
 
-/// Shared executive transit SaaS design tokens and reusable UI primitives.
+/// Shared Ultra-Pro Obsidian Aurora & Pearl Transit SaaS design system.
 class AppDesign {
   AppDesign._();
 
-  static const Color canvas = Color(0xFFF5F7FC);
+  static const Color canvas = Color(0xFFF3F6FC);
   static const Color surface = Colors.white;
-  static const Color surfaceSubtle = Color(0xFFF8FAFC);
-  static const Color ink = Color(0xFF0F172A);
-  static const Color inkMuted = Color(0xFF64748B);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color sidebarDark = Color(0xFF0F172A);
-  static const Color sidebarDarkElevated = Color(0xFF1E293B);
+  static const Color surfaceSubtle = Color(0xFFF7F9FD);
+  static const Color ink = Color(0xFF0A1020);
+  static const Color inkMuted = Color(0xFF5B6B82);
+  static const Color border = Color(0xFFE2E8F2);
+
+  // Dark theme semantic palette
+  static const Color darkCanvas = Color(0xFF070B14);
+  static const Color darkSurface = Color(0xFF111827);
+  static const Color darkSurfaceSubtle = Color(0xFF1A2336);
+  static const Color darkInk = Color(0xFFF1F5F9);
+  static const Color darkInkMuted = Color(0xFF94A3B8);
+  static const Color darkBorder = Color(0xFF26334D);
+
+  static const Color sidebarDark = Color(0xFF070C18);
+  static const Color sidebarDarkElevated = Color(0xFF111A2E);
+  static const Color obsidian = Color(0xFF060B16);
+  static const Color obsidianMid = Color(0xFF0E172A);
+  static const Color obsidianLight = Color(0xFF18233C);
+  static const Color emerald = Color(0xFF10B981);
+  static const Color amber = Color(0xFFF59E0B);
+  static const Color coral = Color(0xFFEF4444);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color canvasOf(BuildContext context) =>
+      isDark(context) ? darkCanvas : canvas;
+
+  static Color surfaceOf(BuildContext context) =>
+      isDark(context) ? darkSurface : surface;
+
+  static Color surfaceSubtleOf(BuildContext context) =>
+      isDark(context) ? darkSurfaceSubtle : surfaceSubtle;
+
+  static Color inkOf(BuildContext context) =>
+      isDark(context) ? darkInk : ink;
+
+  static Color inkMutedOf(BuildContext context) =>
+      isDark(context) ? darkInkMuted : inkMuted;
+
+  static Color borderOf(BuildContext context) =>
+      isDark(context) ? darkBorder : border;
 
   static LinearGradient heroGradient(Color brand) {
     final hsl = HSLColor.fromColor(brand);
     final deeper = hsl
-        .withLightness((hsl.lightness - 0.14).clamp(0.18, 0.55))
+        .withLightness((hsl.lightness - 0.16).clamp(0.16, 0.52))
+        .withSaturation((hsl.saturation + 0.08).clamp(0.0, 1.0))
+        .toColor();
+    final brighter = hsl
+        .withLightness((hsl.lightness + 0.05).clamp(0.25, 0.68))
         .toColor();
     return LinearGradient(
-      colors: [deeper, brand],
+      colors: [deeper, brand, brighter],
+      stops: const [0.0, 0.58, 1.0],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
+    );
+  }
+
+  static BoxDecoration obsidianHeroDecoration({
+    Color accent = const Color(0xFF4F46E5),
+    BorderRadius? borderRadius,
+  }) {
+    return BoxDecoration(
+      gradient: LinearGradient(
+        colors: [
+          obsidian,
+          obsidianMid,
+          Color.lerp(obsidianLight, accent, 0.16)!,
+        ],
+        stops: const [0.0, 0.55, 1.0],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: borderRadius ?? const BorderRadius.vertical(bottom: Radius.circular(36)),
+      boxShadow: [
+        BoxShadow(
+          color: obsidian.withValues(alpha: 0.24),
+          blurRadius: 28,
+          offset: const Offset(0, 12),
+        ),
+      ],
     );
   }
 
   static BoxDecoration cardDecoration({
     Color color = surface,
     Color? borderColor,
-    double radius = 20,
+    double radius = 22,
     Color? shadowColor,
   }) {
     return BoxDecoration(
       color: color,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: borderColor ?? border),
+      border: Border.all(color: borderColor ?? border, width: 1.1),
       boxShadow: [
         BoxShadow(
-          color: (shadowColor ?? ink).withValues(alpha: 0.045),
-          blurRadius: 18,
-          offset: const Offset(0, 6),
+          color: (shadowColor ?? ink).withValues(alpha: 0.05),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+        BoxShadow(
+          color: ink.withValues(alpha: 0.025),
+          blurRadius: 4,
+          offset: const Offset(0, 1),
+        ),
+      ],
+    );
+  }
+
+  /// Brightness-aware card decoration adapting seamlessly between Pearl Light and Obsidian Dark.
+  static BoxDecoration cardDecorationOf(
+    BuildContext context, {
+    Color? color,
+    Color? borderColor,
+    double radius = 22,
+    Color? shadowColor,
+  }) {
+    final dark = isDark(context);
+    return BoxDecoration(
+      color: color ?? (dark ? darkSurface : surface),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(
+        color: borderColor ?? (dark ? darkBorder : border),
+        width: 1.1,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: (shadowColor ?? Colors.black).withValues(alpha: dark ? 0.28 : 0.05),
+          blurRadius: dark ? 18 : 24,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    );
+  }
+
+  static BoxDecoration glassLightDecoration({
+    double radius = 22,
+    Color? borderColor,
+  }) {
+    return BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: borderColor ?? Colors.white.withValues(alpha: 0.8), width: 1.2),
+      boxShadow: [
+        BoxShadow(
+          color: ink.withValues(alpha: 0.08),
+          blurRadius: 26,
+          offset: const Offset(0, 10),
         ),
       ],
     );
@@ -47,10 +163,17 @@ class AppDesign {
 
   static BoxDecoration darkGlassDecoration({
     Color? borderColor,
-    double radius = 20,
+    double radius = 22,
   }) {
     return BoxDecoration(
-      color: const Color(0xFF0F172A).withValues(alpha: 0.86),
+      gradient: LinearGradient(
+        colors: [
+          const Color(0xFF0A1020).withValues(alpha: 0.94),
+          const Color(0xFF131D33).withValues(alpha: 0.90),
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ?? Colors.white.withValues(alpha: 0.16),
@@ -58,11 +181,78 @@ class AppDesign {
       ),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withValues(alpha: 0.28),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
+          color: Colors.black.withValues(alpha: 0.34),
+          blurRadius: 28,
+          offset: const Offset(0, 12),
         ),
       ],
+    );
+  }
+
+  /// Luminous radar-pulsing beacon for Live GPS and online fleet indicators.
+  /// Automatically stays calm in Flutter widget test bindings so `pumpAndSettle`
+  /// completes deterministically while animating live in production apps.
+  static Widget liveDot({Color color = emerald, double size = 8}) {
+    return _PulsingLiveDot(color: color, size: size);
+  }
+
+  /// Crisp editorial page route with vertical glide, subtle zoom, and fade.
+  static PageRoute<T> slideFadeRoute<T>(WidgetBuilder builder) {
+    return PageRouteBuilder<T>(
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        return slideFadeTransition(animation, child);
+      },
+    );
+  }
+
+  /// Shared slide + scale + fade transition builder used across routes and tabs.
+  static Widget slideFadeTransition(
+    Animation<double> animation,
+    Widget child, {
+    Offset beginOffset = const Offset(0, 0.045),
+    double beginScale = 0.985,
+  }) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: beginOffset,
+          end: Offset.zero,
+        ).animate(curved),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: beginScale, end: 1.0).animate(curved),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// Decorative ambient radial glow orb for obsidian hero backdrops.
+  static Widget ambientOrb({required Color color, double size = 180}) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [
+              color.withValues(alpha: 0.32),
+              color.withValues(alpha: 0.08),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.52, 1.0],
+          ),
+        ),
+      ),
     );
   }
 
@@ -72,18 +262,22 @@ class AppDesign {
     required Color color,
     IconData? icon,
     Color? backgroundColor,
+    bool showDot = false,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: backgroundColor ?? color.withValues(alpha: 0.11),
+        color: backgroundColor ?? color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
+          if (showDot) ...[
+            liveDot(color: color, size: 6.5),
+            const SizedBox(width: 6),
+          ] else if (icon != null) ...[
             Icon(icon, size: 13, color: color),
             const SizedBox(width: 5),
           ],
@@ -93,8 +287,8 @@ class AppDesign {
               style: TextStyle(
                 color: color,
                 fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.3,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.35,
               ),
               overflow: TextOverflow.ellipsis,
             ),
@@ -118,16 +312,372 @@ class AppDesign {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            color.withValues(alpha: 0.16),
+            color.withValues(alpha: 0.18),
             color.withValues(alpha: 0.06),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Icon(icon, color: color, size: iconSize),
+    );
+  }
+
+  /// Signature solid gradient icon tile with colored drop glow.
+  static Widget glowingIconBox({
+    required IconData icon,
+    required Color color,
+    double size = 48,
+    double iconSize = 24,
+    double radius = 15,
+  }) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: heroGradient(color),
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.32),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Icon(icon, color: Colors.white, size: iconSize),
+    );
+  }
+
+  /// High-contrast gradient call-to-action button for primary workflows.
+  static Widget primaryButton({
+    required String label,
+    required Color color,
+    required VoidCallback? onPressed,
+    IconData? icon,
+    bool loading = false,
+    double height = 52,
+  }) {
+    final inner = Container(
+      height: height,
+      decoration: BoxDecoration(
+        gradient: onPressed != null && !loading ? heroGradient(color) : null,
+        color: onPressed == null || loading ? border : null,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: onPressed != null && !loading
+            ? [
+                BoxShadow(
+                  color: color.withValues(alpha: 0.28),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: loading ? null : onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Center(
+              child: loading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.3),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, color: Colors.white, size: 19),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            label,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (onPressed == null || loading) return inner;
+    return TactilePress(pressedScale: 0.975, child: inner);
+  }
+
+  /// Tracked uppercase eyebrow label used above sections & card groups.
+  static Widget sectionLabel(
+    String text, {
+    Widget? trailing,
+    BuildContext? context,
+  }) {
+    final dark = context != null && isDark(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 4,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: dark ? const Color(0xFF6366F1) : obsidianLight,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                text.toUpperCase(),
+                style: TextStyle(
+                  color: dark ? darkInkMuted : inkMuted,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.25,
+                ),
+              ),
+            ],
+          ),
+          if (trailing != null) trailing,
+        ],
+      ),
+    );
+  }
+
+  /// Digital boarding pass dashed perforation separator with side semicircular notches.
+  static Widget ticketPerforation({
+    Color holeColor = Colors.white,
+    Color dashColor = border,
+  }) {
+    return SizedBox(
+      height: 24,
+      child: Row(
+        children: [
+          Transform.translate(
+            offset: const Offset(-10, 0),
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: holeColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: dashColor),
+              ),
+            ),
+          ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (_, constraints) {
+                final count = (constraints.maxWidth / 10).floor().clamp(8, 60);
+                return Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: List.generate(
+                    count,
+                    (_) => Container(width: 5, height: 1.3, color: dashColor),
+                  ),
+                );
+              },
+            ),
+          ),
+          Transform.translate(
+            offset: const Offset(10, 0),
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: holeColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: dashColor),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PulsingLiveDot extends StatefulWidget {
+  final Color color;
+  final double size;
+
+  const _PulsingLiveDot({required this.color, required this.size});
+
+  @override
+  State<_PulsingLiveDot> createState() => _PulsingLiveDotState();
+}
+
+class _PulsingLiveDotState extends State<_PulsingLiveDot>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  bool get _isTestBinding =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isTestBinding) {
+      _controller = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1600),
+      )..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final core = Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        color: widget.color,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: widget.color.withValues(alpha: 0.65),
+            blurRadius: widget.size * 1.1,
+            spreadRadius: 1.2,
+          ),
+        ],
+      ),
+    );
+    final controller = _controller;
+    if (controller == null) return core;
+
+    return SizedBox(
+      width: widget.size * 2.2,
+      height: widget.size * 2.2,
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (context, child) {
+          final t = Curves.easeOut.transform(controller.value);
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.scale(
+                scale: 0.75 + (1.35 * t),
+                child: Container(
+                  width: widget.size,
+                  height: widget.size,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color.withValues(alpha: (1 - t) * 0.45),
+                  ),
+                ),
+              ),
+              child!,
+            ],
+          );
+        },
+        child: core,
+      ),
+    );
+  }
+}
+
+/// Timer-free staggered fade + upward glide + subtle scale entrance widget.
+class FadeSlideEntrance extends StatelessWidget {
+  final Widget child;
+  final Duration duration;
+  final Duration delay;
+  final double offsetY;
+  final double beginScale;
+
+  const FadeSlideEntrance({
+    super.key,
+    required this.child,
+    this.duration = const Duration(milliseconds: 320),
+    this.delay = Duration.zero,
+    this.offsetY = 14,
+    this.beginScale = 0.985,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final totalMs = (duration + delay).inMilliseconds.clamp(1, 2000);
+    final startFrac = (delay.inMilliseconds / totalMs).clamp(0.0, 0.75);
+    final curve = Interval(startFrac, 1.0, curve: Curves.easeOutCubic);
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: Duration(milliseconds: totalMs),
+      builder: (context, raw, child) {
+        final t = curve.transform(raw);
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, offsetY * (1 - t)),
+            child: Transform.scale(
+              scale: beginScale + ((1.0 - beginScale) * t),
+              child: child,
+            ),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Non-blocking pointer press scale physics that works cleanly around any
+/// inner [InkWell] or [GestureDetector].
+class TactilePress extends StatefulWidget {
+  final Widget child;
+  final double pressedScale;
+  final Duration duration;
+
+  const TactilePress({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.975,
+    this.duration = const Duration(milliseconds: 110),
+  });
+
+  @override
+  State<TactilePress> createState() => _TactilePressState();
+}
+
+class _TactilePressState extends State<TactilePress> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: AnimatedScale(
+        scale: _pressed ? widget.pressedScale : 1.0,
+        duration: widget.duration,
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
     );
   }
 }

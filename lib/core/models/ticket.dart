@@ -8,6 +8,7 @@ class Ticket {
   final String tripId;
   final String passengerName;
   final String passengerPhone;
+  final String whatsappPhone; // Optional alternate WhatsApp number if calling number isn't on WA
   final String seatNumber; // Alphanumeric support (e.g. "12A", "15")
   final String boardingPoint;
   final String dropPoint;
@@ -22,6 +23,7 @@ class Ticket {
     required this.tripId,
     required this.passengerName,
     required this.passengerPhone,
+    this.whatsappPhone = '',
     required this.seatNumber,
     this.boardingPoint = '',
     this.dropPoint = '',
@@ -31,6 +33,10 @@ class Ticket {
     required this.bookedAt,
   });
 
+  /// Effective WhatsApp destination phone (alternate if provided, else calling number).
+  String get effectiveWhatsappPhone =>
+      whatsappPhone.trim().isNotEmpty ? whatsappPhone.trim() : passengerPhone.trim();
+
   /// Returns a new [Ticket] instance with optionally modified fields.
   Ticket copyWith({
     String? id,
@@ -38,6 +44,7 @@ class Ticket {
     String? tripId,
     String? passengerName,
     String? passengerPhone,
+    String? whatsappPhone,
     String? seatNumber,
     String? boardingPoint,
     String? dropPoint,
@@ -52,6 +59,7 @@ class Ticket {
       tripId: tripId ?? this.tripId,
       passengerName: passengerName ?? this.passengerName,
       passengerPhone: passengerPhone ?? this.passengerPhone,
+      whatsappPhone: whatsappPhone ?? this.whatsappPhone,
       seatNumber: seatNumber ?? this.seatNumber,
       boardingPoint: boardingPoint ?? this.boardingPoint,
       dropPoint: dropPoint ?? this.dropPoint,
@@ -70,6 +78,7 @@ class Ticket {
       tripId: json['tripId'] as String? ?? '',
       passengerName: json['passengerName'] as String? ?? '',
       passengerPhone: json['passengerPhone'] as String? ?? '',
+      whatsappPhone: json['whatsappPhone'] as String? ?? '',
       seatNumber: json['seatNumber'] as String? ?? '',
       boardingPoint: json['boardingPoint'] as String? ?? '',
       dropPoint: json['dropPoint'] as String? ?? '',
@@ -88,6 +97,7 @@ class Ticket {
       'tripId': tripId,
       'passengerName': passengerName,
       'passengerPhone': passengerPhone,
+      if (whatsappPhone.isNotEmpty) 'whatsappPhone': whatsappPhone,
       'seatNumber': seatNumber,
       'boardingPoint': boardingPoint,
       'dropPoint': dropPoint,
@@ -107,6 +117,7 @@ class Ticket {
         other.tripId == tripId &&
         other.passengerName == passengerName &&
         other.passengerPhone == passengerPhone &&
+        other.whatsappPhone == whatsappPhone &&
         other.seatNumber == seatNumber &&
         other.qrHash == qrHash &&
         other.isScanned == isScanned &&
@@ -121,6 +132,7 @@ class Ticket {
       tripId,
       passengerName,
       passengerPhone,
+      whatsappPhone,
       seatNumber,
       qrHash,
       isScanned,
@@ -130,6 +142,6 @@ class Ticket {
 
   @override
   String toString() {
-    return 'Ticket(id: $id, tenantId: $tenantId, tripId: $tripId, passengerName: $passengerName, passengerPhone: $passengerPhone, seatNumber: $seatNumber, qrHash: $qrHash, isScanned: $isScanned, bookedAt: $bookedAt)';
+    return 'Ticket(id: $id, tenantId: $tenantId, tripId: $tripId, passengerName: $passengerName, passengerPhone: $passengerPhone, whatsappPhone: $whatsappPhone, seatNumber: $seatNumber, qrHash: $qrHash, isScanned: $isScanned, bookedAt: $bookedAt)';
   }
 }

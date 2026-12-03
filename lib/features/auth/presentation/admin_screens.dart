@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/premium_form_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/auth/presentation/role_login_screen.dart';
 
 class AdminLoginScreen extends StatelessWidget {
@@ -69,7 +71,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _tabIndex = 0;
   List<Tenant> _tenants = [];
   List<UserStaff> _allStaff = [];
-  List<Ticket> _allTickets = [];
+  int _totalTicketCount = 0;
   bool _loading = true;
 
   // Filter states for driver management
@@ -82,19 +84,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() => _loading = true);
     final fs = FirestoreService.instance;
     final results = await Future.wait([
-      fs.getTenants(),
-      fs.getAllStaff(),
-      fs.getAllTickets(),
+      fs.getTenants(forceRefresh: forceRefresh),
+      fs.getAllStaff(forceRefresh: forceRefresh),
+      fs.getTicketCount(forceRefresh: forceRefresh),
     ]);
     if (mounted) {
       setState(() {
         _tenants = results[0] as List<Tenant>;
         _allStaff = results[1] as List<UserStaff>;
-        _allTickets = results[2] as List<Ticket>;
+        _totalTicketCount = results[2] as int;
         _loading = false;
       });
     }
@@ -198,157 +200,255 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     var saving = false;
     String? dialogError;
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('નવી Agency ઉમેરો (Add Agency)'),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Agency + booking office agent ek sathe create thase.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                  if (dialogError != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade200),
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            Color parseHex(String hex) {
+              final cleaned = hex.replaceAll('#', '').trim();
+              if (cleaned.length == 6) {
+                return Color(int.tryParse('0xFF$cleaned') ?? 0xFF3F51B5);
+              }
+              return const Color(0xFF3F51B5);
+            }
+            final accent = parseHex(colorHex);
+            const colorOptions = [
+              (hex: '#3F51B5', name: 'Indigo'),
+              (hex: '#009688', name: 'Teal'),
+              (hex: '#E91E63', name: 'Pink'),
+              (hex: '#FF5722', name: 'Orange'),
+            ];
+            return PremiumFormScreen(
+              title: 'નવી Agency ઉમેરો (Add Agency)',
+              subtitle: 'Agency + booking office agent ek sathe create thase.',
+              badgeLabel: 'New Agency',
+              icon: Icons.storefront_rounded,
+            accentColor: accent,
+            submitLabel: 'Create Agency',
+            submitIcon: Icons.add_business_rounded,
+            isSubmitting: saving,
+            errorText: dialogError,
+            onCancel: () => Navigator.pop(ctx),
+            onSubmit: () async {
+              if (nameCtrl.text.trim().isEmpty ||
+                  ownerCtrl.text.trim().isEmpty ||
+                  phoneCtrl.text.trim().isEmpty ||
+                  licenseCtrl.text.trim().isEmpty) {
+                setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                return;
+              }
+              if (passwordCtrl.text.trim().length < 6) {
+                setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                return;
+              }
+
+              setDialogState(() {
+                saving = true;
+                dialogError = null;
+              });
+
+              try {
+                final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
+                final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
+
+                final tenant = Tenant(
+                  id: tenantId,
+                  name: nameCtrl.text.trim(),
+                  ownerName: ownerCtrl.text.trim(),
+                  email: emailCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim(),
+                  businessLicenseNo: licenseCtrl.text.trim(),
+                  themeColorHex: colorHex,
+                  isActive: autoApprove,
+                  status: autoApprove ? 'approved' : 'pending',
+                  createdAt: DateTime.now(),
+                );
+
+                final agent = UserStaff(
+                  uid: agentId,
+                  name: ownerCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim(),
+                  role: UserRole.agent,
+                  tenantId: tenantId,
+                  email: emailCtrl.text.trim(),
+                );
+
+                await FirestoreService.instance.saveStaffWithPin(agent, passwordCtrl.text.trim());
+                await FirestoreService.instance.saveTenant(tenant);
+
+                if (ctx.mounted) Navigator.pop(ctx);
+                _load();
+              } catch (e) {
+                setDialogState(() {
+                  saving = false;
+                  dialogError = e.toString().replaceFirst('Exception: ', '');
+                });
+              }
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PremiumFormSection(
+                  title: 'Agency & Owner',
+                  icon: Icons.business_outlined,
+                  accent: accent,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Agency Name *',
+                        prefixIcon: Icons.storefront_outlined,
+                        accent: accent,
                       ),
-                      child: Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: ownerCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Owner Name *',
+                        prefixIcon: Icons.person_outline,
+                        accent: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: licenseCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Business License No. *',
+                        prefixIcon: Icons.badge_outlined,
+                        accent: accent,
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Agency Name *', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: ownerCtrl,
-                    decoration: const InputDecoration(labelText: 'Owner Name *', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: emailCtrl,
-                    decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone/Login Number *', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: licenseCtrl,
-                    decoration: const InputDecoration(labelText: 'Business License No. *', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passwordCtrl,
-                    decoration: const InputDecoration(labelText: 'PIN/Password (6+ chars) *', border: OutlineInputBorder()),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: colorHex,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Theme Color', border: OutlineInputBorder()),
-                    items: const [
-                      DropdownMenuItem(value: '#3F51B5', child: Text('Indigo')),
-                      DropdownMenuItem(value: '#009688', child: Text('Teal')),
-                      DropdownMenuItem(value: '#E91E63', child: Text('Pink')),
-                      DropdownMenuItem(value: '#FF5722', child: Text('Orange')),
-                    ],
-                    onChanged: (v) => setDialogState(() => colorHex = v ?? colorHex),
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    title: const Text('Auto-Approve Agency'),
-                    subtitle: const Text('Directly activate agency'),
-                    value: autoApprove,
-                    onChanged: (v) => setDialogState(() => autoApprove = v),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (nameCtrl.text.trim().isEmpty ||
-                          ownerCtrl.text.trim().isEmpty ||
-                          phoneCtrl.text.trim().isEmpty ||
-                          licenseCtrl.text.trim().isEmpty) {
-                        setDialogState(() => dialogError = 'Please fill all required (*) fields');
-                        return;
-                      }
-                      if (passwordCtrl.text.trim().length < 6) {
-                        setDialogState(() => dialogError = 'Password must be at least 6 characters');
-                        return;
-                      }
-
-                      setDialogState(() {
-                        saving = true;
-                        dialogError = null;
-                      });
-
-                      try {
-                        final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
-                        final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
-
-                        final tenant = Tenant(
-                          id: tenantId,
-                          name: nameCtrl.text.trim(),
-                          ownerName: ownerCtrl.text.trim(),
-                          email: emailCtrl.text.trim(),
-                          phone: phoneCtrl.text.trim(),
-                          businessLicenseNo: licenseCtrl.text.trim(),
-                          themeColorHex: colorHex,
-                          isActive: autoApprove,
-                          status: autoApprove ? 'approved' : 'pending',
-                          createdAt: DateTime.now(),
+                ),
+                const SizedBox(height: 14),
+                PremiumFormSection(
+                  title: 'Login & Contact',
+                  icon: Icons.lock_outline_rounded,
+                  accent: accent,
+                  children: [
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Email Address',
+                        prefixIcon: Icons.email_outlined,
+                        accent: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Phone/Login Number *',
+                        prefixIcon: Icons.phone_outlined,
+                        accent: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: passwordCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'PIN/Password (6+ chars) *',
+                        prefixIcon: Icons.key_outlined,
+                        accent: accent,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                PremiumFormSection(
+                  title: 'Branding & Approval',
+                  icon: Icons.palette_outlined,
+                  accent: accent,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: colorOptions.map((c) {
+                        final selected = colorHex.toUpperCase() == c.hex;
+                        final swatch = parseHex(c.hex);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(24),
+                          onTap: () => setDialogState(() => colorHex = c.hex),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? swatch.withValues(alpha: isDark ? 0.25 : 0.12)
+                                  : (isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC)),
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: selected ? swatch : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                                width: selected ? 1.6 : 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 14,
+                                  height: 14,
+                                  decoration: BoxDecoration(color: swatch, shape: BoxShape.circle),
+                                  child: selected
+                                      ? const Icon(Icons.check, size: 10, color: Colors.white)
+                                      : null,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  c.name,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                                    color: selected
+                                        ? (isDark ? Colors.white : swatch)
+                                        : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF475569)),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         );
-
-                        final agent = UserStaff(
-                          uid: agentId,
-                          name: ownerCtrl.text.trim(),
-                          phone: phoneCtrl.text.trim(),
-                          role: UserRole.agent,
-                          tenantId: tenantId,
-                          email: emailCtrl.text.trim(),
-                        );
-
-                        await FirestoreService.instance.saveStaffWithPin(agent, passwordCtrl.text.trim());
-                        await FirestoreService.instance.saveTenant(tenant);
-
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _load();
-                      } catch (e) {
-                        setDialogState(() {
-                          saving = false;
-                          dialogError = e.toString().replaceFirst('Exception: ', '');
-                        });
-                      }
-                    },
-              child: saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Create Agency'),
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        dense: true,
+                        title: const Text(
+                          'Auto-Approve Agency',
+                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: const Text('Directly activate agency', style: TextStyle(fontSize: 11.5)),
+                        activeColor: accent,
+                        value: autoApprove,
+                        onChanged: (v) => setDialogState(() => autoApprove = v),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
+    ),
     );
   }
 
@@ -364,123 +464,176 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     var saving = false;
     String? dialogError;
 
-    await showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('નવો ડ્રાઇવર / સ્ટાફ ઉમેરો (Add Driver/Staff)'),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (dialogError != null) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade200),
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            const staffAccent = Color(0xFF4F46E5);
+            return PremiumFormScreen(
+              title: 'નવો ડ્રાઇવર / સ્ટાફ ઉમેરો (Add Driver/Staff)',
+              subtitle: 'Assign crew or booking agent directly to an agency',
+              badgeLabel: 'New Crew',
+              icon: Icons.group_add_rounded,
+            accentColor: staffAccent,
+            submitLabel: 'Save Staff',
+            submitIcon: Icons.person_add_alt_1_rounded,
+            isSubmitting: saving,
+            errorText: dialogError,
+            onCancel: () => Navigator.pop(ctx),
+            onSubmit: () async {
+              if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
+                setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                return;
+              }
+              if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
+                setDialogState(() => dialogError = 'License and Vehicle Number are required for drivers');
+                return;
+              }
+              if (pinCtrl.text.trim().length < 6) {
+                setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                return;
+              }
+
+              setDialogState(() {
+                saving = true;
+                dialogError = null;
+              });
+
+              try {
+                final staff = UserStaff(
+                  uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
+                  name: nameCtrl.text.trim(),
+                  phone: phoneCtrl.text.trim(),
+                  role: role,
+                  tenantId: tenantId!,
+                  email: emailCtrl.text.trim(),
+                  licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
+                  vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
+                  status: 'approved',
+                );
+
+                await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
+                if (ctx.mounted) Navigator.pop(ctx);
+                _load();
+              } catch (e) {
+                setDialogState(() {
+                  saving = false;
+                  dialogError = e.toString().replaceFirst('Exception: ', '');
+                });
+              }
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PremiumFormSection(
+                  title: 'Agency & Role',
+                  icon: Icons.apartment_rounded,
+                  accent: staffAccent,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      value: tenantId,
+                      isExpanded: true,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Agency',
+                        prefixIcon: Icons.business_outlined,
+                        accent: staffAccent,
                       ),
-                      child: Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                      items: _tenants
+                          .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis)))
+                          .toList(),
+                      onChanged: (v) => setDialogState(() => tenantId = v),
                     ),
                     const SizedBox(height: 12),
+                    PremiumSegmentedOption<UserRole>(
+                      value: role,
+                      accent: staffAccent,
+                      options: const [
+                        (value: UserRole.driver, label: 'Driver', icon: Icons.drive_eta_outlined),
+                        (value: UserRole.conductor, label: 'Conductor', icon: Icons.confirmation_num_outlined),
+                        (value: UserRole.agent, label: 'Agent', icon: Icons.support_agent_outlined),
+                      ],
+                      onChanged: (v) => setDialogState(() => role = v),
+                    ),
                   ],
-                  DropdownButtonFormField<String>(
-                    value: tenantId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Agency', border: OutlineInputBorder()),
-                    items: _tenants
-                        .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis)))
-                        .toList(),
-                    onChanged: (v) => setDialogState(() => tenantId = v),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<UserRole>(
-                    value: role,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Role', border: OutlineInputBorder()),
-                    items: const [
-                      DropdownMenuItem(value: UserRole.driver, child: Text('Driver')),
-                      DropdownMenuItem(value: UserRole.conductor, child: Text('Conductor')),
-                      DropdownMenuItem(value: UserRole.agent, child: Text('Agency Agent')),
+                ),
+                const SizedBox(height: 14),
+                PremiumFormSection(
+                  title: 'Staff Identity & Access',
+                  icon: Icons.badge_outlined,
+                  accent: staffAccent,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Name *',
+                        prefixIcon: Icons.person_outline,
+                        accent: staffAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: phoneCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Mobile *',
+                        prefixIcon: Icons.phone_outlined,
+                        accent: staffAccent,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'Email Address',
+                        prefixIcon: Icons.email_outlined,
+                        accent: staffAccent,
+                      ),
+                    ),
+                    if (role == UserRole.driver) ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: licenseCtrl,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: 'License Number *',
+                          prefixIcon: Icons.card_membership_outlined,
+                          accent: staffAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: vehicleCtrl,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: 'Vehicle Number *',
+                          prefixIcon: Icons.directions_bus_outlined,
+                          accent: staffAccent,
+                        ),
+                      ),
                     ],
-                    onChanged: (v) => setDialogState(() => role = v ?? UserRole.driver),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Name *', border: OutlineInputBorder())),
-                  const SizedBox(height: 12),
-                  TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Mobile *', border: OutlineInputBorder())),
-                  const SizedBox(height: 12),
-                  TextField(controller: emailCtrl, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email Address', border: OutlineInputBorder())),
-                  if (role == UserRole.driver) ...[
                     const SizedBox(height: 12),
-                    TextField(controller: licenseCtrl, decoration: const InputDecoration(labelText: 'License Number *', border: OutlineInputBorder())),
-                    const SizedBox(height: 12),
-                    TextField(controller: vehicleCtrl, decoration: const InputDecoration(labelText: 'Vehicle Number *', border: OutlineInputBorder())),
+                    TextField(
+                      controller: pinCtrl,
+                      decoration: premiumInputDecoration(
+                        ctx,
+                        label: 'PIN/Password (6+ chars) *',
+                        prefixIcon: Icons.lock_outline_rounded,
+                        accent: staffAccent,
+                      ),
+                    ),
                   ],
-                  const SizedBox(height: 12),
-                  TextField(controller: pinCtrl, decoration: const InputDecoration(labelText: 'PIN/Password (6+ chars) *', border: OutlineInputBorder())),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-          actions: [
-            TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: saving
-                  ? null
-                  : () async {
-                      if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                        setDialogState(() => dialogError = 'Please fill all required (*) fields');
-                        return;
-                      }
-                      if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
-                        setDialogState(() => dialogError = 'License and Vehicle Number are required for drivers');
-                        return;
-                      }
-                      if (pinCtrl.text.trim().length < 6) {
-                        setDialogState(() => dialogError = 'Password must be at least 6 characters');
-                        return;
-                      }
-
-                      setDialogState(() {
-                        saving = true;
-                        dialogError = null;
-                      });
-
-                      try {
-                        final staff = UserStaff(
-                          uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
-                          name: nameCtrl.text.trim(),
-                          phone: phoneCtrl.text.trim(),
-                          role: role,
-                          tenantId: tenantId!,
-                          email: emailCtrl.text.trim(),
-                          licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
-                          vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
-                          status: 'approved',
-                        );
-
-                        await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        _load();
-                      } catch (e) {
-                        setDialogState(() {
-                          saving = false;
-                          dialogError = e.toString().replaceFirst('Exception: ', '');
-                        });
-                      }
-                    },
-              child: saving
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Save Staff'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
+    ),
     );
   }
 
@@ -495,28 +648,47 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final isMobile = MediaQuery.of(context).size.width < 760;
 
     return Scaffold(
+      backgroundColor: AppDesign.canvasOf(context),
       appBar: AppBar(
         flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: AppDesign.heroGradient(Colors.deepPurple),
+          decoration: AppDesign.obsidianHeroDecoration(
+            accent: Colors.deepPurple,
+            borderRadius: BorderRadius.zero,
           ),
         ),
         title: const Text('Super Admin Panel', overflow: TextOverflow.ellipsis),
-        backgroundColor: Colors.deepPurple,
+        backgroundColor: AppDesign.obsidian,
         foregroundColor: Colors.white,
         actions: [
-          IconButton(icon: const Icon(Icons.refresh), onPressed: _load, tooltip: 'Refresh'),
+          const ThemeModeButton(onDarkSurface: true, compact: true),
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () => _load(forceRefresh: true),
+            tooltip: 'Refresh',
+          ),
           if (!isMobile)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(userName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      userName,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white),
+                    ),
+                  ),
                 ),
               ),
             ),
-          IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
+          IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: 'Logout'),
         ],
       ),
       body: _loading
@@ -526,34 +698,59 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               : Row(
                   children: [
                     NavigationRail(
+                      backgroundColor: AppDesign.obsidian,
                       selectedIndex: _tabIndex,
                       onDestinationSelected: (i) => setState(() => _tabIndex = i),
                       labelType: NavigationRailLabelType.all,
+                      indicatorColor: Colors.deepPurple.withValues(alpha: 0.35),
+                      selectedIconTheme: const IconThemeData(color: Colors.white),
+                      unselectedIconTheme: const IconThemeData(color: Color(0xFF94A3B8)),
+                      selectedLabelTextStyle: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.5,
+                      ),
+                      unselectedLabelTextStyle: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                      ),
                       destinations: const [
-                        NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), label: Text('Overview')),
-                        NavigationRailDestination(icon: Icon(Icons.business_outlined), label: Text('Agencies')),
-                        NavigationRailDestination(icon: Icon(Icons.people_outline), label: Text('Drivers')),
+                        NavigationRailDestination(icon: Icon(Icons.dashboard_rounded), label: Text('Overview')),
+                        NavigationRailDestination(icon: Icon(Icons.business_rounded), label: Text('Agencies')),
+                        NavigationRailDestination(icon: Icon(Icons.people_rounded), label: Text('Drivers')),
                       ],
                     ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: _buildTab()),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1240),
+                          child: _buildTab(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
       bottomNavigationBar: isMobile
-          ? NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: (i) => setState(() => _tabIndex = i),
-              destinations: const [
-                NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Overview'),
-                NavigationDestination(icon: Icon(Icons.business_outlined), label: 'Agencies'),
-                NavigationDestination(icon: Icon(Icons.people_outline), label: 'Drivers'),
-              ],
+          ? Container(
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: AppDesign.borderOf(context))),
+              ),
+              child: NavigationBar(
+                selectedIndex: _tabIndex,
+                onDestinationSelected: (i) => setState(() => _tabIndex = i),
+                destinations: const [
+                  NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Overview'),
+                  NavigationDestination(icon: Icon(Icons.business_rounded), label: 'Agencies'),
+                  NavigationDestination(icon: Icon(Icons.people_rounded), label: 'Drivers'),
+                ],
+              ),
             )
           : null,
       floatingActionButton: _tabIndex == 1
           ? FloatingActionButton.extended(
               onPressed: _showAddAgencyDialog,
-              icon: const Icon(Icons.add_business),
+              icon: const Icon(Icons.add_business_rounded),
               label: const Text('Add Agency'),
               backgroundColor: Colors.deepPurple,
               foregroundColor: Colors.white,
@@ -561,7 +758,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           : _tabIndex == 2
               ? FloatingActionButton.extended(
                   onPressed: _showAddStaffDialog,
-                  icon: const Icon(Icons.person_add),
+                  icon: const Icon(Icons.person_add_rounded),
                   label: const Text('Add Staff/Driver'),
                   backgroundColor: Colors.deepPurple,
                   foregroundColor: Colors.white,
@@ -585,7 +782,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _overviewTab() {
     final totalDrivers = _allStaff.where((s) => s.role == UserRole.driver).length;
-    final totalRevenue = _allTickets.length * 350;
+    final totalRevenue = _totalTicketCount * 350;
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
@@ -595,38 +792,45 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         children: [
           Container(
             width: double.infinity,
-            padding: EdgeInsets.all(isMobile ? 18 : 24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0B1120), Color(0xFF1E1B4B)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(24),
+            decoration: AppDesign.obsidianHeroDecoration(
+              accent: Colors.deepPurple,
+              borderRadius: BorderRadius.circular(26),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                AppDesign.statusBadge(
-                  label: 'PLATFORM CONTROL CENTER',
-                  color: Colors.white,
-                  backgroundColor: Colors.white.withValues(alpha: 0.14),
-                  icon: Icons.shield_rounded,
+                Positioned(
+                  right: -30,
+                  top: -30,
+                  child: AppDesign.ambientOrb(color: Colors.deepPurple, size: 170),
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Platform Overview',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: -0.4),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13.5),
+                Padding(
+                  padding: EdgeInsets.all(isMobile ? 20 : 26),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppDesign.statusBadge(
+                        label: 'PLATFORM CONTROL CENTER',
+                        color: Colors.white,
+                        backgroundColor: Colors.white.withValues(alpha: 0.14),
+                        icon: Icons.shield_rounded,
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Platform Overview',
+                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.6),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13.5),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           LayoutBuilder(
             builder: (context, constraints) {
               final cols = constraints.maxWidth < 420
@@ -637,32 +841,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  _statCard('Total Agencies', '${_tenants.length}', Icons.business, Colors.teal, cardWidth),
-                  _statCard('Total Drivers', '$totalDrivers', Icons.directions_bus, Colors.orange, cardWidth),
-                  _statCard('Total Bookings', '${_allTickets.length}', Icons.confirmation_number_outlined, Colors.blue, cardWidth),
-                  _statCard('Total Revenue', '₹$totalRevenue', Icons.currency_rupee, Colors.green, cardWidth),
+                  _statCard('Total Agencies', '${_tenants.length}', Icons.business_rounded, Colors.teal, cardWidth),
+                  _statCard('Total Drivers', '$totalDrivers', Icons.directions_bus_rounded, Colors.orange, cardWidth),
+                  _statCard('Total Bookings', '$_totalTicketCount', Icons.confirmation_number_rounded, Colors.blue, cardWidth),
+                  _statCard('Total Revenue', '₹$totalRevenue', Icons.currency_rupee_rounded, Colors.green, cardWidth),
                 ],
               );
             },
           ),
-          const SizedBox(height: 28),
-          Card(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            elevation: 1,
-            child: Padding(
-              padding: EdgeInsets.all(isMobile ? 16 : 24),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Quick Guide (માલિક માટે)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                  SizedBox(height: 12),
-                  Text('1. "Agencies" tab → pending એજન્સીઓ મંજૂર કરો અથવા નવી એજન્સી ઉમેરો (Mobile + Password)'),
-                  SizedBox(height: 4),
-                  Text('2. "Drivers" tab → ડ્રાઇવર ની વિગતો જુઓ, એજન્સી દ્વારા ફિલ્ટર કરો'),
-                  SizedBox(height: 4),
-                  Text('3. એજન્સી લોગિન કરી ને બસ અને બુકિંગ સેવાઓનું સંચાલન કરી શકે છે'),
-                ],
-              ),
+          const SizedBox(height: 24),
+          Container(
+            width: double.infinity,
+            decoration: AppDesign.cardDecorationOf(context, radius: 22, shadowColor: Colors.deepPurple),
+            padding: EdgeInsets.all(isMobile ? 18 : 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    AppDesign.iconBadge(icon: Icons.auto_awesome_rounded, color: Colors.deepPurple, size: 38, iconSize: 19, radius: 11),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text('Quick Guide (માલિક માટે)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: AppDesign.inkOf(context))),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _guideRow('1', '"Agencies" tab → pending એજન્સીઓ મંજૂર કરો અથવા નવી એજન્સી ઉમેરો (Mobile + Password)'),
+                const SizedBox(height: 8),
+                _guideRow('2', '"Drivers" tab → ડ્રાઇવર ની વિગતો જુઓ, એજન્સી દ્વારા ફિલ્ટર કરો'),
+                const SizedBox(height: 8),
+                _guideRow('3', 'એજન્સી લોગિન કરી ને બસ અને બુકિંગ સેવાઓનું સંચાલન કરી શકે છે'),
+              ],
             ),
           ),
         ],
@@ -670,11 +880,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  Widget _guideRow(String num, String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: Colors.deepPurple.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Center(
+            child: Text(
+              num,
+              style: const TextStyle(color: Colors.deepPurple, fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(text, style: TextStyle(color: AppDesign.inkOf(context), fontSize: 13, height: 1.4, fontWeight: FontWeight.w500)),
+        ),
+      ],
+    );
+  }
+
   Widget _statCard(String title, String value, IconData icon, Color color, double width) {
     return SizedBox(
       width: width,
       child: Container(
-        decoration: AppDesign.cardDecoration(radius: 20, shadowColor: color),
+        decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: color),
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -689,13 +925,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             const SizedBox(height: 16),
             Text(
               value,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppDesign.ink, letterSpacing: -0.5),
+              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppDesign.inkOf(context), letterSpacing: -0.5),
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 4),
             Text(
               title,
-              style: const TextStyle(color: AppDesign.inkMuted, fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 13, fontWeight: FontWeight.w600),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -728,7 +964,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   onPressed: _showAddAgencyDialog,
                   icon: const Icon(Icons.add),
                   label: const Text('Add Agency'),
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    foregroundColor: Colors.white,
+                  ),
                 ),
               ],
             ),
@@ -776,16 +1015,36 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         final agencyStaff = _allStaff.where((s) => s.tenantId == t.id).toList();
         final agent = agencyStaff.where((s) => s.role == UserRole.agent).firstOrNull;
 
-        return Card(
+        final tColor = _parseColor(t.themeColorHex);
+        return Container(
           margin: const EdgeInsets.only(bottom: 12),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: tColor),
           child: ExpansionTile(
-            leading: CircleAvatar(
-              backgroundColor: _parseColor(t.themeColorHex),
-              child: Text(t.name.isNotEmpty ? t.name[0] : 'A', style: const TextStyle(color: Colors.white)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            leading: AppDesign.glowingIconBox(
+              icon: Icons.storefront_rounded,
+              color: tColor,
+              size: 44,
+              iconSize: 21,
+              radius: 13,
             ),
-            title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text('ID: ${t.id} • Status: ${t.status.toUpperCase()}'),
+            title: Text(t.name, style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context))),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                children: [
+                  Text('ID: ${t.id}', style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  AppDesign.statusBadge(
+                    label: t.status.toUpperCase(),
+                    color: t.status == 'approved'
+                        ? Colors.green.shade700
+                        : (t.status == 'blocked' ? Colors.red.shade700 : Colors.orange.shade800),
+                  ),
+                ],
+              ),
+            ),
             childrenPadding: const EdgeInsets.all(16),
             expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -945,19 +1204,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       final driver = filteredDrivers[index];
                       final agencyName = _tenants.where((t) => t.id == driver.tenantId).map((t) => t.name).firstOrNull ?? driver.tenantId;
 
-                      return Card(
+                      return Container(
                         margin: const EdgeInsets.only(bottom: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: Colors.deepOrange),
                         child: ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: Colors.orangeAccent,
-                            child: Icon(Icons.directions_bus, color: Colors.white),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          leading: AppDesign.iconBadge(
+                            icon: Icons.directions_bus_rounded,
+                            color: Colors.deepOrange,
+                            size: 46,
+                            iconSize: 22,
+                            radius: 14,
                           ),
-                          title: Text(driver.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text('Phone: ${driver.phone} • Agency: $agencyName\nLicense: ${driver.licenseNumber ?? "N/A"} • Vehicle: ${driver.vehicleDetails ?? "N/A"}'),
+                          title: Text(driver.name, style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context))),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Phone: ${driver.phone} • Agency: $agencyName\nLicense: ${driver.licenseNumber ?? "N/A"} • Vehicle: ${driver.vehicleDetails ?? "N/A"}',
+                              style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.2, height: 1.35),
+                            ),
+                          ),
                           isThreeLine: true,
                           trailing: IconButton(
-                            icon: const Icon(Icons.delete, color: Colors.red),
+                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
                             onPressed: () => _deleteStaff(driver.uid),
                             tooltip: 'Remove Driver',
                           ),

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/models/user_staff.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'stub_screens.dart';
 import 'package:bus_service/features/auth/presentation/admin_screens.dart';
 import 'package:bus_service/features/ticket_verification/presentation/passenger_scan_screen.dart';
@@ -81,6 +82,18 @@ class AppRouter {
   /// The authentication service that provides state updates to the router.
   static final MockAuthService authService = MockAuthService();
 
+  static Page<void> _motionPage(GoRouterState state, Widget child) {
+    return CustomTransitionPage<void>(
+      key: state.pageKey,
+      transitionDuration: const Duration(milliseconds: 260),
+      reverseTransitionDuration: const Duration(milliseconds: 200),
+      child: child,
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        return AppDesign.slideFadeTransition(animation, child);
+      },
+    );
+  }
+
   /// Router configurations and path matching.
   static final GoRouter router = GoRouter(
     initialLocation: '/',
@@ -96,34 +109,25 @@ class AppRouter {
       // 1. Mobile Home Menu Selector (initial route)
       GoRoute(
         path: '/',
-        builder: (context, state) => const PassengerHomeScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const PassengerHomeScreen()),
       ),
 
       // 2. Mobile QR Scanner for passengers
       GoRoute(
         path: '/passenger/scan',
-        builder: (context, state) => const PassengerScanScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const PassengerScanScreen()),
       ),
 
       // 3. Mobile Public Trip Details Route (with error boundaries)
       GoRoute(
         path: '/passenger/trip-details',
-        builder: (context, state) => const TripDetailsScreen(ticketHash: ''),
+        pageBuilder: (context, state) => _motionPage(state, const TripDetailsScreen(ticketHash: '')),
       ),
       GoRoute(
         path: '/passenger/trip-details/:ticketHash',
         pageBuilder: (context, state) {
           final ticketHash = state.pathParameters['ticketHash'] ?? '';
-          return CustomTransitionPage(
-            key: state.pageKey,
-            child: TripDetailsScreen(ticketHash: ticketHash),
-            transitionsBuilder: (context, animation, secondaryAnimation, child) {
-              return FadeTransition(
-                opacity: CurveTween(curve: Curves.easeInOut).animate(animation),
-                child: child,
-              );
-            },
-          );
+          return _motionPage(state, TripDetailsScreen(ticketHash: ticketHash));
         },
       ),
 
@@ -146,44 +150,47 @@ class AppRouter {
       // 4. Super Admin Web Routes
       GoRoute(
         path: '/admin/login',
-        builder: (context, state) => const AdminLoginScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const AdminLoginScreen()),
       ),
       GoRoute(
         path: '/admin/dashboard',
-        builder: (context, state) => const AdminDashboardScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const AdminDashboardScreen()),
       ),
 
       // 5. Agency Portal Web Routes
       GoRoute(
         path: '/agency/login',
-        builder: (context, state) => const AgencyLoginScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const AgencyLoginScreen()),
       ),
       GoRoute(
         path: '/agency/dashboard',
-        builder: (context, state) => const AgencyDashboardScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const AgencyDashboardScreen()),
       ),
 
       // 6. Driver Mobile Routes
       GoRoute(
         path: '/driver/login',
-        builder: (context, state) => const DriverLoginScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const DriverLoginScreen()),
       ),
       GoRoute(
         path: '/driver/home',
-        builder: (context, state) => const DriverHomeScreen(),
+        pageBuilder: (context, state) => _motionPage(state, const DriverHomeScreen()),
       ),
 
       // 7. Driver verify boarding scanner (with error boundary)
       GoRoute(
         path: '/driver/verify',
-        builder: (context, state) => const Scaffold(
-          body: Center(
-            child: Padding(
-              padding: EdgeInsets.all(24.0),
-              child: Text(
-                'Error: Missing Trip ID argument. Please access verification through the driver portal.',
-                style: TextStyle(fontSize: 16, color: Colors.red, fontWeight: FontWeight.bold),
-                textAlign: TextAlign.center,
+        pageBuilder: (context, state) => _motionPage(
+          state,
+          const Scaffold(
+            body: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24.0),
+                child: Text(
+                  'Error: Missing Trip ID argument. Please access verification through the driver portal.',
+                  style: TextStyle(fontSize: 16, color: Colors.red, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                ),
               ),
             ),
           ),
@@ -191,16 +198,16 @@ class AppRouter {
       ),
       GoRoute(
         path: '/driver/verify/:tripId',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final tripId = state.pathParameters['tripId'] ?? '';
-          return DriverValidatorScreen(tripId: tripId);
+          return _motionPage(state, DriverValidatorScreen(tripId: tripId));
         },
       ),
       GoRoute(
         path: '/driver/chart/:tripId',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final tripId = state.pathParameters['tripId'] ?? '';
-          return PassengerChartScreen(tripId: tripId);
+          return _motionPage(state, PassengerChartScreen(tripId: tripId));
         },
       ),
     ],

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:bus_service/core/models/bus.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 
-/// Premium RedBus / AbhiBus style Indian Sleeper Bus Deck & Berth Selector.
-/// Defaults to standard Indian RHD 1+2 layout:
+/// Premium RedBus / AbhiBus style Indian Sleeper (1+2 / 2+1) & Seater (2+2) Selector.
+/// Defaults to standard Indian RHD 1+2 sleeper layout:
 /// Left (Entry/Curb side) = Single Window Berths | Aisle | Right (Driver side) = Double Cabin Berths.
 class SleeperLayout extends StatefulWidget {
   /// List of seat numbers that are already booked and disabled.
@@ -19,6 +21,12 @@ class SleeperLayout extends StatefulWidget {
   /// Number of sleeper berths per deck (standard 1+2 coach has 15 or 18 per deck).
   final int seatsPerDeck;
 
+  /// Coach layout type (`sleeper` renders L/U 1+2 decks; `seater` renders 2+2 S1..SN coach).
+  final BusLayoutType layoutType;
+
+  /// Total seats rendered when [layoutType] is [BusLayoutType.seater].
+  final int totalSeaterSeats;
+
   /// Whether multiple seats can stay highlighted simultaneously.
   final bool multiSelect;
 
@@ -32,6 +40,8 @@ class SleeperLayout extends StatefulWidget {
     this.selectedSeat,
     this.selectedSeats,
     this.seatsPerDeck = 15,
+    this.layoutType = BusLayoutType.sleeper,
+    this.totalSeaterSeats = 40,
     this.multiSelect = false,
     required this.onSeatSelected,
   });
@@ -81,6 +91,14 @@ class _SleeperLayoutState extends State<SleeperLayout> {
     return (widget.seatsPerDeck - booked).clamp(0, widget.seatsPerDeck);
   }
 
+  int _availableSeaterCount() {
+    var booked = 0;
+    for (var i = 1; i <= widget.totalSeaterSeats; i++) {
+      if (widget.bookedSeats.contains('S$i')) booked++;
+    }
+    return (widget.totalSeaterSeats - booked).clamp(0, widget.totalSeaterSeats);
+  }
+
   void _handleSeatTap(String seatLabel) {
     setState(() {
       if (widget.multiSelect) {
@@ -104,8 +122,11 @@ class _SleeperLayoutState extends State<SleeperLayout> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppDesign.isDark(context);
+    final isSeater = widget.layoutType == BusLayoutType.seater;
     final lowerFree = _availableCount('L');
     final upperFree = _availableCount('U');
+    final seaterFree = _availableSeaterCount();
     final activePrefix = _activeDeck == 0 ? 'L' : 'U';
 
     final coachCard = Center(
@@ -113,29 +134,56 @@ class _SleeperLayoutState extends State<SleeperLayout> {
         constraints: const BoxConstraints(maxWidth: 364),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: const Color(0xFFCBD5E1), width: 2),
+            gradient: LinearGradient(
+              colors: isDark
+                  ? const [Color(0xFF141D2F), Color(0xFF0E1525)]
+                  : const [Colors.white, Color(0xFFF5F8FD)],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: isDark ? const Color(0xFF2B3954) : const Color(0xFFCFD8E6),
+              width: 2,
+            ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
+                color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.08),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
               ),
             ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildBusCockpit(activePrefix == 'L' ? lowerFree : upperFree),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: KeyedSubtree(
-                  key: ValueKey('deck_${activePrefix}_$_singleOnLeft'),
-                  child: _buildBerthGrid(activePrefix),
-                ),
+              _buildBusCockpit(
+                isSeater ? seaterFree : (activePrefix == 'L' ? lowerFree : upperFree),
+                isSeater: isSeater,
               ),
-              _buildBusRear(),
+              if (isSeater)
+                _buildSeaterGrid()
+              else
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 250),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: Offset(activePrefix == 'U' ? 0.04 : -0.04, 0),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey('deck_${activePrefix}_$_singleOnLeft'),
+                    child: _buildBerthGrid(activePrefix),
+                  ),
+                ),
+              _buildBusRear(isSeater: isSeater),
             ],
           ),
         ),
@@ -148,36 +196,65 @@ class _SleeperLayoutState extends State<SleeperLayout> {
           mainAxisSize:
               constraints.hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
           children: [
-            // 1. Segmented Deck Switcher (Lower / Upper with free counts)
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _buildDeckTab(
-                      index: 0,
-                      title: 'Lower Berth (નીચલો માળ)',
-                      freeCount: lowerFree,
-                      icon: Icons.airline_seat_flat_angled_rounded,
+            // 1. Segmented Deck Switcher (or 2x2 Seater Coach header)
+            if (isSeater)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: _primaryColor.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _primaryColor.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.event_seat_rounded, size: 17, color: _primaryColor),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '2x2 Push-Back Seater Coach ($seaterFree Free)',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: _primaryColor,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: _buildDeckTab(
-                      index: 1,
-                      title: 'Upper Berth (ઉપલો માળ)',
-                      freeCount: upperFree,
-                      icon: Icons.layers_outlined,
+                  ],
+                ),
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: AppDesign.surfaceSubtleOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppDesign.borderOf(context)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _buildDeckTab(
+                        index: 0,
+                        title: 'Lower Berth (નીચલો માળ)',
+                        freeCount: lowerFree,
+                        icon: Icons.airline_seat_flat_angled_rounded,
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: _buildDeckTab(
+                        index: 1,
+                        title: 'Upper Berth (ઉપલો માળ)',
+                        freeCount: upperFree,
+                        icon: Icons.layers_outlined,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
 
             const SizedBox(height: 10),
 
@@ -190,7 +267,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
               children: [
                 _buildLegendItem(
                   label: 'Available',
-                  fill: Colors.white,
+                  fill: AppDesign.surfaceOf(context),
                   border: _availableAccent,
                   accent: _availableAccent,
                 ),
@@ -203,40 +280,41 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                 ),
                 _buildLegendItem(
                   label: 'Booked',
-                  fill: const Color(0xFFE2E8F0),
-                  border: const Color(0xFFCBD5E1),
-                  accent: const Color(0xFF64748B),
+                  fill: isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0),
+                  border: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                  accent: AppDesign.inkMutedOf(context),
                   isLocked: true,
                 ),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => setState(() => _singleOnLeft = !_singleOnLeft),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.swap_horiz_rounded,
-                            size: 14, color: _primaryColor),
-                        const SizedBox(width: 3),
-                        Text(
-                          _singleOnLeft ? '1+2' : '2+1',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: _primaryColor,
+                if (!isSeater)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(() => _singleOnLeft = !_singleOnLeft),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppDesign.surfaceSubtleOf(context),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppDesign.borderOf(context)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.swap_horiz_rounded,
+                              size: 14, color: _primaryColor),
+                          const SizedBox(width: 3),
+                          Text(
+                            _singleOnLeft ? '1+2' : '2+1',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _primaryColor,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
 
@@ -297,7 +375,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                     Icon(
                       icon,
                       size: 14,
-                      color: active ? Colors.white : const Color(0xFF475569),
+                      color: active ? Colors.white : AppDesign.inkMutedOf(context),
                     ),
                     const SizedBox(width: 5),
                     Text(
@@ -305,7 +383,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                        color: active ? Colors.white : const Color(0xFF334155),
+                        color: active ? Colors.white : AppDesign.inkOf(context),
                       ),
                     ),
                   ],
@@ -367,23 +445,26 @@ class _SleeperLayoutState extends State<SleeperLayout> {
     );
   }
 
-  Widget _buildBusCockpit(int freeOnDeck) {
+  Widget _buildBusCockpit(int freeOnDeck, {bool isSeater = false}) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 11),
       decoration: const BoxDecoration(
-        color: Color(0xFFEEF2F6),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0), width: 1.5)),
+        gradient: LinearGradient(
+          colors: [Color(0xFF0B1221), Color(0xFF162139)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       child: Column(
         children: [
-          // Windshield bar at very front of bus
+          // Panoramic windshield strip
           Container(
-            width: 110,
+            width: 116,
             height: 4,
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFF94A3B8).withValues(alpha: 0.45),
+              color: Colors.white.withValues(alpha: 0.28),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -394,14 +475,14 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                 child: Row(
                   children: [
                     Icon(Icons.sensor_door_outlined,
-                        size: 16, color: Color(0xFF334155)),
+                        size: 16, color: Colors.white70),
                     SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         'Entry',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Color(0xFF334155),
+                          color: Colors.white,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -412,20 +493,22 @@ class _SleeperLayoutState extends State<SleeperLayout> {
               ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: Colors.white.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
                 ),
                 child: Text(
-                  _activeDeck == 0
-                      ? 'LOWER ($freeOnDeck)'
-                      : 'UPPER ($freeOnDeck)',
-                  style: TextStyle(
+                  isSeater
+                      ? 'SEATER ($freeOnDeck)'
+                      : (_activeDeck == 0
+                          ? 'LOWER ($freeOnDeck)'
+                          : 'UPPER ($freeOnDeck)'),
+                  style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w800,
-                    color: _primaryColor,
+                    color: Colors.white,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -440,7 +523,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                         'Driver',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Color(0xFF334155),
+                          color: Colors.white,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -458,26 +541,215 @@ class _SleeperLayoutState extends State<SleeperLayout> {
     );
   }
 
-  Widget _buildBusRear() {
+  Widget _buildBusRear({bool isSeater = false}) {
+    final isDark = AppDesign.isDark(context);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        color: Color(0xFFEEF2F6),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-        border: Border(top: BorderSide(color: Color(0xFFE2E8F0), width: 1.5)),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF0D1422) : const Color(0xFFEEF2F6),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(
+            color: isDark ? const Color(0xFF26334D) : const Color(0xFFE2E8F0),
+            width: 1.5,
+          ),
+        ),
       ),
       child: Center(
         child: Text(
-          _singleOnLeft
-              ? 'REAR OF BUS  •  1+2 SLEEPER COACH'
-              : 'REAR OF BUS  •  2+1 SLEEPER COACH',
-          style: const TextStyle(
-            color: Color(0xFF64748B),
+          isSeater
+              ? 'REAR OF BUS  •  2+2 SEATER COACH'
+              : (_singleOnLeft
+                  ? 'REAR OF BUS  •  1+2 SLEEPER COACH'
+                  : 'REAR OF BUS  •  2+1 SLEEPER COACH'),
+          style: TextStyle(
+            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
             fontSize: 10,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.4,
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildSeaterGrid() {
+    final isDark = AppDesign.isDark(context);
+    final total = widget.totalSeaterSeats.clamp(16, 60);
+    final totalRows = (total / 4).ceil();
+
+    Widget buildSeaterTile(int seatNum, {bool isWindow = false}) {
+      if (seatNum > total) return const SizedBox.shrink();
+      final seatLabel = 'S$seatNum';
+      final isBooked = widget.bookedSeats.contains(seatLabel);
+      final isSelected = _selectedSeats.contains(seatLabel);
+
+      final Color bg;
+      final Color border;
+      final Color txt;
+      if (isBooked) {
+        bg = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+        border = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+        txt = isDark ? const Color(0xFF64748B) : const Color(0xFF64748B);
+      } else if (isSelected) {
+        bg = _primaryColor;
+        border = _primaryColor;
+        txt = Colors.white;
+      } else {
+        bg = isDark ? const Color(0xFF182235) : Colors.white;
+        border = _availableAccent;
+        txt = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+      }
+
+      return TactilePress(
+        pressedScale: isBooked ? 1.0 : 0.92,
+        child: GestureDetector(
+          onTap: isBooked ? null : () => _handleSeatTap(seatLabel),
+          child: AnimatedScale(
+            scale: isSelected ? 1.03 : 1.0,
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOutCubic,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 170),
+              height: 52,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: border, width: 1.6),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: _primaryColor.withValues(alpha: 0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isBooked ? Icons.lock_outline_rounded : Icons.event_seat_rounded,
+                size: 16,
+                color: isSelected
+                    ? Colors.white
+                    : (isBooked ? const Color(0xFF64748B) : _availableAccent),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    seatLabel,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: txt,
+                      decoration: isBooked ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  if (isWindow && !isBooked && !isSelected)
+                    Text(
+                      '•W',
+                      style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.w800,
+                        color: _availableAccent,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Center(
+                    child: Text(
+                      'LEFT (2 SEATS)',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 1,
+                  child: Center(
+                    child: Text(
+                      'AISLE',
+                      style: TextStyle(
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF94A3B8),
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  flex: 2,
+                  child: Center(
+                    child: Text(
+                      'RIGHT (2 SEATS)',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF64748B),
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (var r = 0; r < totalRows; r++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 1,
+                    child: buildSeaterTile(r * 4 + 1, isWindow: true),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 1,
+                    child: buildSeaterTile(r * 4 + 2),
+                  ),
+                  const Expanded(flex: 1, child: SizedBox()),
+                  Expanded(
+                    flex: 1,
+                    child: buildSeaterTile(r * 4 + 3),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 1,
+                    child: buildSeaterTile(r * 4 + 4, isWindow: true),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -739,6 +1011,7 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppDesign.isDark(context);
     final Color backgroundColor;
     final Color borderColor;
     final Color pillowFill;
@@ -746,11 +1019,11 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
     final Color textColor;
 
     if (widget.isBooked) {
-      backgroundColor = const Color(0xFFE2E8F0);
-      borderColor = const Color(0xFFCBD5E1);
-      pillowFill = const Color(0xFFCBD5E1);
-      pillowBorder = const Color(0xFF94A3B8);
-      textColor = const Color(0xFF64748B);
+      backgroundColor = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+      borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+      pillowFill = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+      pillowBorder = isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8);
+      textColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
     } else if (widget.isSelected) {
       backgroundColor = widget.themeColor;
       borderColor = widget.themeColor;
@@ -758,11 +1031,11 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
       pillowBorder = Colors.white.withValues(alpha: 0.70);
       textColor = Colors.white;
     } else {
-      backgroundColor = Colors.white;
+      backgroundColor = isDark ? const Color(0xFF182235) : Colors.white;
       borderColor = widget.availableAccent.withValues(alpha: 0.75);
-      pillowFill = const Color(0xFFF1F5F9);
-      pillowBorder = const Color(0xFFCBD5E1);
-      textColor = const Color(0xFF0F172A);
+      pillowFill = isDark ? const Color(0xFF24324B) : const Color(0xFFF1F5F9);
+      pillowBorder = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
+      textColor = isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
     }
 
     return GestureDetector(

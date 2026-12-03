@@ -10,6 +10,8 @@ import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/features/live_tracking/services/driver_tracking_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/auth_service.dart';
+import 'package:bus_service/core/models/auth_session.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
@@ -17,6 +19,7 @@ void main() async {
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   
+  AuthUserSession? restoredSession;
   // Initialize Cloud Firestore & Realtime Database connection settings
   try {
     await Firebase.initializeApp(
@@ -24,11 +27,12 @@ void main() async {
     );
     await DriverTrackingService.initializeService();
     await OfflineLocationQueue.instance.syncPending();
+    restoredSession = await AuthService.instance.restoreSession();
   } catch (_) {
     // Suppress errors during tests or hot-reloads
   }
 
-  final authBloc = AuthBloc();
+  final authBloc = AuthBloc(initialSession: restoredSession);
   
   // Link GoRouter redirects to AuthBloc transitions
   AppRouter.authService.bindBloc(authBloc);
@@ -98,7 +102,7 @@ class _MyAppState extends State<MyApp> {
     return MultiBlocProvider(
       providers: [
         BlocProvider<AuthBloc>.value(value: widget.authBloc),
-        BlocProvider<ThemeBloc>(create: (context) => ThemeBloc()),
+        BlocProvider<ThemeBloc>(create: (context) => ThemeBloc()..add(ThemeRestoreRequested())),
         BlocProvider<TrackingBloc>(create: (context) => TrackingBloc()..add(TrackingCheckStatusRequested())),
       ],
       child: BlocBuilder<ThemeBloc, ThemeState>(
@@ -106,7 +110,15 @@ class _MyAppState extends State<MyApp> {
           return MaterialApp.router(
             title: 'Multi-Tenant Bus SaaS Platform',
             debugShowCheckedModeBanner: false,
-            theme: TenantThemeLoader.generateThemeFromColor(themeState.themeColor),
+            theme: TenantThemeLoader.generateThemeFromColor(
+              themeState.themeColor,
+              brightness: Brightness.light,
+            ),
+            darkTheme: TenantThemeLoader.generateThemeFromColor(
+              themeState.themeColor,
+              brightness: Brightness.dark,
+            ),
+            themeMode: themeState.themeMode,
             routerConfig: AppRouter.router,
           );
         },

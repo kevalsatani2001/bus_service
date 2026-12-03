@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/premium_form_dialog.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 
 /// Shared login & registration UI used by Admin, Agency, and Driver portals.
 class RoleLoginScreen extends StatefulWidget {
@@ -381,34 +384,21 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
 
     final heroHeader = Container(
       width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF0B1120), Color(0xFF162033)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: isWide
-            ? BorderRadius.circular(28)
-            : const BorderRadius.vertical(bottom: Radius.circular(32)),
+      decoration: AppDesign.obsidianHeroDecoration(
+        accent: widget.accentColor,
+        borderRadius: isWide ? BorderRadius.circular(24) : BorderRadius.zero,
       ),
       child: Stack(
         children: [
           Positioned(
-            right: -30,
-            top: -30,
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: widget.accentColor.withValues(alpha: 0.16),
-              ),
-            ),
+            right: -35,
+            top: -35,
+            child: AppDesign.ambientOrb(color: widget.accentColor, size: 170),
           ),
           SafeArea(
             bottom: false,
             child: Padding(
-              padding: EdgeInsets.fromLTRB(22, isWide ? 24 : 12, 22, 28),
+              padding: EdgeInsets.fromLTRB(22, isWide ? 24 : 14, 22, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -431,26 +421,38 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                             children: [
                               Icon(Icons.arrow_back_rounded, color: Colors.white, size: 15),
                               SizedBox(width: 6),
-                              Text('Hub', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                              Text('Hub', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                             ],
                           ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: widget.accentColor.withValues(alpha: 0.20),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: widget.accentColor.withValues(alpha: 0.45)),
-                        ),
-                        child: Text(
-                          eyebrow,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
-                          ),
+                      Flexible(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const ThemeModeButton(onDarkSurface: true, compact: true),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: widget.accentColor.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: widget.accentColor.withValues(alpha: 0.45)),
+                                ),
+                                child: Text(
+                                  eyebrow,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -458,23 +460,14 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                   const SizedBox(height: 22),
                   Row(
                     children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          gradient: AppDesign.heroGradient(widget.accentColor),
-                          borderRadius: BorderRadius.circular(16),
-                          boxShadow: [
-                            BoxShadow(
-                              color: widget.accentColor.withValues(alpha: 0.35),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: Icon(widget.icon, color: Colors.white, size: 26),
+                      AppDesign.glowingIconBox(
+                        icon: widget.icon,
+                        color: widget.accentColor,
+                        size: 54,
+                        iconSize: 27,
+                        radius: 17,
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 15),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -482,10 +475,10 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                             Text(
                               _isRegister ? 'નવી નોંધણી (Register)' : widget.title,
                               style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
+                                fontSize: 23,
+                                fontWeight: FontWeight.w900,
                                 color: Colors.white,
-                                letterSpacing: -0.4,
+                                letterSpacing: -0.5,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -513,7 +506,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     );
 
     final formCard = Container(
-      decoration: AppDesign.cardDecoration(radius: 26, shadowColor: AppDesign.ink),
+      decoration: AppDesign.cardDecorationOf(context, radius: 26),
       padding: const EdgeInsets.all(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -542,8 +535,26 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           ],
           AnimatedSize(
             duration: const Duration(milliseconds: 260),
-            curve: Curves.easeInOut,
-            child: _isRegister ? _buildRegisterForm() : _buildLoginForm(),
+            curve: Curves.easeOutCubic,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.03),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_isRegister),
+                child: _isRegister ? _buildRegisterForm() : _buildLoginForm(),
+              ),
+            ),
           ),
           const SizedBox(height: 18),
           Row(
@@ -564,50 +575,62 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       ),
     );
 
-    return Scaffold(
-      backgroundColor: AppDesign.canvas,
-      body: isWide
-          ? Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(28),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 480),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      heroHeader,
-                      const SizedBox(height: 18),
-                      formCard,
-                    ],
-                  ),
-                ),
-              ),
-            )
-          : SingleChildScrollView(
-              child: Column(
-                children: [
-                  heroHeader,
-                  Transform.translate(
-                    offset: const Offset(0, -14),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: formCard,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppDesign.canvasOf(context),
+        body: isWide
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(28),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FadeSlideEntrance(offsetY: 10, child: heroHeader),
+                        const SizedBox(height: 18),
+                        FadeSlideEntrance(
+                          delay: const Duration(milliseconds: 70),
+                          offsetY: 18,
+                          child: formCard,
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                ],
+                ),
+              )
+            : SingleChildScrollView(
+                child: Column(
+                  children: [
+                    FadeSlideEntrance(offsetY: 8, child: heroHeader),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+                      child: FadeSlideEntrance(
+                        delay: const Duration(milliseconds: 70),
+                        offsetY: 18,
+                        child: formCard,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
   Widget _buildToggle() {
+    final surface = AppDesign.surfaceOf(context);
+    final subtle = AppDesign.surfaceSubtleOf(context);
+    final ink = AppDesign.inkOf(context);
+    final muted = AppDesign.inkMutedOf(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 22),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: subtle,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppDesign.borderOf(context)),
       ),
       child: Row(
         children: [
@@ -622,7 +645,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 decoration: BoxDecoration(
-                  color: !_isRegister ? Colors.white : Colors.transparent,
+                  color: !_isRegister ? surface : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: !_isRegister
                       ? [
@@ -641,7 +664,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 13.5,
-                      color: !_isRegister ? AppDesign.ink : AppDesign.inkMuted,
+                      color: !_isRegister ? ink : muted,
                     ),
                   ),
                 ),
@@ -664,7 +687,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                 duration: const Duration(milliseconds: 180),
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 decoration: BoxDecoration(
-                  color: _isRegister ? Colors.white : Colors.transparent,
+                  color: _isRegister ? surface : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                   boxShadow: _isRegister
                       ? [
@@ -696,15 +719,17 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
   }
 
   Widget _buildLoginForm() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor = isDark ? const Color(0xFF94A3B8) : AppDesign.inkMuted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'MOBILE NUMBER',
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w800,
-            color: AppDesign.inkMuted,
+            color: mutedColor,
             letterSpacing: 0.8,
           ),
         ),
@@ -712,18 +737,20 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         TextField(
           controller: _phoneController,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Mobile Number (મોબાઇલ)',
-            prefixIcon: Icon(Icons.phone_outlined, size: 20),
+          decoration: premiumInputDecoration(
+            context,
+            label: 'Mobile Number (મોબાઇલ)',
+            prefixIcon: Icons.phone_outlined,
+            accent: widget.accentColor,
           ),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'PIN / PASSWORD',
           style: TextStyle(
             fontSize: 10.5,
             fontWeight: FontWeight.w800,
-            color: AppDesign.inkMuted,
+            color: mutedColor,
             letterSpacing: 0.8,
           ),
         ),
@@ -733,9 +760,12 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           obscureText: _obscurePin,
           keyboardType: TextInputType.visiblePassword,
           onSubmitted: (_) => _login(),
-          decoration: InputDecoration(
-            labelText: 'PIN / Password (૬+ અંક)',
-            prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+          decoration: premiumInputDecoration(
+            context,
+            label: 'PIN / Password (૬+ અંક)',
+            prefixIcon: Icons.lock_outline_rounded,
+            accent: widget.accentColor,
+          ).copyWith(
             suffixIcon: IconButton(
               icon: Icon(_obscurePin ? Icons.visibility_off_outlined : Icons.visibility_outlined),
               onPressed: () => setState(() => _obscurePin = !_obscurePin),
@@ -743,28 +773,12 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        SizedBox(
-          height: 52,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: _loading ? null : _login,
-            icon: _loading
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
-                  )
-                : Icon(Icons.arrow_forward_rounded, size: 18, color: widget.accentColor),
-            label: Text(
-              _loading ? 'Signing in...' : 'Sign In Securely',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-            ),
-          ),
+        AppDesign.primaryButton(
+          label: _loading ? 'Signing in...' : 'Sign In Securely',
+          color: widget.accentColor,
+          icon: Icons.arrow_forward_rounded,
+          loading: _loading,
+          onPressed: _login,
         ),
       ],
     );
@@ -785,84 +799,95 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: _agencyNameController,
-          decoration: const InputDecoration(
-            labelText: 'Agency Name (એજન્સી નામ) *',
-            prefixIcon: Icon(Icons.business_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _agencyOwnerController,
-          decoration: const InputDecoration(
-            labelText: 'Owner Name (માલિકનું નામ) *',
-            prefixIcon: Icon(Icons.person_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _agencyEmailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Email Address (ઈમેલ) *',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _agencyPhoneController,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Phone Number (મોબાઈલ) *',
-            prefixIcon: Icon(Icons.phone_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _agencyLicenseController,
-          decoration: const InputDecoration(
-            labelText: 'Business License No. (લાઈસન્સ) *',
-            prefixIcon: Icon(Icons.badge_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _agencyPasswordController,
-          obscureText: _obscurePin,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Password / PIN (૬+ અંક) *',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-            suffixIcon: IconButton(
-              icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-              onPressed: () => setState(() => _obscurePin = !_obscurePin),
+        PremiumFormSection(
+          title: 'Agency & Owner',
+          icon: Icons.business_rounded,
+          accent: widget.accentColor,
+          children: [
+            TextField(
+              controller: _agencyNameController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Agency Name (એજન્સી નામ) *',
+                prefixIcon: Icons.business_outlined,
+                accent: widget.accentColor,
+              ),
             ),
-          ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _agencyOwnerController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Owner Name (માલિકનું નામ) *',
+                prefixIcon: Icons.person_outline,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _agencyLicenseController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Business License No. (લાઈસન્સ) *',
+                prefixIcon: Icons.badge_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        PremiumFormSection(
+          title: 'Account & Security',
+          icon: Icons.verified_user_outlined,
+          accent: widget.accentColor,
+          children: [
+            TextField(
+              controller: _agencyEmailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Email Address (ઈમેલ) *',
+                prefixIcon: Icons.email_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _agencyPhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Phone Number (મોબાઈલ) *',
+                prefixIcon: Icons.phone_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _agencyPasswordController,
+              obscureText: _obscurePin,
+              keyboardType: TextInputType.number,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Password / PIN (૬+ અંક) *',
+                prefixIcon: Icons.lock_outline_rounded,
+                accent: widget.accentColor,
+              ).copyWith(
+                suffixIcon: IconButton(
+                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 20),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accentColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: _loading ? null : _registerAgency,
-            child: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                  )
-                : const Text('Register Agency (નોંધણી કરો)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          ),
+        AppDesign.primaryButton(
+          label: 'Register Agency (નોંધણી કરો)',
+          color: widget.accentColor,
+          icon: Icons.how_to_reg_rounded,
+          loading: _loading,
+          onPressed: _registerAgency,
         ),
       ],
     );
@@ -899,105 +924,117 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: _driverNameController,
-          decoration: const InputDecoration(
-            labelText: 'Full Name (આખું નામ) *',
-            prefixIcon: Icon(Icons.person_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _driverEmailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Email Address (ઈમેલ) *',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _driverPhoneController,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Phone Number (મોબાઈલ) *',
-            prefixIcon: Icon(Icons.phone_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _driverLicenseController,
-          decoration: const InputDecoration(
-            labelText: 'Driver License Number (લાઈસન્સ) *',
-            prefixIcon: Icon(Icons.card_membership_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _driverVehicleController,
-          decoration: const InputDecoration(
-            labelText: 'Vehicle Number & Details (વાહન વિગત) *',
-            prefixIcon: Icon(Icons.directions_bus_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          value: _selectedAgencyId,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'Select Agency (એજન્સી પસંદ કરો) *',
-            prefixIcon: Icon(Icons.business_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-          items: _approvedAgencies.map((t) {
-            return DropdownMenuItem<String>(
-              value: t.id,
-              child: Text(t.name, overflow: TextOverflow.ellipsis),
-            );
-          }).toList(),
-          onChanged: (val) {
-            setState(() {
-              _selectedAgencyId = val;
-            });
-          },
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _driverPasswordController,
-          obscureText: _obscurePin,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Password / PIN (૬+ અંક) *',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-            suffixIcon: IconButton(
-              icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-              onPressed: () => setState(() => _obscurePin = !_obscurePin),
+        PremiumFormSection(
+          title: 'Crew Details',
+          icon: Icons.badge_outlined,
+          accent: widget.accentColor,
+          children: [
+            TextField(
+              controller: _driverNameController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Full Name (આખું નામ) *',
+                prefixIcon: Icons.person_outline,
+                accent: widget.accentColor,
+              ),
             ),
-          ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _driverEmailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Email Address (ઈમેલ) *',
+                prefixIcon: Icons.email_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _driverPhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Phone Number (મોબાઈલ) *',
+                prefixIcon: Icons.phone_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        PremiumFormSection(
+          title: 'License, Bus & Login',
+          icon: Icons.directions_bus_outlined,
+          accent: widget.accentColor,
+          children: [
+            TextField(
+              controller: _driverLicenseController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Driver License Number (લાઈસન્સ) *',
+                prefixIcon: Icons.card_membership_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _driverVehicleController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Vehicle Number & Details (વાહન વિગત) *',
+                prefixIcon: Icons.directions_bus_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              value: _selectedAgencyId,
+              isExpanded: true,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Select Agency (એજન્સી પસંદ કરો) *',
+                prefixIcon: Icons.business_outlined,
+                accent: widget.accentColor,
+              ),
+              items: _approvedAgencies.map((t) {
+                return DropdownMenuItem<String>(
+                  value: t.id,
+                  child: Text(t.name, overflow: TextOverflow.ellipsis),
+                );
+              }).toList(),
+              onChanged: (val) {
+                setState(() {
+                  _selectedAgencyId = val;
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _driverPasswordController,
+              obscureText: _obscurePin,
+              keyboardType: TextInputType.number,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Password / PIN (૬+ અંક) *',
+                prefixIcon: Icons.lock_outline_rounded,
+                accent: widget.accentColor,
+              ).copyWith(
+                suffixIcon: IconButton(
+                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 20),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accentColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: _loading ? null : _registerDriver,
-            child: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                  )
-                : const Text('Register Driver (નોંધણી કરો)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          ),
+        AppDesign.primaryButton(
+          label: 'Register Driver (નોંધણી કરો)',
+          color: widget.accentColor,
+          icon: Icons.how_to_reg_rounded,
+          loading: _loading,
+          onPressed: _registerDriver,
         ),
       ],
     );
@@ -1007,66 +1044,68 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextField(
-          controller: _adminNameController,
-          decoration: const InputDecoration(
-            labelText: 'Full Name (પૂરું નામ) *',
-            prefixIcon: Icon(Icons.person_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _adminEmailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Email Address (ઈમેલ) (વૈકલ્પિક)',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _adminPhoneController,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: 'Phone Number (મોબાઈલ) *',
-            prefixIcon: Icon(Icons.phone_outlined),
-            border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-          ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _adminPasswordController,
-          obscureText: _obscurePin,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: 'Password / PIN (૬+ અંક) *',
-            prefixIcon: const Icon(Icons.lock_outline),
-            border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-            suffixIcon: IconButton(
-              icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-              onPressed: () => setState(() => _obscurePin = !_obscurePin),
+        PremiumFormSection(
+          title: 'Super Admin Setup',
+          icon: Icons.admin_panel_settings_outlined,
+          accent: widget.accentColor,
+          children: [
+            TextField(
+              controller: _adminNameController,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Full Name (પૂરું નામ) *',
+                prefixIcon: Icons.person_outlined,
+                accent: widget.accentColor,
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          height: 50,
-          child: ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accentColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _adminEmailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Email Address (ઈમેલ) (વૈકલ્પિક)',
+                prefixIcon: Icons.email_outlined,
+                accent: widget.accentColor,
+              ),
             ),
-            onPressed: _loading ? null : _registerAdmin,
-            child: _loading
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                  )
-                : const Text('Register Admin (નોંધણી)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _adminPhoneController,
+              keyboardType: TextInputType.phone,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Phone Number (મોબાઈલ) *',
+                prefixIcon: Icons.phone_outlined,
+                accent: widget.accentColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _adminPasswordController,
+              obscureText: _obscurePin,
+              keyboardType: TextInputType.number,
+              decoration: premiumInputDecoration(
+                context,
+                label: 'Password / PIN (૬+ અંક) *',
+                prefixIcon: Icons.lock_outline_rounded,
+                accent: widget.accentColor,
+              ).copyWith(
+                suffixIcon: IconButton(
+                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
+                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        AppDesign.primaryButton(
+          label: 'Register Admin (નોંધણી)',
+          color: widget.accentColor,
+          icon: Icons.shield_outlined,
+          loading: _loading,
+          onPressed: _registerAdmin,
         ),
       ],
     );

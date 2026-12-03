@@ -4,10 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'passenger_scan_screen.dart';
@@ -23,6 +23,8 @@ class DriverValidatorScreen extends StatefulWidget {
 
 class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
   final MobileScannerController _scannerController = MobileScannerController();
+  final Map<String, Ticket> _manifestByTicketId = {};
+  late final Stream<List<Ticket>> _manifestStream;
   bool _isProcessing = false;
   Timer? _overlayTimer;
 
@@ -31,6 +33,14 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
   String? _statusMessage;
   String? _passengerName;
   String? _seatNumber;
+
+  @override
+  void initState() {
+    super.initState();
+    _manifestStream = _isTesting
+        ? Stream<List<Ticket>>.empty()
+        : FirestoreService.instance.watchTripTickets(widget.tripId);
+  }
 
   @override
   void dispose() {
@@ -76,27 +86,22 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
         throw const FormatException('ખોટી ટિકિટ!');
       }
 
-      // 2. Fetch ticket details from Firestore
+      // 2. Validate ticket using active trip manifest cache first (saves extra Firestore reads per scan!)
       String passengerName = 'Unknown Passenger';
       String seatNumber = 'N/A';
       String ticketTripId = '';
       bool isAlreadyScanned = false;
 
       if (!_isTesting) {
-        final ticketSnap = await FirestoreService.database
-            .collection('tickets')
-            .doc(ticketId)
-            .get();
-
-        if (!ticketSnap.exists || ticketSnap.data() == null) {
+        final ticket = _manifestByTicketId[ticketId] ??
+            await FirestoreService.instance.getTicket(ticketId, forceRefresh: true);
+        if (ticket == null) {
           throw Exception('ખોટી ટિકિટ!');
         }
-
-        final ticketMap = ticketSnap.data()!;
-        passengerName = ticketMap['passengerName'] ?? 'Passenger';
-        seatNumber = ticketMap['seatNumber'] ?? 'N/A';
-        ticketTripId = ticketMap['tripId'] ?? '';
-        isAlreadyScanned = ticketMap['isScanned'] ?? false;
+        passengerName = ticket.passengerName;
+        seatNumber = ticket.seatNumber;
+        ticketTripId = ticket.tripId;
+        isAlreadyScanned = ticket.isScanned;
       } else {
         // Mock validations inside test environments
         ticketTripId = tripId;
@@ -120,12 +125,9 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
         throw Exception('ટિકિટ ઓલરેડી વપરાયેલી છે!');
       }
 
-      // 4. Mark checked-in true in Firestore
+      // 4. Mark checked-in true in Firestore & update manifest cache
       if (!_isTesting) {
-        await FirestoreService.database
-            .collection('tickets')
-            .doc(ticketId)
-            .update({'isScanned': true});
+        await FirestoreService.instance.markTicketScanned(ticketId);
       }
 
       // 5. Emit Pleasant Auditory Cue & Haptics (Bypassed during tests)
@@ -175,23 +177,22 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Stream of boarding tally count
+    // Single live trip manifest stream shared for both tally counter and zero-read QR checks.
     final Stream<List<int>> tallyStream = _isTesting
         ? Stream.value([2, 5])
-        : FirestoreService.database
-            .collection('tickets')
-            .where('tripId', isEqualTo: widget.tripId)
-            .snapshots()
-            .map((snap) {
-            final total = snap.docs.length;
-            final scanned = snap.docs.where((doc) => doc.data()['isScanned'] == true).length;
+        : _manifestStream.map((tickets) {
+            _manifestByTicketId
+              ..clear()
+              ..addEntries(tickets.map((t) => MapEntry(t.id, t)));
+            final total = tickets.length;
+            final scanned = tickets.where((t) => t.isScanned).length;
             return [scanned, total];
           });
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppDesign.obsidian,
       appBar: AppBar(
-        title: const Text('Boarding Verification', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text('Boarding Verification', style: TextStyle(fontWeight: FontWeight.w800)),
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,
@@ -342,11 +343,10 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
               right: 20,
               child: Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.7),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: Colors.white12),
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                  decoration: AppDesign.darkGlassDecoration(
+                    borderColor: Colors.white.withValues(alpha: 0.16),
+                    radius: 999,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,

@@ -30,7 +30,12 @@ class AuthState {
 }
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
-  AuthBloc() : super(AuthState.initial()) {
+  AuthBloc({AuthUserSession? initialSession})
+      : super(
+          initialSession != null
+              ? AuthState(isAuthenticated: true, session: initialSession)
+              : AuthState.initial(),
+        ) {
     on<AuthLoginRequested>((event, emit) {
       emit(AuthState(isAuthenticated: true, session: event.session));
     });

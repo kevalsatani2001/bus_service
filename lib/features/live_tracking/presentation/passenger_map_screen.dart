@@ -11,6 +11,8 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/eta_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/bus_photo_image.dart';
 
 class PassengerMapScreen extends StatefulWidget {
   final String tripId;
@@ -114,9 +116,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       startDateTime: DateTime.now(),
     );
 
-    final bus = (await fs.getBuses(trip.tenantId))
-            .where((b) => b.id == trip.busId)
-            .firstOrNull ??
+    final bus = (await fs.getBus(trip.busId)) ??
         SeedDataService.defaultBuses.first;
     final driver = (await fs.getStaffById(trip.driverId)) ??
         SeedDataService.defaultStaff.firstWhere((s) => s.role == UserRole.driver);
@@ -298,8 +298,12 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       return;
     }
     final uri = Uri.parse('tel:${phone.replaceAll(' ', '')}');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Call failed: $phone')));
+      }
     }
   }
 
@@ -310,63 +314,34 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         'ઉતરવાનું: $drop\n'
         'ETA: $_etaText\n'
         'લાઇવ જોવા: $_trackingUrl';
-    final uri = Uri.parse('https://wa.me/?text=${Uri.encodeComponent(message)}');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final encoded = Uri.encodeComponent(message);
+    var launched = false;
+    if (!kIsWeb) {
+      try {
+        launched = await launchUrl(
+          Uri.parse('whatsapp://send?text=$encoded'),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
+    if (!launched) {
+      try {
+        launched = await launchUrl(
+          Uri.parse('https://wa.me/?text=$encoded'),
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {}
+    }
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open WhatsApp on this device')),
+      );
     }
   }
 
   void _showBusGallery() {
     if (_bus == null) return;
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.6,
-        maxChildSize: 0.9,
-        builder: (_, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.all(20),
-          children: [
-            const Text('Bus Gallery (બસ ફોટો)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 16),
-            if (_bus!.exteriorPhotoUrl.isNotEmpty) ...[
-              const Text('Exterior', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(_bus!.exteriorPhotoUrl, height: 160, width: double.infinity, fit: BoxFit.cover),
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (_bus!.interiorPhotoUrl.isNotEmpty) ...[
-              const Text('Interior / Cleanliness', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.network(_bus!.interiorPhotoUrl, height: 160, width: double.infinity, fit: BoxFit.cover),
-              ),
-              const SizedBox(height: 16),
-            ],
-            if (_bus!.berthPhotoUrls.isNotEmpty) ...[
-              const Text('Sleeper Berths', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              ..._bus!.berthPhotoUrls.map((url) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(url, height: 120, width: double.infinity, fit: BoxFit.cover),
-                    ),
-                  )),
-            ],
-          ],
-        ),
-      ),
-    );
+    showBusPhotoGallerySheet(context, _bus!);
   }
 
   Widget _buildStopTimeline() {
@@ -407,47 +382,93 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           };
 
           return Container(
-            width: 96,
-            margin: const EdgeInsets.only(right: 8),
+            width: 102,
+            margin: const EdgeInsets.only(right: 6),
             child: Column(
               children: [
-                status == StopStatus.current
-                    ? const BlinkingActiveStop(color: Colors.red)
-                    : Icon(
-                        status == StopStatus.passed
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: color,
-                        size: 22,
-                      ),
-                const SizedBox(height: 4),
+                SizedBox(
+                  height: 28,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (i > 0)
+                        Positioned(
+                          left: 0,
+                          right: 51,
+                          child: Container(
+                            height: 2.5,
+                            color: status == StopStatus.passed || status == StopStatus.current
+                                ? AppDesign.emerald.withValues(alpha: 0.6)
+                                : AppDesign.border,
+                          ),
+                        ),
+                      if (i < predictions.length - 1)
+                        Positioned(
+                          left: 51,
+                          right: 0,
+                          child: Container(
+                            height: 2.5,
+                            color: status == StopStatus.passed
+                                ? AppDesign.emerald.withValues(alpha: 0.6)
+                                : AppDesign.border,
+                          ),
+                        ),
+                      status == StopStatus.current
+                          ? const BlinkingActiveStop(color: Colors.red)
+                          : Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: status == StopStatus.passed
+                                    ? AppDesign.emerald.withValues(alpha: 0.14)
+                                    : Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: status == StopStatus.passed
+                                      ? AppDesign.emerald
+                                      : AppDesign.border,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Icon(
+                                status == StopStatus.passed
+                                    ? Icons.check_rounded
+                                    : Icons.circle,
+                                color: color,
+                                size: status == StopStatus.passed ? 13 : 6,
+                              ),
+                            ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 5),
                 Text(
                   stop.nameGuj,
                   style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: status == StopStatus.current ? FontWeight.bold : FontWeight.w600,
-                    color: status == StopStatus.current ? Colors.red.shade800 : Colors.black87,
+                    fontSize: 10,
+                    fontWeight: status == StopStatus.current ? FontWeight.w800 : FontWeight.w600,
+                    color: status == StopStatus.current ? Colors.red.shade800 : AppDesign.ink,
                   ),
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
                   decoration: BoxDecoration(
                     color: status == StopStatus.current
                         ? Colors.red.shade50
                         : status == StopStatus.passed
                             ? Colors.green.shade50
-                            : _primaryColor.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(8),
+                            : _primaryColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     timeLabel,
                     style: TextStyle(
                       fontSize: 9,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                       color: status == StopStatus.current
                           ? Colors.red.shade700
                           : status == StopStatus.passed
@@ -575,8 +596,13 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           polylines: [
                             Polyline(
                               points: polylinePoints,
-                              color: _primaryColor.withOpacity(0.5),
-                              strokeWidth: 5.0,
+                              color: Colors.white.withValues(alpha: 0.9),
+                              strokeWidth: 7.5,
+                            ),
+                            Polyline(
+                              points: polylinePoints,
+                              color: _primaryColor.withValues(alpha: 0.85),
+                              strokeWidth: 4.5,
                             ),
                           ],
                         ),
@@ -586,21 +612,39 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                             if (_currentPosition != null && !_isGpsLost)
                               Marker(
                                 point: interpolatedPos,
-                                width: 50,
-                                height: 50,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: _primaryColor,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.white, width: 2.5),
-                                    boxShadow: const [
-                                      BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.directions_bus,
-                                    color: Colors.white,
-                                    size: 22,
+                                width: 62,
+                                height: 62,
+                                child: Center(
+                                  child: Container(
+                                    width: 54,
+                                    height: 54,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _primaryColor.withValues(alpha: 0.18),
+                                    ),
+                                    child: Center(
+                                      child: Container(
+                                        width: 40,
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          gradient: AppDesign.heroGradient(_primaryColor),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.white, width: 2.5),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: _primaryColor.withValues(alpha: 0.45),
+                                              blurRadius: 12,
+                                              offset: const Offset(0, 4),
+                                            ),
+                                          ],
+                                        ),
+                                        child: const Icon(
+                                          Icons.directions_bus_rounded,
+                                          color: Colors.white,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -681,37 +725,43 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             ),
     };
 
+    final dark = AppDesign.isDark(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.96),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.10),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: dark
+          ? AppDesign.darkGlassDecoration(radius: 20)
+          : AppDesign.glassLightDecoration(radius: 20),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: _primaryColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.radar, color: _primaryColor, size: 20),
+          AppDesign.glowingIconBox(
+            icon: Icons.radar_rounded,
+            color: _primaryColor,
+            size: 40,
+            iconSize: 20,
+            radius: 12,
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(headerTitle, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF0F172A)), overflow: TextOverflow.ellipsis),
-                Text('Trip: ${widget.tripId}', style: TextStyle(color: Colors.grey.shade600, fontSize: 11, fontWeight: FontWeight.w600)),
+                Text(
+                  headerTitle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                    color: dark ? Colors.white : AppDesign.ink,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  'Trip: ${widget.tripId}',
+                  style: TextStyle(
+                    color: dark ? Colors.white70 : AppDesign.inkMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
             ),
           ),
@@ -741,7 +791,16 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
               borderRadius: BorderRadius.circular(999),
               border: Border.all(color: badgeFg.withValues(alpha: 0.25)),
             ),
-            child: Text(badgeText, style: TextStyle(color: badgeFg, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (phase == TripTrackingPhase.live && !_isGpsLost) ...[
+                  AppDesign.liveDot(color: badgeFg, size: 6),
+                  const SizedBox(width: 5),
+                ],
+                Text(badgeText, style: TextStyle(color: badgeFg, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+              ],
+            ),
           ),
         ],
       ),
@@ -854,9 +913,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       builder: (context, scrollController) {
         return Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.98),
+            color: AppDesign.surfaceOf(context).withValues(alpha: 0.97),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 20, offset: const Offset(0, -4))],
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 20, offset: const Offset(0, -4))],
           ),
           child: SingleChildScrollView(
             controller: scrollController,
@@ -976,26 +1035,27 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                 Row(
                   children: [
                     Expanded(child: _crewTile(_driverName, 'Driver', _driverPhone)),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(child: _crewTile(_conductorName, 'Conductor', _conductorPhone)),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.photo_library, size: 18),
-                        label: const Text('Bus Photos', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                        icon: const Icon(Icons.photo_library_outlined, size: 17),
+                        label: const Text('Bus Photos', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
                         onPressed: _showBusGallery,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.white),
-                        icon: const Icon(Icons.share, size: 18),
-                        label: const Text('Share Live Link', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                      child: AppDesign.primaryButton(
+                        label: 'Share Live Link',
+                        color: const Color(0xFF16A34A),
+                        icon: Icons.share_rounded,
+                        height: 46,
                         onPressed: _shareWhatsApp,
                       ),
                     ),
@@ -1010,24 +1070,40 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Widget _crewTile(String name, String role, String phone) {
-    return Row(
-      children: [
-        CircleAvatar(radius: 18, backgroundColor: _primaryColor.withOpacity(0.1), child: Icon(Icons.person, color: _primaryColor, size: 18)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), overflow: TextOverflow.ellipsis),
-              Text(role, style: const TextStyle(color: Colors.grey, fontSize: 11)),
-            ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppDesign.surfaceSubtle,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppDesign.border),
+      ),
+      child: Row(
+        children: [
+          AppDesign.iconBadge(icon: Icons.person_rounded, color: _primaryColor, size: 34, iconSize: 17, radius: 10),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppDesign.ink), overflow: TextOverflow.ellipsis),
+                Text(role, style: const TextStyle(color: AppDesign.inkMuted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+              ],
+            ),
           ),
-        ),
-        IconButton(
-          icon: const Icon(Icons.phone_in_talk, color: Colors.green, size: 20),
-          onPressed: () => _callPhone(phone, role),
-        ),
-      ],
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () => _callPhone(phone, role),
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: AppDesign.emerald.withValues(alpha: 0.14),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.phone_in_talk_rounded, color: Color(0xFF047857), size: 16),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

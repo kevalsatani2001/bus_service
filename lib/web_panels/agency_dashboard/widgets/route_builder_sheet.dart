@@ -492,87 +492,128 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final isWide = size.width >= 820;
+    final border = AppDesign.borderOf(context);
 
-    return Dialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isWide ? 28 : 10,
-        vertical: isWide ? 24 : 16,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: 1120,
-          maxHeight: size.height * 0.92,
-        ),
-        child: Column(
-          children: [
-            _buildHeader(),
-            Expanded(
-              child: isWide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SizedBox(
-                          width: 440,
-                          child: _buildScrollableControlsAndStops(),
-                        ),
-                        VerticalDivider(width: 1, color: Colors.grey.shade200),
-                        Expanded(child: _buildMapPanel()),
-                      ],
-                    )
-                  : _buildScrollableControlsAndStops(
-                      headerMap: SizedBox(
-                        height: 260,
-                        child: _buildMapPanel(),
+    return Scaffold(
+      backgroundColor: AppDesign.canvasOf(context),
+      body: Column(
+        children: [
+          _buildHeader(),
+          Expanded(
+            child: isWide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        width: 440,
+                        child: _buildScrollableControlsAndStops(),
                       ),
+                      VerticalDivider(width: 1, color: border),
+                      Expanded(child: _buildMapPanel()),
+                    ],
+                  )
+                : _buildScrollableControlsAndStops(
+                    headerMap: SizedBox(
+                      height: 280,
+                      child: _buildMapPanel(),
                     ),
-            ),
-            _buildFooter(),
-          ],
-        ),
+                  ),
+          ),
+          _buildFooter(),
+        ],
       ),
     );
   }
 
   Widget _buildHeader() {
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(
-        gradient: AppDesign.heroGradient(widget.themeColor),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: AppDesign.obsidianHeroDecoration(
+        accent: widget.themeColor,
+        borderRadius: BorderRadius.zero,
       ),
-      child: Row(
+      child: Stack(
         children: [
-          const Icon(Icons.alt_route_rounded, color: Colors.white),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.initialRoute != null
-                      ? 'Edit Bus Route & Stops'
-                      : 'Dynamic Bus Route & Stop Builder',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  'Search cities or tap map to auto-detect highway stops & arrival timings',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.88),
-                    fontSize: 11.5,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+          Positioned(
+            right: -28,
+            top: -28,
+            child: AppDesign.ambientOrb(
+              color: widget.themeColor,
+              size: 165,
             ),
           ),
-          IconButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close, color: Colors.white),
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                isWide ? 24 : 14,
+                12,
+                isWide ? 24 : 14,
+                16,
+              ),
+              child: Row(
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: _saving ? null : () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        color: Colors.white,
+                        size: 17,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  AppDesign.glowingIconBox(
+                    icon: Icons.alt_route_rounded,
+                    color: widget.themeColor,
+                    size: 44,
+                    iconSize: 22,
+                    radius: 14,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.initialRoute != null
+                              ? 'Edit Bus Route & Stops'
+                              : 'Dynamic Bus Route & Stop Builder',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Search cities or tap map to auto-detect highway stops & arrival timings',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.78),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -1690,42 +1731,57 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Widget _buildFooter() {
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    final border = AppDesign.borderOf(context);
+    final dark = AppDesign.isDark(context);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
-        border: Border(top: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          const SizedBox(width: 10),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.themeColor,
-              foregroundColor: Colors.white,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
-            ),
-            onPressed: _saving ? null : _saveRoute,
-            icon: _saving
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.save_outlined, size: 18),
-            label: Text(_saving ? 'Saving Route...' : 'Save Route'),
+        color: AppDesign.surfaceOf(context),
+        border: Border(top: BorderSide(color: border)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.32 : 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
           ),
         ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(isWide ? 24 : 16, 12, isWide ? 24 : 16, 12),
+          child: Row(
+            children: [
+              OutlinedButton(
+                onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppDesign.inkMutedOf(context),
+                  side: BorderSide(color: border, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                ),
+                child: const Text(
+                  'Cancel',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AppDesign.primaryButton(
+                  label: _saving ? 'Saving Route...' : 'Save Route',
+                  color: widget.themeColor,
+                  icon: Icons.save_outlined,
+                  loading: _saving,
+                  height: 48,
+                  onPressed: _saving ? null : _saveRoute,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 
 /// A clean UI overlay wrapper for the Driver Screen.
@@ -47,38 +48,17 @@ class DriverControlPanel extends StatelessWidget {
                     return Container(
                       margin: const EdgeInsets.all(16),
                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0B1120),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: isActive ? const Color(0xFF22C55E).withValues(alpha: 0.55) : Colors.white.withValues(alpha: 0.14),
-                          width: 1.4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: 22,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
+                      decoration: AppDesign.darkGlassDecoration(
+                        borderColor: isActive
+                            ? AppDesign.emerald.withValues(alpha: 0.6)
+                            : Colors.white.withValues(alpha: 0.16),
+                        radius: 24,
                       ),
                       child: Row(
                         children: [
-                            Container(
-                              width: 12,
-                              height: 12,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isActive ? const Color(0xFF22C55E) : Colors.grey.shade500,
-                                boxShadow: [
-                                  if (isActive)
-                                    BoxShadow(
-                                      color: const Color(0xFF22C55E).withValues(alpha: 0.65),
-                                      blurRadius: 10,
-                                      spreadRadius: 2,
-                                    ),
-                                ],
-                              ),
+                            AppDesign.liveDot(
+                              color: isActive ? AppDesign.emerald : Colors.grey.shade500,
+                              size: 11,
                             ),
                             const SizedBox(width: 12),
                             Expanded(

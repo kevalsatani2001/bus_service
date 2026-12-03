@@ -19,5 +19,69 @@ void main() {
         // Catch platform missing channel exceptions to ensure tests don't break on local builds.
       }
     });
+
+    test('shouldPushGpsUpdate throttles stationary bus updates to save RTDB writes', () {
+      final baseTime = DateTime(2026, 12, 3, 10, 0, 0);
+
+      // Initial push always sends
+      expect(
+        DriverTrackingService.shouldPushGpsUpdate(
+          tripId: 'TR001',
+          lat: 21.2294,
+          lng: 72.8258,
+          speedKmh: 0.0,
+          now: baseTime,
+        ),
+        isTrue,
+      );
+
+      // Stationary (< 15m, speed 0) within 10s -> throttled (skipped)
+      expect(
+        DriverTrackingService.shouldPushGpsUpdate(
+          tripId: 'TR001',
+          lat: 21.22942,
+          lng: 72.82581,
+          speedKmh: 0.4,
+          now: baseTime.add(const Duration(seconds: 10)),
+          lastTripId: 'TR001',
+          lastLat: 21.2294,
+          lastLng: 72.8258,
+          lastPushAt: baseTime,
+        ),
+        isFalse,
+      );
+
+      // Stationary after 30s -> heartbeat allowed
+      expect(
+        DriverTrackingService.shouldPushGpsUpdate(
+          tripId: 'TR001',
+          lat: 21.22941,
+          lng: 72.82580,
+          speedKmh: 0.0,
+          now: baseTime.add(const Duration(seconds: 30)),
+          lastTripId: 'TR001',
+          lastLat: 21.2294,
+          lastLng: 72.8258,
+          lastPushAt: baseTime,
+        ),
+        isTrue,
+      );
+
+      // Moving (> 3 km/h or >= 15m) within 6s -> pushes immediately
+      expect(
+        DriverTrackingService.shouldPushGpsUpdate(
+          tripId: 'TR001',
+          lat: 21.2310,
+          lng: 72.8270,
+          speedKmh: 45.0,
+          now: baseTime.add(const Duration(seconds: 6)),
+          lastTripId: 'TR001',
+          lastLat: 21.2294,
+          lastLng: 72.8258,
+          lastPushAt: baseTime,
+        ),
+        isTrue,
+      );
+    });
   });
 }

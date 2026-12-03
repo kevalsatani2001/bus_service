@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bus_service/core/models/bus.dart';
 import 'package:bus_service/features/seat_layout/widgets/sleeper_layout.dart';
 
 void main() {
@@ -106,5 +107,39 @@ void main() {
     // Single berth L1 on Left, paired Double berths L2 & L3 on Right
     expect(l1Center.dx, lessThan(l2Center.dx));
     expect(l2Center.dx, lessThan(l3Center.dx));
+  });
+
+  testWidgets('SleeperLayout renders 2x2 Seater Coach when layoutType is seater and blocks booked S2',
+      (WidgetTester tester) async {
+    String selectedSeat = '';
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SleeperLayout(
+            layoutType: BusLayoutType.seater,
+            totalSeaterSeats: 20,
+            bookedSeats: const ['S2'],
+            onSeatSelected: (seat) {
+              selectedSeat = seat;
+            },
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('2x2 Push-Back Seater Coach'), findsOneWidget);
+    expect(find.text('S1'), findsOneWidget);
+    expect(find.text('S20'), findsOneWidget);
+    expect(find.text('L1'), findsNothing);
+
+    await tester.tap(find.text('S2'));
+    await tester.pumpAndSettle();
+    expect(selectedSeat, isEmpty);
+
+    await tester.tap(find.text('S1'));
+    await tester.pumpAndSettle();
+    expect(selectedSeat, equals('S1'));
   });
 }

@@ -96,6 +96,45 @@ class AuthService {
     return session;
   }
 
+  /// Restores an existing FirebaseAuth session on web refresh (F5) or app restart
+  /// using Smart TTL cached staff/tenant lookups (minimal Firestore cost).
+  Future<AuthUserSession?> restoreSession() async {
+    final isTesting = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+    if (isTesting) return null;
+    try {
+      var user = FirebaseAuth.instance.currentUser;
+      user ??= await FirebaseAuth.instance
+          .authStateChanges()
+          .first
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
+      if (user == null) return null;
+
+      final staff = await FirestoreService.instance.getStaffById(user.uid);
+      if (staff == null) return null;
+
+      if (staff.role != UserRole.admin && staff.tenantId.isNotEmpty) {
+        final tenant = await FirestoreService.instance.getTenant(staff.tenantId);
+        if (tenant != null &&
+            (tenant.status == 'pending' ||
+                !tenant.isActive ||
+                tenant.status == 'blocked')) {
+          await FirebaseAuth.instance.signOut();
+          return null;
+        }
+      }
+
+      return AuthUserSession(
+        uid: staff.uid,
+        name: staff.name,
+        phone: staff.phone,
+        role: staff.role,
+        tenantId: staff.tenantId,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   String _normalizePhone(String phone) {
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length >= 10) {

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
@@ -76,22 +75,17 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
         throw const FormatException('Invalid QR code payload structure');
       }
 
-      // 2. Fetch Tenant branding configs from Firestore
-      String themeColorHex = '#3F51B5'; // Default indigo color hex
+      // 2. Fetch Tenant branding configs using cached FirestoreService
+      String themeColorHex = '#3F51B5';
       String? logoUrl;
       String tenantName = 'Multi-Tenant Agency';
 
       if (!_isTesting) {
-        final doc = await FirestoreService.database
-            .collection('agencies')
-            .doc(tenantId)
-            .get();
-
-        if (doc.exists && doc.data() != null) {
-          final data = doc.data()!;
-          themeColorHex = data['themeColor'] ?? '#3F51B5';
-          logoUrl = data['logoUrl'];
-          tenantName = data['name'] ?? 'Travel Agency';
+        final tenant = await FirestoreService.instance.getTenant(tenantId);
+        if (tenant != null) {
+          themeColorHex = tenant.themeColorHex.isNotEmpty ? tenant.themeColorHex : '#3F51B5';
+          logoUrl = tenant.logoUrl;
+          tenantName = tenant.name;
         }
       } else {
         // Mock configurations for unit testing environment
@@ -147,41 +141,21 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       String tenantName = 'Multi-Tenant Agency';
 
       if (!_isTesting) {
-        // Query ticket document (with uppercase fallback for e.g. tick-1042 -> TICK-1042)
-        var ticketDoc = await FirestoreService.database
-            .collection('tickets')
-            .doc(resolvedTicketId)
-            .get();
-
-        if ((!ticketDoc.exists || ticketDoc.data() == null) &&
-            resolvedTicketId != resolvedTicketId.toUpperCase()) {
-          final upper = resolvedTicketId.toUpperCase();
-          final upperDoc = await FirestoreService.database
-              .collection('tickets')
-              .doc(upper)
-              .get();
-          if (upperDoc.exists && upperDoc.data() != null) {
-            ticketDoc = upperDoc;
-            resolvedTicketId = upper;
-          }
-        }
-
-        if (!ticketDoc.exists || ticketDoc.data() == null) {
+        final ticket = await FirestoreService.instance.getTicket(
+          resolvedTicketId,
+          tryUppercaseFallback: true,
+        );
+        if (ticket == null) {
           throw Exception('Ticket "$resolvedTicketId" not found in database');
         }
+        resolvedTicketId = ticket.id;
+        tenantId = ticket.tenantId;
 
-        tenantId = ticketDoc.data()!['tenantId'] as String? ?? '';
-
-        final agencyDoc = await FirestoreService.database
-            .collection('agencies')
-            .doc(tenantId)
-            .get();
-
-        if (agencyDoc.exists && agencyDoc.data() != null) {
-          final data = agencyDoc.data()!;
-          themeColorHex = data['themeColor'] ?? data['themeColorHex'] ?? '#3F51B5';
-          logoUrl = data['logoUrl'];
-          tenantName = data['name'] ?? 'Travel Agency';
+        final tenant = await FirestoreService.instance.getTenant(tenantId);
+        if (tenant != null) {
+          themeColorHex = tenant.themeColorHex.isNotEmpty ? tenant.themeColorHex : '#3F51B5';
+          logoUrl = tenant.logoUrl;
+          tenantName = tenant.name;
         }
       } else {
         if (resolvedTicketId == 'TCK-MOCK-999') {
@@ -225,9 +199,14 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
     final cutOut = math.min(size.width * 0.68, size.height * 0.36);
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppDesign.obsidian,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Scan QR Ticket', style: TextStyle(fontWeight: FontWeight.bold)),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+        ),
+        title: const Text('Scan QR Ticket', style: TextStyle(fontWeight: FontWeight.w800)),
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,

@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_booking_form.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_pdf_builder.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_print_data.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -237,5 +239,95 @@ void main() {
       final booked = await FirestoreService.instance.getBookedSeats('TR_MULTI');
       expect(booked, containsAll(['L1', 'L2', 'U5']));
     });
+  });
+
+  test('TicketPdfBuilder generates valid PDF containing QR and clickable live track URI link', () async {
+    const data = TicketPrintData(
+      ticketId: 'TICK-9042',
+      passengerName: 'Rameshbhai Patel',
+      passengerPhone: '9876543210',
+      whatsappPhone: '9988776655',
+      seatNumber: 'L1, L2',
+      tripId: 'TR001',
+      boardingPoint: 'વરાછા',
+      dropPoint: 'ધારી',
+      trackingUrl: 'https://building-guard-app.web.app/track.html?ticket=TICK-9042',
+      qrData: 'https://building-guard-app.web.app/track.html?ticket=TICK-9042',
+      agencyName: 'Patel Travels',
+      busNumber: 'GJ-05-BT-9999',
+      routeName: 'Surat -> Dhari',
+      departureTimeLabel: '03/12 8:30 PM',
+      boardingTimeLabel: '8:45 PM',
+    );
+
+    final bytes = await TicketPdfBuilder.buildPdf(data);
+    expect(bytes.length, greaterThan(500));
+    final pdfHeader = String.fromCharCodes(bytes.take(5));
+    expect(pdfHeader, '%PDF-');
+    // Embedded URI link annotation for direct tap-to-track inside PDF
+    final pdfBody = String.fromCharCodes(bytes);
+    expect(pdfBody, contains('https://building-guard-app.web.app/track.html?ticket=TICK-9042'));
+  });
+
+  testWidgets('TicketBookingForm allows alternate WhatsApp number and shows PDF + WA options in dialog',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1024, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: TicketBookingForm(tenantId: 'T1', agencyName: 'Patel Travels'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Select Scheduled Trip Route'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Live').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Choose boarding stop'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('અડાજણ').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('Stops after'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('બારડોલી').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Passenger Name (પેસેન્જર નામ)'),
+      'Kishorbhai',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Phone Number (મોબાઇલ)'),
+      '9111222333',
+    );
+    await tester.pumpAndSettle();
+
+    // Toggle alternate WhatsApp number
+    await tester.tap(find.textContaining('Different WhatsApp Number?'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Alternate WhatsApp Number (અલગ WhatsApp નંબર)'),
+      '9444555666',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('L3'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Confirm Seat & Book Ticket'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Seat & Book Ticket'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ticket Booked Successfully!'), findsOneWidget);
+    expect(find.text('Download / Share PDF'), findsOneWidget);
+    expect(find.text('9444555666'), findsOneWidget);
   });
 }

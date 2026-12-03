@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
@@ -7,6 +8,7 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 import 'package:bus_service/features/live_tracking/presentation/driver_control_panel.dart';
 import 'package:bus_service/features/live_tracking/presentation/passenger_map_screen.dart';
@@ -20,301 +22,439 @@ class PassengerHomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeColor = context.watch<ThemeBloc>().state.themeColor;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isWide = screenW >= 860;
 
-    return Scaffold(
-      backgroundColor: AppDesign.canvas,
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF0B1120), Color(0xFF172036)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppDesign.canvasOf(context),
+        body: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0A0F1E),
+                  border: Border(bottom: BorderSide(color: Color(0xFF1A2238))),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      isWide ? 32 : 22,
+                      isWide ? 20 : 14,
+                      isWide ? 32 : 22,
+                      isWide ? 32 : 26,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: isWide ? 980 : 560),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AppDesign.liveDot(color: AppDesign.emerald, size: 7),
+                                      const SizedBox(width: 8),
+                                      const Flexible(
+                                        child: Text(
+                                          'LIVE TRANSIT PLATFORM',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Color(0xFF94A3B8),
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 1.4,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const ThemeModeButton(onDarkSurface: true, compact: true),
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.07),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                                      ),
+                                      child: const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            FadeSlideEntrance(
+                              offsetY: 10,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xFF22C55E),
-                                      shape: BoxShape.circle,
+                                  const Text(
+                                    'Bus SaaS Hub',
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                      height: 1.1,
+                                      letterSpacing: -0.7,
                                     ),
                                   ),
-                                  const SizedBox(width: 7),
+                                  const SizedBox(height: 6),
                                   const Text(
-                                    'LIVE TRANSIT NETWORK',
+                                    'Live GPS tracking, smart routes & digital QR memo portal.',
                                     style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 1.0,
+                                      color: Color(0xFF94A3B8),
+                                      fontSize: 13.5,
+                                      height: 1.4,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: themeColor.withValues(alpha: 0.22),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: themeColor.withValues(alpha: 0.45)),
-                              ),
-                              child: const Icon(Icons.directions_bus_filled_rounded, color: Colors.white, size: 22),
-                            ),
                           ],
                         ),
-                        const SizedBox(height: 18),
-                        const Text(
-                          'Bus SaaS Hub',
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            letterSpacing: -0.6,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Live bus tracking, dynamic routes & QR ticket platform — tamari role select karo.',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.72),
-                            fontSize: 13.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Featured dark-gradient Passenger card
-                      Container(
-                        decoration: BoxDecoration(
-                          gradient: AppDesign.heroGradient(themeColor),
-                          borderRadius: BorderRadius.circular(24),
-                          boxShadow: [
-                            BoxShadow(
-                              color: themeColor.withValues(alpha: 0.26),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(24),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(24),
-                            onTap: () => context.go('/passenger/scan'),
-                            child: Padding(
-                              padding: const EdgeInsets.all(20),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 54,
-                                    height: 54,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(alpha: 0.18),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
-                                    ),
-                                    child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 28),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  isWide ? 32 : 18,
+                  isWide ? 28 : 20,
+                  isWide ? 32 : 18,
+                  36,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: isWide ? 980 : 560),
+                    child: Builder(
+                      builder: (context) {
+                        final passengerCard = FadeSlideEntrance(
+                          delay: const Duration(milliseconds: 70),
+                          offsetY: 16,
+                          child: TactilePress(
+                            pressedScale: 0.98,
+                            child: Container(
+                              decoration: AppDesign.cardDecorationOf(
+                                context,
+                                radius: 20,
+                                shadowColor: themeColor,
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(20),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(20),
+                                  onTap: () => context.go('/passenger/scan'),
+                                  child: Padding(
+                                    padding: EdgeInsets.all(isWide ? 22 : 18),
+                                    child: Row(
                                       children: [
-                                        const Text(
-                                          'NO LOGIN NEEDED',
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 1.0,
+                                        Container(
+                                          width: 50,
+                                          height: 50,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF0A0F1E),
+                                            borderRadius: BorderRadius.circular(14),
+                                          ),
+                                          child: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 24),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(0xFFECFDF5),
+                                                      borderRadius: BorderRadius.circular(6),
+                                                    ),
+                                                    child: const Text(
+                                                      'NO LOGIN NEEDED',
+                                                      style: TextStyle(
+                                                        color: Color(0xFF059669),
+                                                        fontSize: 9.5,
+                                                        fontWeight: FontWeight.w800,
+                                                        letterSpacing: 0.6,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 5),
+                                              Text(
+                                                'Passenger Portal',
+                                                style: TextStyle(
+                                                  color: AppDesign.inkOf(context),
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -0.3,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                'QR scan kari live bus track karo',
+                                                style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.5),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(height: 3),
-                                        const Text(
-                                          'Passenger Portal',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w800,
+                                        const SizedBox(width: 10),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                                          decoration: BoxDecoration(
+                                            color: themeColor,
+                                            borderRadius: BorderRadius.circular(12),
                                           ),
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          'QR scan kari live bus track karo (login nathi joie)',
-                                          style: TextStyle(color: Colors.white.withValues(alpha: 0.88), fontSize: 12),
+                                          child: const Icon(Icons.arrow_forward_rounded, size: 18, color: Colors.white),
                                         ),
                                       ],
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(Icons.arrow_forward_rounded, size: 18, color: themeColor),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      const Padding(
-                        padding: EdgeInsets.only(left: 4, bottom: 10),
-                        child: Text(
-                          'OPERATIONS & MANAGEMENT',
-                          style: TextStyle(
-                            color: AppDesign.inkMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.1,
+                        );
+
+                        final portalsCard = FadeSlideEntrance(
+                          delay: const Duration(milliseconds: 140),
+                          offsetY: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                                child: Text(
+                                  'WORKSPACE PORTALS',
+                                  style: TextStyle(
+                                    color: AppDesign.inkMutedOf(context),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                              ),
+                              // Clean Unified Grouped Card (Stripe / Uber / Apple Settings style)
+                              Container(
+                                decoration: AppDesign.cardDecorationOf(context, radius: 20),
+                                child: Column(
+                                  children: [
+                                    _portalRow(
+                                      context,
+                                      icon: Icons.directions_bus_outlined,
+                                      title: 'Driver / Conductor',
+                                      subtitle: 'Live GPS, passenger chart & QR verify',
+                                      tag: 'CREW',
+                                      isFirst: true,
+                                      onTap: () => context.go('/driver/login'),
+                                    ),
+                                    Divider(height: 1, indent: 68, color: AppDesign.borderOf(context)),
+                                    _portalRow(
+                                      context,
+                                      icon: Icons.storefront_outlined,
+                                      title: 'Travel Agency (Booking Office)',
+                                      subtitle: 'Morning memo, PDF QR ticket & fleet map',
+                                      tag: 'AGENCY',
+                                      onTap: () => context.go('/agency/login'),
+                                    ),
+                                    Divider(height: 1, indent: 68, color: AppDesign.borderOf(context)),
+                                    _portalRow(
+                                      context,
+                                      icon: Icons.admin_panel_settings_outlined,
+                                      title: 'Super Admin (App Owner)',
+                                      subtitle: 'Agencies approval & staff directory',
+                                      tag: 'OWNER',
+                                      isLast: true,
+                                      onTap: () => context.go('/admin/login'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                      ),
-                      _portalCard(
-                        context,
-                        icon: Icons.directions_bus_filled_rounded,
-                        color: const Color(0xFFEA580C),
-                        badge: 'CREW',
-                        title: 'Driver / Conductor',
-                        subtitle: 'GPS tracking, passenger chart, boarding verify',
-                        onTap: () => context.go('/driver/login'),
-                      ),
-                      const SizedBox(height: 12),
-                      _portalCard(
-                        context,
-                        icon: Icons.storefront_rounded,
-                        color: const Color(0xFF0D9488),
-                        badge: 'AGENCY',
-                        title: 'Travel Agency (Booking Office)',
-                        subtitle: 'Ticket book, QR generate, trips & routes manage',
-                        onTap: () => context.go('/agency/login'),
-                      ),
-                      const SizedBox(height: 12),
-                      _portalCard(
-                        context,
-                        icon: Icons.shield_rounded,
-                        color: const Color(0xFF6D28D9),
-                        badge: 'OWNER',
-                        title: 'Super Admin (App Owner)',
-                        subtitle: 'Agencies add karo, staff manage karo',
-                        onTap: () => context.go('/admin/login'),
-                      ),
-                    ],
+                        );
+
+                        if (isWide) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 4, bottom: 10),
+                                      child: Text(
+                                        'PASSENGER TRACKING',
+                                        style: TextStyle(
+                                          color: AppDesign.inkMutedOf(context),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    passengerCard,
+                                    const SizedBox(height: 14),
+                                    Container(
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: AppDesign.cardDecorationOf(context, radius: 18),
+                                      child: Row(
+                                        children: [
+                                          AppDesign.iconBadge(
+                                            icon: Icons.gps_fixed_rounded,
+                                            color: AppDesign.emerald,
+                                            size: 38,
+                                            iconSize: 19,
+                                            radius: 11,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              'Scan your QR boarding pass or enter TICK ID to view live bus route, ETA & driver status.',
+                                              style: TextStyle(
+                                                fontSize: 12.2,
+                                                height: 1.4,
+                                                color: AppDesign.inkMutedOf(context),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 24),
+                              Expanded(flex: 6, child: portalsCard),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            passengerCard,
+                            const SizedBox(height: 24),
+                            portalsCard,
+                          ],
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _portalCard(
+  Widget _portalRow(
     BuildContext context, {
     required IconData icon,
-    required Color color,
-    required String badge,
     required String title,
     required String subtitle,
+    required String tag,
     required VoidCallback onTap,
+    bool isFirst = false,
+    bool isLast = false,
   }) {
-    return Container(
-      decoration: AppDesign.cardDecoration(radius: 20, shadowColor: color),
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(20) : Radius.zero,
+      bottom: isLast ? const Radius.circular(20) : Radius.zero,
+    );
+    return TactilePress(
+      pressedScale: 0.985,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: radius,
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                AppDesign.iconBadge(icon: icon, color: color, size: 50, iconSize: 24, radius: 15),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            title,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: AppDesign.ink,
-                            ),
-                          ),
-                          AppDesign.statusBadge(label: badge, color: color),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(fontSize: 12.2, color: AppDesign.inkMuted),
-                      ),
-                    ],
-                  ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppDesign.surfaceSubtleOf(context),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right_rounded, size: 22, color: Colors.grey.shade400),
-              ],
-            ),
+                child: Icon(icon, color: AppDesign.inkOf(context), size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: AppDesign.inkOf(context),
+                              letterSpacing: -0.2,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          tag,
+                          style: TextStyle(
+                            color: AppDesign.inkMutedOf(context),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 12.2, color: AppDesign.inkMutedOf(context)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right_rounded, size: 20, color: AppDesign.inkMutedOf(context)),
+            ],
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -641,125 +781,134 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       TripStatus.completed => ('ટ્રિપ પૂર્ણ (Completed)', Colors.blueGrey),
     };
 
-    return DriverControlPanel(
-      tripId: _tripId,
-      child: Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: DriverControlPanel(
+        tripId: _tripId,
+        child: Scaffold(
         backgroundColor: AppDesign.canvas,
         body: Column(
           children: [
             Container(
               width: double.infinity,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF0B1120), Color(0xFF162033)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+              decoration: AppDesign.obsidianHeroDecoration(
+                accent: const Color(0xFFEA580C),
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
               ),
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 16, 22),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 560),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -35,
+                    top: -35,
+                    child: AppDesign.ambientOrb(color: const Color(0xFFEA580C), size: 170),
+                  ),
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 16, 24),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFEA580C).withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: const Color(0xFFEA580C).withValues(alpha: 0.5)),
-                                ),
-                                child: const Icon(Icons.directions_bus_filled_rounded, color: Colors.white, size: 22),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${session?.name ?? "Driver"} ($roleLabel)',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 17,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      'Active Duty Shift • Trip $_tripId',
-                                      style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 12),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
-                                onPressed: _loadTrip,
-                                tooltip: 'Refresh',
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.logout_rounded, color: Colors.white70),
-                                onPressed: _logout,
-                                tooltip: 'Logout',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: statusColor.withValues(alpha: 0.20),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: statusColor.withValues(alpha: 0.5)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      tripStatus == TripStatus.live
-                                          ? Icons.sensors_rounded
-                                          : (tripStatus == TripStatus.completed
-                                              ? Icons.check_circle_outline
-                                              : Icons.local_parking_rounded),
-                                      color: Colors.white,
-                                      size: 13,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      statusLabel,
-                                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (activeTrip != null) ...[
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _formatDateTime(activeTrip.startDateTime),
-                                    style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11.5, fontWeight: FontWeight.w600),
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.end,
+                              Row(
+                                children: [
+                                  AppDesign.glowingIconBox(
+                                    icon: Icons.directions_bus_filled_rounded,
+                                    color: const Color(0xFFEA580C),
+                                    size: 46,
+                                    iconSize: 23,
+                                    radius: 14,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 13),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${session?.name ?? "Driver"} ($roleLabel)',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 18,
+                                            letterSpacing: -0.3,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Active Duty Shift • Trip $_tripId',
+                                          style: TextStyle(color: Colors.white.withValues(alpha: 0.68), fontSize: 12),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
+                                    onPressed: _loadTrip,
+                                    tooltip: 'Refresh',
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+                                    onPressed: _logout,
+                                    tooltip: 'Logout',
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: statusColor.withValues(alpha: 0.22),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(color: statusColor.withValues(alpha: 0.55)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (tripStatus == TripStatus.live) ...[
+                                          AppDesign.liveDot(color: AppDesign.emerald, size: 7),
+                                          const SizedBox(width: 7),
+                                        ] else ...[
+                                          Icon(
+                                            tripStatus == TripStatus.completed
+                                                ? Icons.check_circle_outline
+                                                : Icons.local_parking_rounded,
+                                            color: Colors.white,
+                                            size: 13,
+                                          ),
+                                          const SizedBox(width: 6),
+                                        ],
+                                        Text(
+                                          statusLabel,
+                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (activeTrip != null) ...[
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        _formatDateTime(activeTrip.startDateTime),
+                                        style: TextStyle(color: Colors.white.withValues(alpha: 0.74), fontSize: 11.5, fontWeight: FontWeight.w600),
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.end,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
             Expanded(
@@ -886,22 +1035,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               ],
                               const SizedBox(height: 16),
                               if (tripStatus == TripStatus.scheduled)
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF16A34A),
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 15),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                    ),
-                                    onPressed: _updatingStatus ? null : _departFromParking,
-                                    icon: const Icon(Icons.play_circle_fill),
-                                    label: const Text(
-                                      'બસ પાર્કિંગમાંથી ઉપાડો (Start Trip)',
-                                      style: TextStyle(fontWeight: FontWeight.w800),
-                                    ),
-                                  ),
+                                AppDesign.primaryButton(
+                                  label: 'બસ પાર્કિંગમાંથી ઉપાડો (Start Trip)',
+                                  color: const Color(0xFF16A34A),
+                                  icon: Icons.play_circle_fill,
+                                  loading: _updatingStatus,
+                                  onPressed: _departFromParking,
                                 )
                               else if (tripStatus == TripStatus.live)
                                 SizedBox(
@@ -924,34 +1063,19 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        const Padding(
-                          padding: EdgeInsets.only(left: 4, bottom: 10),
-                          child: Text(
-                            'ONBOARDING & MANIFEST',
-                            style: TextStyle(
-                              color: AppDesign.inkMuted,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1,
-                            ),
-                          ),
-                        ),
+                        const SizedBox(height: 20),
+                        AppDesign.sectionLabel('ONBOARDING & MANIFEST'),
+                        const SizedBox(height: 12),
                         Container(
                           decoration: AppDesign.cardDecoration(radius: 22),
                           padding: const EdgeInsets.all(14),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0F172A),
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                ),
-                                icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.amber),
-                                label: const Text('Verify Boarding (Ticket Scan)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                              AppDesign.primaryButton(
+                                label: 'Verify Boarding (Ticket Scan)',
+                                color: AppDesign.obsidianMid,
+                                icon: Icons.qr_code_scanner_rounded,
                                 onPressed: () => context.go('/driver/verify/$_tripId'),
                               ),
                               const SizedBox(height: 10),
@@ -959,11 +1083,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppDesign.ink,
                                   side: const BorderSide(color: AppDesign.border, width: 1.4),
-                                  padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+                                  padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
                                 icon: const Icon(Icons.list_alt_rounded, color: Color(0xFF0D9488)),
-                                label: const Text('Digital Passenger Chart', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                label: const Text('Digital Passenger Chart', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
                                 onPressed: () => context.go('/driver/chart/$_tripId'),
                               ),
                             ],
@@ -977,6 +1101,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

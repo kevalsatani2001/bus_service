@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,19 +10,67 @@ import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
-/// Central Firestore data access with seed-data fallback.
+class _CacheEntry<T> {
+  final T value;
+  final DateTime expiresAt;
+
+  const _CacheEntry(this.value, this.expiresAt);
+
+  bool get isValid => DateTime.now().isBefore(expiresAt);
+}
+
+/// Lightweight client-side counters tracking Firestore/RTDB optimization savings.
+class FirebaseQueryMetrics {
+  int cacheHits = 0;
+  int coalescedRequests = 0;
+  int networkQueries = 0;
+  int rtdbWritesSaved = 0;
+
+  void reset() {
+    cacheHits = 0;
+    coalescedRequests = 0;
+    networkQueries = 0;
+    rtdbWritesSaved = 0;
+  }
+}
+
+/// Central Firestore data access with TTL caching, in-flight request deduplication,
+/// server-side count aggregations, and offline persistence fallback.
 class FirestoreService {
   FirestoreService._();
   static final FirestoreService instance = FirestoreService._();
+
+  static final FirebaseQueryMetrics metrics = FirebaseQueryMetrics();
+  static bool _persistenceConfigured = false;
 
   static FirebaseFirestore get database {
     if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
       return FirebaseFirestore.instance;
     }
     try {
-      return FirebaseFirestore.instanceFor(app: Firebase.app(), databaseId: 'bus-service');
+      final instance = FirebaseFirestore.instanceFor(
+        app: Firebase.app(),
+        databaseId: 'bus-service',
+      );
+      _configurePersistenceOnce(instance);
+      return instance;
     } catch (_) {
-      return FirebaseFirestore.instance;
+      final instance = FirebaseFirestore.instance;
+      _configurePersistenceOnce(instance);
+      return instance;
+    }
+  }
+
+  static void _configurePersistenceOnce(FirebaseFirestore db) {
+    if (_persistenceConfigured) return;
+    _persistenceConfigured = true;
+    try {
+      db.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
+    } catch (_) {
+      // Ignore if Firestore already started or Web persistence is already active
     }
   }
 
@@ -36,6 +84,55 @@ class FirestoreService {
   }
 
   bool get _isTesting => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  // Cost-saving TTL cache & in-flight request deduplication
+  static const Duration _staticDataTtl = Duration(minutes: 20);
+  static const Duration _staffTtl = Duration(minutes: 10);
+  static const Duration _dynamicTripTtl = Duration(seconds: 60);
+  static const Duration _ticketTtl = Duration(seconds: 45);
+
+  final Map<String, _CacheEntry<dynamic>> _ttlCache = {};
+  final Map<String, Future<dynamic>> _inFlight = {};
+
+  @visibleForTesting
+  void clearMemoryCache() {
+    _ttlCache.clear();
+    _inFlight.clear();
+  }
+
+  Future<T> _cachedFetch<T>({
+    required String key,
+    required Duration ttl,
+    required Future<T> Function() loader,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final hit = _ttlCache[key];
+      if (hit != null && hit.isValid && hit.value is T) {
+        metrics.cacheHits++;
+        return hit.value as T;
+      }
+      final existingFlight = _inFlight[key];
+      if (existingFlight != null) {
+        metrics.coalescedRequests++;
+        return (await existingFlight) as T;
+      }
+    }
+
+    final future = loader();
+    _inFlight[key] = future;
+    try {
+      final result = await future;
+      _ttlCache[key] = _CacheEntry<T>(result, DateTime.now().add(ttl));
+      return result;
+    } finally {
+      _inFlight.remove(key);
+    }
+  }
+
+  void _invalidatePrefix(String prefix) {
+    _ttlCache.removeWhere((k, _) => k.startsWith(prefix));
+  }
 
   // Local persistence cache
   static List<Tenant> _localTenants = [];
@@ -81,7 +178,6 @@ class FirestoreService {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Load Tenants
       final tenantsJson = prefs.getString('local_tenants');
       if (tenantsJson != null) {
         final List<dynamic> list = jsonDecode(tenantsJson);
@@ -99,7 +195,6 @@ class FirestoreService {
         ];
       }
 
-      // Load Staff
       final staffJson = prefs.getString('local_staff');
       if (staffJson != null) {
         final List<dynamic> list = jsonDecode(staffJson);
@@ -108,7 +203,6 @@ class FirestoreService {
         _localStaff = List.from(SeedDataService.defaultStaff);
       }
 
-      // Load Pins
       final pinsJson = prefs.getString('local_pins');
       if (pinsJson != null) {
         final Map<String, dynamic> map = jsonDecode(pinsJson);
@@ -122,7 +216,6 @@ class FirestoreService {
         };
       }
 
-      // Load Buses
       final busesJson = prefs.getString('local_buses');
       if (busesJson != null) {
         final List<dynamic> list = jsonDecode(busesJson);
@@ -131,7 +224,6 @@ class FirestoreService {
         _localBuses = List.from(SeedDataService.defaultBuses);
       }
 
-      // Load Trips
       final tripsJson = prefs.getString('local_trips');
       if (tripsJson != null) {
         final List<dynamic> list = jsonDecode(tripsJson);
@@ -140,7 +232,6 @@ class FirestoreService {
         _localTrips = List.from(SeedDataService.defaultTrips);
       }
 
-      // Load Routes
       final routesJson = prefs.getString('local_routes');
       if (routesJson != null) {
         final List<dynamic> list = jsonDecode(routesJson);
@@ -154,7 +245,6 @@ class FirestoreService {
         ];
       }
 
-      // Load Tickets
       final ticketsJson = prefs.getString('local_tickets');
       if (ticketsJson != null) {
         final List<dynamic> list = jsonDecode(ticketsJson);
@@ -247,22 +337,70 @@ class FirestoreService {
     } catch (_) {}
   }
 
-  Future<List<Bus>> getBuses(String tenantId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('buses').where('tenantId', isEqualTo: tenantId).get();
-        final list = snap.docs.map((d) => Bus.fromJson({...d.data(), 'id': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localBuses.removeWhere((b) => b.tenantId == tenantId);
-          _localBuses.addAll(list);
-          await _saveLocalBuses();
-          return list;
+  // ── Buses ──────────────────────────────────────────────────────────
+
+  Future<List<Bus>> getBuses(String tenantId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<Bus>>(
+      key: 'buses:$tenantId',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('buses')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(100)
+                .get();
+            final list = snap.docs.map((d) => Bus.fromJson({...d.data(), 'id': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localBuses.removeWhere((b) => b.tenantId == tenantId);
+              _localBuses.addAll(list);
+              for (final b in list) {
+                _ttlCache['bus:${b.id}'] = _CacheEntry<Bus>(b, DateTime.now().add(_staticDataTtl));
+              }
+              await _saveLocalBuses();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localBuses.where((b) => b.tenantId == tenantId).toList();
+        final local = _localBuses.where((b) => b.tenantId == tenantId).toList();
+        for (final b in local) {
+          _ttlCache['bus:${b.id}'] = _CacheEntry<Bus>(b, DateTime.now().add(_staticDataTtl));
+        }
+        return local;
+      },
+    );
+  }
+
+  /// Single-document bus lookup — avoids scanning an entire agency's fleet.
+  Future<Bus?> getBus(String busId, {bool forceRefresh = false}) {
+    return _cachedFetch<Bus?>(
+      key: 'bus:$busId',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc = await db.collection('buses').doc(busId).get();
+            if (doc.exists && doc.data() != null) {
+              final bus = Bus.fromJson({...doc.data()!, 'id': doc.id});
+              _localBuses.removeWhere((b) => b.id == busId);
+              _localBuses.add(bus);
+              await _saveLocalBuses();
+              return bus;
+            }
+          } catch (_) {}
+        }
+        return _localBuses.where((b) => b.id == busId).firstOrNull;
+      },
+    );
   }
 
   Future<void> addBus(Bus bus) async {
@@ -270,111 +408,188 @@ class FirestoreService {
     _localBuses.removeWhere((b) => b.id == bus.id);
     _localBuses.add(bus);
     await _saveLocalBuses();
+    _ttlCache['bus:${bus.id}'] = _CacheEntry<Bus>(bus, DateTime.now().add(_staticDataTtl));
+    _invalidatePrefix('buses:');
     final db = _db;
     if (db != null) {
       await db.collection('buses').doc(bus.id).set(bus.toJson());
     }
   }
 
-  Future<List<UserStaff>> getStaff(String tenantId) async {
+  /// Deletes a bus from Firestore & local cache and invalidates tenant bus cache.
+  Future<void> deleteBus(String busId, {String? tenantId}) async {
     await _ensureLocalDbInitialized();
+    _localBuses.removeWhere((b) => b.id == busId);
+    await _saveLocalBuses();
+    _ttlCache.remove('bus:$busId');
+    if (tenantId != null) {
+      _ttlCache.remove('buses:$tenantId');
+    } else {
+      _invalidatePrefix('buses:');
+    }
     final db = _db;
     if (db != null) {
-      try {
-        final snap = await db.collection('staff').where('tenantId', isEqualTo: tenantId).get();
-        final list = snap.docs.map((d) => UserStaff.fromJson({...d.data(), 'uid': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localStaff.removeWhere((s) => s.tenantId == tenantId);
-          _localStaff.addAll(list);
-          await _saveLocalStaff();
-          return list;
-        }
-      } catch (_) {}
+      await db.collection('buses').doc(busId).delete();
     }
-    return _localStaff.where((s) => s.tenantId == tenantId).toList();
   }
 
-  Future<UserStaff?> getStaffById(String uid) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final doc = await db.collection('staff').doc(uid).get();
-        if (doc.exists && doc.data() != null) {
-          final staff = UserStaff.fromJson({...doc.data()!, 'uid': doc.id});
-          _localStaff.removeWhere((s) => s.uid == uid);
-          _localStaff.add(staff);
-          await _saveLocalStaff();
-          return staff;
+  // ── Staff ──────────────────────────────────────────────────────────
+
+  Future<List<UserStaff>> getStaff(String tenantId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<UserStaff>>(
+      key: 'staff:$tenantId',
+      ttl: _staffTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('staff')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(250)
+                .get();
+            final list = snap.docs.map((d) => UserStaff.fromJson({...d.data(), 'uid': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localStaff.removeWhere((s) => s.tenantId == tenantId);
+              _localStaff.addAll(list);
+              for (final s in list) {
+                _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+              }
+              await _saveLocalStaff();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localStaff.where((s) => s.uid == uid).firstOrNull;
+        final local = _localStaff.where((s) => s.tenantId == tenantId).toList();
+        for (final s in local) {
+          _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+        }
+        return local;
+      },
+    );
   }
 
-  Future<BusRoute?> getRoute(String routeId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final doc = await db.collection('routes').doc(routeId).get();
-        if (doc.exists && doc.data() != null) {
-          final route = BusRoute.fromJson({...doc.data()!, 'id': doc.id});
-          _localRoutes.removeWhere((r) => r.id == route.id);
-          _localRoutes.add(route);
-          await _saveLocalRoutes();
-          return route;
+  Future<UserStaff?> getStaffById(String uid, {bool forceRefresh = false}) {
+    return _cachedFetch<UserStaff?>(
+      key: 'staffById:$uid',
+      ttl: _staffTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc = await db.collection('staff').doc(uid).get();
+            if (doc.exists && doc.data() != null) {
+              final staff = UserStaff.fromJson({...doc.data()!, 'uid': doc.id});
+              _localStaff.removeWhere((s) => s.uid == uid);
+              _localStaff.add(staff);
+              await _saveLocalStaff();
+              return staff;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    final cached = _localRoutes.where((r) => r.id == routeId).firstOrNull;
-    if (cached != null) return cached;
-    if (routeId == 'RT001') return SeedDataService.suratBardoliRoute;
-    if (routeId == 'SURAT_RIRAMPUR') return SeedDataService.suratRirampurRoute;
-    return null;
+        return _localStaff.where((s) => s.uid == uid).firstOrNull;
+      },
+    );
   }
 
-  Future<List<BusRoute>> getRoutes(String tenantId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    final seedDefaults = <BusRoute>[
-      if (tenantId == SeedDataService.defaultTenantId) ...[
-        SeedDataService.suratBardoliRoute,
-        SeedDataService.suratRirampurRoute,
-      ],
-    ];
-    if (db != null) {
-      try {
-        final snap = await db
-            .collection('routes')
-            .where('tenantId', isEqualTo: tenantId)
-            .get();
-        final remote = snap.docs
-            .map((d) => BusRoute.fromJson({...d.data(), 'id': d.id}))
-            .toList();
-        if (remote.isNotEmpty) {
+  // ── Routes ─────────────────────────────────────────────────────────
+
+  Future<BusRoute?> getRoute(String routeId, {bool forceRefresh = false}) {
+    return _cachedFetch<BusRoute?>(
+      key: 'route:$routeId',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc = await db.collection('routes').doc(routeId).get();
+            if (doc.exists && doc.data() != null) {
+              final route = BusRoute.fromJson({...doc.data()!, 'id': doc.id});
+              _localRoutes.removeWhere((r) => r.id == route.id);
+              _localRoutes.add(route);
+              await _saveLocalRoutes();
+              return route;
+            }
+          } catch (_) {}
+        }
+        final cached = _localRoutes.where((r) => r.id == routeId).firstOrNull;
+        if (cached != null) return cached;
+        if (routeId == 'RT001') return SeedDataService.suratBardoliRoute;
+        if (routeId == 'SURAT_RIRAMPUR') return SeedDataService.suratRirampurRoute;
+        return null;
+      },
+    );
+  }
+
+  Future<List<BusRoute>> getRoutes(String tenantId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<BusRoute>>(
+      key: 'routes:$tenantId',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        final seedDefaults = <BusRoute>[
+          if (tenantId == SeedDataService.defaultTenantId) ...[
+            SeedDataService.suratBardoliRoute,
+            SeedDataService.suratRirampurRoute,
+          ],
+        ];
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('routes')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(100)
+                .get();
+            final remote = snap.docs
+                .map((d) => BusRoute.fromJson({...d.data(), 'id': d.id}))
+                .toList();
+            if (remote.isNotEmpty) {
+              final byId = <String, BusRoute>{
+                for (final r in seedDefaults) r.id: r,
+                for (final r in remote) r.id: r,
+              };
+              final merged = byId.values.toList();
+              _localRoutes.removeWhere((r) => r.tenantId == tenantId);
+              _localRoutes.addAll(merged);
+              for (final r in merged) {
+                _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
+              }
+              await _saveLocalRoutes();
+              return merged;
+            }
+          } catch (_) {}
+        }
+        final localForTenant =
+            _localRoutes.where((r) => r.tenantId == tenantId).toList();
+        if (localForTenant.isNotEmpty) {
           final byId = <String, BusRoute>{
             for (final r in seedDefaults) r.id: r,
-            for (final r in remote) r.id: r,
+            for (final r in localForTenant) r.id: r,
           };
           final merged = byId.values.toList();
-          _localRoutes.removeWhere((r) => r.tenantId == tenantId);
-          _localRoutes.addAll(merged);
-          await _saveLocalRoutes();
+          for (final r in merged) {
+            _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
+          }
           return merged;
         }
-      } catch (_) {}
-    }
-    final localForTenant =
-        _localRoutes.where((r) => r.tenantId == tenantId).toList();
-    if (localForTenant.isNotEmpty) {
-      final byId = <String, BusRoute>{
-        for (final r in seedDefaults) r.id: r,
-        for (final r in localForTenant) r.id: r,
-      };
-      return byId.values.toList();
-    }
-    return seedDefaults;
+        for (final r in seedDefaults) {
+          _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
+        }
+        return seedDefaults;
+      },
+    );
   }
 
   Future<void> saveRoute(BusRoute route) async {
@@ -382,6 +597,8 @@ class FirestoreService {
     _localRoutes.removeWhere((r) => r.id == route.id);
     _localRoutes.add(route);
     await _saveLocalRoutes();
+    _ttlCache['route:${route.id}'] = _CacheEntry<BusRoute>(route, DateTime.now().add(_staticDataTtl));
+    _invalidatePrefix('routes:');
     final db = _db;
     if (db != null) {
       await db.collection('routes').doc(route.id).set(route.toJson());
@@ -392,46 +609,77 @@ class FirestoreService {
     await _ensureLocalDbInitialized();
     _localRoutes.removeWhere((r) => r.id == routeId);
     await _saveLocalRoutes();
+    _ttlCache.remove('route:$routeId');
+    _invalidatePrefix('routes:');
     final db = _db;
     if (db != null) {
       await db.collection('routes').doc(routeId).delete();
     }
   }
 
-  Future<List<Trip>> getTrips(String tenantId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('trips').where('tenantId', isEqualTo: tenantId).get();
-        final list = snap.docs.map((d) => Trip.fromJson({...d.data(), 'id': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localTrips.removeWhere((t) => t.tenantId == tenantId);
-          _localTrips.addAll(list);
-          await _saveLocalTrips();
-          return list;
+  // ── Trips ──────────────────────────────────────────────────────────
+
+  Future<List<Trip>> getTrips(String tenantId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<Trip>>(
+      key: 'trips:$tenantId',
+      ttl: _dynamicTripTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('trips')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(150)
+                .get();
+            final list = snap.docs.map((d) => Trip.fromJson({...d.data(), 'id': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localTrips.removeWhere((t) => t.tenantId == tenantId);
+              _localTrips.addAll(list);
+              for (final t in list) {
+                _ttlCache['trip:${t.id}'] = _CacheEntry<Trip>(t, DateTime.now().add(_dynamicTripTtl));
+              }
+              await _saveLocalTrips();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localTrips.where((t) => t.tenantId == tenantId).toList();
+        final local = _localTrips.where((t) => t.tenantId == tenantId).toList();
+        for (final t in local) {
+          _ttlCache['trip:${t.id}'] = _CacheEntry<Trip>(t, DateTime.now().add(_dynamicTripTtl));
+        }
+        return local;
+      },
+    );
   }
 
-  Future<Trip?> getTrip(String tripId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final doc = await db.collection('trips').doc(tripId).get();
-        if (doc.exists && doc.data() != null) {
-          final trip = Trip.fromJson({...doc.data()!, 'id': doc.id});
-          _localTrips.removeWhere((t) => t.id == tripId);
-          _localTrips.add(trip);
-          await _saveLocalTrips();
-          return trip;
+  Future<Trip?> getTrip(String tripId, {bool forceRefresh = false}) {
+    return _cachedFetch<Trip?>(
+      key: 'trip:$tripId',
+      ttl: _dynamicTripTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc = await db.collection('trips').doc(tripId).get();
+            if (doc.exists && doc.data() != null) {
+              final trip = Trip.fromJson({...doc.data()!, 'id': doc.id});
+              _localTrips.removeWhere((t) => t.id == tripId);
+              _localTrips.add(trip);
+              await _saveLocalTrips();
+              return trip;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localTrips.where((t) => t.id == tripId).firstOrNull;
+        return _localTrips.where((t) => t.id == tripId).firstOrNull;
+      },
+    );
   }
 
   Future<void> updateTripStatus(
@@ -453,14 +701,19 @@ class FirestoreService {
         final diff = effectiveDepartedAt.difference(trip.startDateTime).inMinutes;
         computedDelayMinutes = diff > 0 ? diff : 0;
       }
-      _localTrips[idx] = trip.copyWith(
+      final updated = trip.copyWith(
         status: status,
         departedAt: effectiveDepartedAt ?? trip.departedAt,
         completedAt: effectiveCompletedAt ?? trip.completedAt,
         delayMinutes: computedDelayMinutes ?? trip.delayMinutes,
       );
+      _localTrips[idx] = updated;
+      _ttlCache['trip:$tripId'] = _CacheEntry<Trip>(updated, DateTime.now().add(_dynamicTripTtl));
       await _saveLocalTrips();
+    } else {
+      _ttlCache.remove('trip:$tripId');
     }
+    _invalidatePrefix('trips:');
 
     final payload = <String, dynamic>{
       'status': status.toJson(),
@@ -492,12 +745,17 @@ class FirestoreService {
 
     final idx = _localTrips.indexWhere((t) => t.id == tripId);
     if (idx != -1) {
-      _localTrips[idx] = _localTrips[idx].copyWith(
+      final updated = _localTrips[idx].copyWith(
         delayMinutes: safeDelay,
         startDateTime: startDateTime ?? _localTrips[idx].startDateTime,
       );
+      _localTrips[idx] = updated;
+      _ttlCache['trip:$tripId'] = _CacheEntry<Trip>(updated, DateTime.now().add(_dynamicTripTtl));
       await _saveLocalTrips();
+    } else {
+      _ttlCache.remove('trip:$tripId');
     }
+    _invalidatePrefix('trips:');
 
     final payload = <String, dynamic>{
       'delayMinutes': safeDelay,
@@ -521,39 +779,226 @@ class FirestoreService {
     _localTrips.removeWhere((t) => t.id == trip.id);
     _localTrips.add(trip);
     await _saveLocalTrips();
+    _ttlCache['trip:${trip.id}'] = _CacheEntry<Trip>(trip, DateTime.now().add(_dynamicTripTtl));
+    _invalidatePrefix('trips:');
     final db = _db;
     if (db != null) {
       await db.collection('trips').doc(trip.id).set(trip.toJson());
     }
   }
 
+  /// Deletes a trip from Firestore & local cache and clears related trip/seat caches.
+  Future<void> deleteTrip(String tripId, {String? tenantId}) async {
+    await _ensureLocalDbInitialized();
+    _localTrips.removeWhere((t) => t.id == tripId);
+    await _saveLocalTrips();
+    _ttlCache.remove('trip:$tripId');
+    _ttlCache.remove('bookedSeats:$tripId');
+    _ttlCache.remove('tripTickets:$tripId');
+    if (tenantId != null) {
+      _ttlCache.remove('trips:$tenantId');
+    } else {
+      _invalidatePrefix('trips:');
+    }
+    final db = _db;
+    if (db != null) {
+      await db.collection('trips').doc(tripId).delete();
+    }
+  }
+
+  // ── Tickets & Counts ───────────────────────────────────────────────
+
   Future<void> saveTicket(Ticket ticket) async {
     await _ensureLocalDbInitialized();
     _localTickets.removeWhere((t) => t.id == ticket.id);
     _localTickets.add(ticket);
     await _saveLocalTickets();
+    _ttlCache['ticket:${ticket.id}'] = _CacheEntry<Ticket>(ticket, DateTime.now().add(_ticketTtl));
+    _ttlCache.remove('bookedSeats:${ticket.tripId}');
+    _ttlCache.remove('tripTickets:${ticket.tripId}');
+    _invalidatePrefix('tenantTickets:${ticket.tenantId}');
+    _invalidatePrefix('tickets:all:');
+    _ttlCache.remove('tickets:count');
     final db = _db;
     if (db != null) {
       await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
     }
   }
 
-  Future<Ticket?> getTicket(String ticketId) async {
+  Future<Ticket?> getTicket(
+    String ticketId, {
+    bool tryUppercaseFallback = false,
+    bool forceRefresh = false,
+  }) {
+    final normalizedKey = tryUppercaseFallback ? ticketId.toUpperCase() : ticketId;
+    return _cachedFetch<Ticket?>(
+      key: 'ticket:$normalizedKey',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            var doc = await db.collection('tickets').doc(ticketId).get();
+            if ((!doc.exists || doc.data() == null) &&
+                tryUppercaseFallback &&
+                ticketId != ticketId.toUpperCase()) {
+              metrics.networkQueries++;
+              doc = await db.collection('tickets').doc(ticketId.toUpperCase()).get();
+            }
+            if (doc.exists && doc.data() != null) {
+              final ticket = Ticket.fromJson({...doc.data()!, 'id': doc.id});
+              _localTickets.removeWhere((t) => t.id == ticket.id);
+              _localTickets.add(ticket);
+              _ttlCache['ticket:${ticket.id}'] = _CacheEntry<Ticket>(ticket, DateTime.now().add(_ticketTtl));
+              await _saveLocalTickets();
+              return ticket;
+            }
+          } catch (_) {}
+        }
+        return _localTickets
+            .where((t) =>
+                t.id == ticketId ||
+                (tryUppercaseFallback && t.id.toUpperCase() == ticketId.toUpperCase()))
+            .firstOrNull;
+      },
+    );
+  }
+
+  /// Marks a ticket scanned in both Firestore & in-memory/local cache.
+  Future<void> markTicketScanned(String ticketId) async {
     await _ensureLocalDbInitialized();
+    final idx = _localTickets.indexWhere((t) => t.id == ticketId);
+    if (idx != -1) {
+      final updated = _localTickets[idx].copyWith(isScanned: true);
+      _localTickets[idx] = updated;
+      _ttlCache['ticket:$ticketId'] = _CacheEntry<Ticket>(updated, DateTime.now().add(_ticketTtl));
+      _ttlCache.remove('tripTickets:${updated.tripId}');
+      _invalidatePrefix('tenantTickets:${updated.tenantId}');
+      await _saveLocalTickets();
+    } else {
+      _ttlCache.remove('ticket:$ticketId');
+      _invalidatePrefix('tripTickets:');
+      _invalidatePrefix('tenantTickets:');
+    }
+    _invalidatePrefix('tickets:all:');
     final db = _db;
     if (db != null) {
-      try {
-        final doc = await db.collection('tickets').doc(ticketId).get();
-        if (doc.exists && doc.data() != null) {
-          final ticket = Ticket.fromJson({...doc.data()!, 'id': doc.id});
-          _localTickets.removeWhere((t) => t.id == ticketId);
-          _localTickets.add(ticket);
-          await _saveLocalTickets();
-          return ticket;
-        }
-      } catch (_) {}
+      await db.collection('tickets').doc(ticketId).update({'isScanned': true});
     }
-    return _localTickets.where((t) => t.id == ticketId).firstOrNull;
+  }
+
+  /// Smart TTL cached fetch (45s) for all booked tickets on a single trip (Morning Memo).
+  Future<List<Ticket>> getTicketsForTrip(String tripId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<Ticket>>(
+      key: 'tripTickets:$tripId',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('tickets')
+                .where('tripId', isEqualTo: tripId)
+                .limit(200)
+                .get();
+            final remote = snap.docs
+                .map((d) => Ticket.fromJson({...d.data(), 'id': d.id}))
+                .toList()
+              ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+            _localTickets.removeWhere((t) => t.tripId == tripId);
+            _localTickets.addAll(remote);
+            for (final t in remote) {
+              _ttlCache['ticket:${t.id}'] =
+                  _CacheEntry<Ticket>(t, DateTime.now().add(_ticketTtl));
+            }
+            await _saveLocalTickets();
+            return remote;
+          } catch (_) {}
+        }
+        final local = _localTickets.where((t) => t.tripId == tripId).toList()
+          ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+        return local;
+      },
+    );
+  }
+
+  /// Smart TTL cached fetch (60s) of an agency's recent tickets for live Weekly Overview stats.
+  Future<List<Ticket>> getTenantTickets(
+    String tenantId, {
+    int limit = 300,
+    bool forceRefresh = false,
+  }) {
+    return _cachedFetch<List<Ticket>>(
+      key: 'tenantTickets:$tenantId:$limit',
+      ttl: _dynamicTripTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('tickets')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(limit)
+                .get();
+            final remote = snap.docs
+                .map((d) => Ticket.fromJson({...d.data(), 'id': d.id}))
+                .toList()
+              ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+            _localTickets.removeWhere((t) => t.tenantId == tenantId);
+            _localTickets.addAll(remote);
+            await _saveLocalTickets();
+            return remote;
+          } catch (_) {}
+        }
+        final local = _localTickets.where((t) => t.tenantId == tenantId).toList()
+          ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+        return local;
+      },
+    );
+  }
+
+  /// Cancels/deletes a ticket and immediately frees seats & invalidates memo/stats TTL caches.
+  Future<void> deleteTicket(
+    String ticketId, {
+    String? tripId,
+    String? tenantId,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final existing = _localTickets.where((t) => t.id == ticketId).firstOrNull;
+    final resolvedTripId = tripId ?? existing?.tripId;
+    final resolvedTenantId = tenantId ?? existing?.tenantId;
+
+    _localTickets.removeWhere((t) => t.id == ticketId);
+    await _saveLocalTickets();
+    _ttlCache.remove('ticket:$ticketId');
+    if (resolvedTripId != null) {
+      _ttlCache.remove('bookedSeats:$resolvedTripId');
+      _ttlCache.remove('tripTickets:$resolvedTripId');
+    } else {
+      _invalidatePrefix('bookedSeats:');
+      _invalidatePrefix('tripTickets:');
+    }
+    if (resolvedTenantId != null) {
+      _invalidatePrefix('tenantTickets:$resolvedTenantId');
+    } else {
+      _invalidatePrefix('tenantTickets:');
+    }
+    _invalidatePrefix('tickets:all:');
+    _ttlCache.remove('tickets:count');
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('tickets').doc(ticketId).delete();
+    }
   }
 
   static List<String> _expandSeatTokens(String rawSeatNumber) {
@@ -564,21 +1009,33 @@ class FirestoreService {
         .toList();
   }
 
-  Future<List<String>> getBookedSeats(String tripId) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('tickets').where('tripId', isEqualTo: tripId).get();
-        return snap.docs
-            .expand((d) => _expandSeatTokens(d.data()['seatNumber'] as String? ?? ''))
+  Future<List<String>> getBookedSeats(String tripId, {bool forceRefresh = false}) {
+    return _cachedFetch<List<String>>(
+      key: 'bookedSeats:$tripId',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('tickets')
+                .where('tripId', isEqualTo: tripId)
+                .limit(200)
+                .get();
+            return snap.docs
+                .expand((d) => _expandSeatTokens(d.data()['seatNumber'] as String? ?? ''))
+                .toList();
+          } catch (_) {}
+        }
+        return _localTickets
+            .where((t) => t.tripId == tripId)
+            .expand((t) => _expandSeatTokens(t.seatNumber))
             .toList();
-      } catch (_) {}
-    }
-    return _localTickets
-        .where((t) => t.tripId == tripId)
-        .expand((t) => _expandSeatTokens(t.seatNumber))
-        .toList();
+      },
+    );
   }
 
   Stream<List<Ticket>> watchTripTickets(String tripId) {
@@ -588,11 +1045,33 @@ class FirestoreService {
         return db
             .collection('tickets')
             .where('tripId', isEqualTo: tripId)
+            .limit(200)
             .snapshots()
             .map((snap) => snap.docs.map((d) => Ticket.fromJson({...d.data(), 'id': d.id})).toList());
       } catch (_) {}
     }
     return Stream.value(_localTickets.where((t) => t.tripId == tripId).toList());
+  }
+
+  /// Low-cost Firestore `count()` aggregation (1 read unit per 1,000 tickets instead of N docs).
+  Future<int> getTicketCount({bool forceRefresh = false}) {
+    return _cachedFetch<int>(
+      key: 'tickets:count',
+      ttl: _dynamicTripTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final agg = await db.collection('tickets').count().get();
+            if (agg.count != null) return agg.count!;
+          } catch (_) {}
+        }
+        return _localTickets.length;
+      },
+    );
   }
 
   Future<String> generateTicketId() async {
@@ -614,39 +1093,61 @@ class FirestoreService {
 
   // ── Tenants / Agencies ─────────────────────────────────────────────
 
-  Future<List<Tenant>> getTenants() async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('agencies').get();
-        final list = snap.docs.map((d) => Tenant.fromJson({...d.data(), 'id': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localTenants = list;
-          await _saveLocalTenants();
-          return list;
+  Future<List<Tenant>> getTenants({bool forceRefresh = false}) {
+    return _cachedFetch<List<Tenant>>(
+      key: 'tenants:all',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db.collection('agencies').limit(250).get();
+            final list = snap.docs.map((d) => Tenant.fromJson({...d.data(), 'id': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localTenants = list;
+              for (final t in list) {
+                _ttlCache['tenant:${t.id}'] = _CacheEntry<Tenant>(t, DateTime.now().add(_staticDataTtl));
+              }
+              await _saveLocalTenants();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localTenants;
+        for (final t in _localTenants) {
+          _ttlCache['tenant:${t.id}'] = _CacheEntry<Tenant>(t, DateTime.now().add(_staticDataTtl));
+        }
+        return _localTenants;
+      },
+    );
   }
 
-  Future<Tenant?> getTenant(String id) async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final doc = await db.collection('agencies').doc(id).get();
-        if (doc.exists && doc.data() != null) {
-          final tenant = Tenant.fromJson({...doc.data()!, 'id': doc.id});
-          _localTenants.removeWhere((t) => t.id == id);
-          _localTenants.add(tenant);
-          await _saveLocalTenants();
-          return tenant;
+  Future<Tenant?> getTenant(String id, {bool forceRefresh = false}) {
+    return _cachedFetch<Tenant?>(
+      key: 'tenant:$id',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc = await db.collection('agencies').doc(id).get();
+            if (doc.exists && doc.data() != null) {
+              final tenant = Tenant.fromJson({...doc.data()!, 'id': doc.id});
+              _localTenants.removeWhere((t) => t.id == id);
+              _localTenants.add(tenant);
+              await _saveLocalTenants();
+              return tenant;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localTenants.where((t) => t.id == id).firstOrNull;
+        return _localTenants.where((t) => t.id == id).firstOrNull;
+      },
+    );
   }
 
   Future<void> saveTenant(Tenant tenant) async {
@@ -660,6 +1161,9 @@ class FirestoreService {
     _localTenants.removeWhere((t) => t.id == normalizedTenant.id);
     _localTenants.add(normalizedTenant);
     await _saveLocalTenants();
+    _ttlCache['tenant:${normalizedTenant.id}'] =
+        _CacheEntry<Tenant>(normalizedTenant, DateTime.now().add(_staticDataTtl));
+    _ttlCache.remove('tenants:all');
     final db = _db;
     if (db != null) {
       try {
@@ -673,18 +1177,22 @@ class FirestoreService {
   Future<void> deleteTenant(String tenantId) async {
     await _ensureLocalDbInitialized();
     _localTenants.removeWhere((t) => t.id == tenantId);
-    // Also delete agency staff
     _localStaff.removeWhere((s) => s.tenantId == tenantId);
     await _saveLocalTenants();
     await _saveLocalStaff();
+    _ttlCache.remove('tenant:$tenantId');
+    _ttlCache.remove('tenants:all');
+    _invalidatePrefix('staff:');
     final db = _db;
     if (db != null) {
       try {
-        await db.collection('agencies').doc(tenantId).delete();
         final staffSnap = await db.collection('staff').where('tenantId', isEqualTo: tenantId).get();
+        final batch = db.batch();
+        batch.delete(db.collection('agencies').doc(tenantId));
         for (final doc in staffSnap.docs) {
-          await doc.reference.delete();
+          batch.delete(doc.reference);
         }
+        await batch.commit();
       } catch (_) {}
     }
   }
@@ -695,8 +1203,12 @@ class FirestoreService {
     if (idx != -1) {
       final updated = _localTenants[idx].copyWith(status: status, isActive: status == 'approved');
       _localTenants[idx] = updated;
+      _ttlCache['tenant:$tenantId'] = _CacheEntry<Tenant>(updated, DateTime.now().add(_staticDataTtl));
       await _saveLocalTenants();
+    } else {
+      _ttlCache.remove('tenant:$tenantId');
     }
+    _ttlCache.remove('tenants:all');
     final db = _db;
     if (db != null) {
       try {
@@ -708,21 +1220,32 @@ class FirestoreService {
     }
   }
 
-  Future<List<UserStaff>> getAllStaff() async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('staff').get();
-        final list = snap.docs.map((d) => UserStaff.fromJson({...d.data(), 'uid': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localStaff = list;
-          await _saveLocalStaff();
-          return list;
+  Future<List<UserStaff>> getAllStaff({bool forceRefresh = false}) {
+    return _cachedFetch<List<UserStaff>>(
+      key: 'staff:all',
+      ttl: _staffTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db.collection('staff').limit(500).get();
+            final list = snap.docs.map((d) => UserStaff.fromJson({...d.data(), 'uid': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localStaff = list;
+              for (final s in list) {
+                _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+              }
+              await _saveLocalStaff();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localStaff;
+        return _localStaff;
+      },
+    );
   }
 
   Future<void> saveStaffWithPin(UserStaff staff, String pin) async {
@@ -737,7 +1260,6 @@ class FirestoreService {
     if (!_isTesting) {
       try {
         final authEmail = '$normalizedPhone@mytravels.com';
-        // Use a secondary FirebaseApp when creating users so an already logged-in Admin/Agency stays signed in.
         final primaryApp = Firebase.app();
         late FirebaseApp secondaryApp;
         try {
@@ -756,7 +1278,6 @@ class FirestoreService {
         if (cred.user != null) {
           uid = cred.user!.uid;
         }
-        // Write staff document using the authenticated secondary app so self-registration also has request.auth != null.
         authWriteDb = FirebaseFirestore.instanceFor(app: secondaryApp, databaseId: 'bus-service');
         authToSignOut = secondaryAuth;
       } on FirebaseAuthException catch (e) {
@@ -776,6 +1297,9 @@ class FirestoreService {
     _localStaff.add(normalizedStaff);
     _localPins[normalizedStaff.uid] = pin;
     await _saveLocalStaff();
+    _ttlCache['staffById:${normalizedStaff.uid}'] =
+        _CacheEntry<UserStaff>(normalizedStaff, DateTime.now().add(_staffTtl));
+    _invalidatePrefix('staff:');
     try {
       if (authWriteDb != null) {
         await authWriteDb.collection('staff').doc(normalizedStaff.uid).set({
@@ -797,11 +1321,34 @@ class FirestoreService {
     _localStaff.removeWhere((s) => s.uid == uid);
     _localPins.remove(uid);
     await _saveLocalStaff();
+    _ttlCache.remove('staffById:$uid');
+    _invalidatePrefix('staff:');
     final db = _db;
     if (db != null) {
       try {
         await db.collection('staff').doc(uid).delete();
       } catch (_) {}
+    }
+  }
+
+  /// Updates an existing driver/conductor profile without touching their FirebaseAuth credentials.
+  Future<void> updateStaffProfile(UserStaff staff) async {
+    await _ensureLocalDbInitialized();
+    final digits = staff.phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final normalizedPhone =
+        digits.length >= 10 ? digits.substring(digits.length - 10) : digits;
+    final updated = staff.copyWith(phone: normalizedPhone);
+
+    _localStaff.removeWhere((s) => s.uid == updated.uid);
+    _localStaff.add(updated);
+    await _saveLocalStaff();
+    _ttlCache['staffById:${updated.uid}'] =
+        _CacheEntry<UserStaff>(updated, DateTime.now().add(_staffTtl));
+    _invalidatePrefix('staff:');
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('staff').doc(updated.uid).update(updated.toJson());
     }
   }
 
@@ -813,6 +1360,7 @@ class FirestoreService {
     final db = _db;
     if (db != null) {
       try {
+        metrics.networkQueries++;
         final snap = await db
             .collection('staff')
             .where('phone', isEqualTo: lookupPhone)
@@ -823,6 +1371,8 @@ class FirestoreService {
           final data = doc.data();
           if ((data['pin'] as String? ?? '') == pin) {
             final staff = UserStaff.fromJson({...data, 'uid': doc.id});
+            _ttlCache['staffById:${staff.uid}'] =
+                _CacheEntry<UserStaff>(staff, DateTime.now().add(_staffTtl));
             return AuthUserSession(
               uid: staff.uid,
               name: staff.name,
@@ -835,7 +1385,6 @@ class FirestoreService {
       } catch (_) {}
     }
 
-    // Fallback local auth
     for (final staff in _localStaff) {
       final staffDigits = staff.phone.replaceAll(RegExp(r'[^0-9]'), '');
       final staffPhoneNormalized = staffDigits.length >= 10 ? staffDigits.substring(staffDigits.length - 10) : staffDigits;
@@ -855,30 +1404,39 @@ class FirestoreService {
     return null;
   }
 
-  Future<List<Ticket>> getAllTickets() async {
-    await _ensureLocalDbInitialized();
-    final db = _db;
-    if (db != null) {
-      try {
-        final snap = await db.collection('tickets').get();
-        final list = snap.docs.map((d) => Ticket.fromJson({...d.data(), 'id': d.id})).toList();
-        if (list.isNotEmpty) {
-          _localTickets = list;
-          await _saveLocalTickets();
-          return list;
+  Future<List<Ticket>> getAllTickets({int limit = 200, bool forceRefresh = false}) {
+    return _cachedFetch<List<Ticket>>(
+      key: 'tickets:all:$limit',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db.collection('tickets').limit(limit).get();
+            final list = snap.docs.map((d) => Ticket.fromJson({...d.data(), 'id': d.id})).toList();
+            if (list.isNotEmpty) {
+              _localTickets = list;
+              await _saveLocalTickets();
+              return list;
+            }
+          } catch (_) {}
         }
-      } catch (_) {}
-    }
-    return _localTickets;
+        return _localTickets;
+      },
+    );
   }
 }
 
-/// Offline GPS coordinate queue — saves locally when network drops, syncs on reconnect.
+/// Offline GPS coordinate queue — capped at 200 latest points to prevent burst uploads.
 class OfflineLocationQueue {
   OfflineLocationQueue._();
   static final OfflineLocationQueue instance = OfflineLocationQueue._();
 
   static const _prefsKey = 'offline_location_queue';
+  static const int _maxQueueLength = 200;
 
   Future<void> enqueue({
     required String tripId,
@@ -894,7 +1452,10 @@ class OfflineLocationQueue {
         'lng': lng,
         'timestamp': DateTime.now().toIso8601String(),
       }));
-      await prefs.setStringList(_prefsKey, existing);
+      final trimmed = existing.length > _maxQueueLength
+          ? existing.sublist(existing.length - _maxQueueLength)
+          : existing;
+      await prefs.setStringList(_prefsKey, trimmed);
     } catch (_) {}
   }
 
@@ -904,11 +1465,23 @@ class OfflineLocationQueue {
       final pending = prefs.getStringList(_prefsKey) ?? [];
       if (pending.isEmpty) return;
 
-      final remaining = <String>[];
+      // Sync only the latest location per tripId so reconnecting doesn't flood RTDB writes.
+      final latestByTrip = <String, Map<String, dynamic>>{};
       for (final entry in pending) {
         try {
           final data = jsonDecode(entry) as Map<String, dynamic>;
-          final tripId = data['tripId'] as String;
+          final tripId = data['tripId'] as String?;
+          if (tripId != null && tripId.isNotEmpty) {
+            latestByTrip[tripId] = data;
+          }
+        } catch (_) {}
+      }
+
+      final remaining = <String>[];
+      for (final item in latestByTrip.entries) {
+        try {
+          final tripId = item.key;
+          final data = item.value;
           await FirebaseDatabase.instance.ref('trips/$tripId/currentLocation').set({
             'latitude': data['lat'],
             'longitude': data['lng'],
@@ -917,7 +1490,7 @@ class OfflineLocationQueue {
             'lastUpdated': data['timestamp'],
           });
         } catch (_) {
-          remaining.add(entry);
+          remaining.add(jsonEncode(item.value));
         }
       }
       await prefs.setStringList(_prefsKey, remaining);
