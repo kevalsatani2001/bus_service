@@ -11,13 +11,13 @@ class AppDesign {
   static const Color inkMuted = Color(0xFF5B6B82);
   static const Color border = Color(0xFFE2E8F2);
 
-  // Dark theme semantic palette
-  static const Color darkCanvas = Color(0xFF070B14);
-  static const Color darkSurface = Color(0xFF111827);
-  static const Color darkSurfaceSubtle = Color(0xFF1A2336);
+  // Dark theme semantic palette (refined deep slate-obsidian, low-glare borders)
+  static const Color darkCanvas = Color(0xFF060A13);
+  static const Color darkSurface = Color(0xFF0D1424);
+  static const Color darkSurfaceSubtle = Color(0xFF141D32);
   static const Color darkInk = Color(0xFFF1F5F9);
   static const Color darkInkMuted = Color(0xFF94A3B8);
-  static const Color darkBorder = Color(0xFF26334D);
+  static const Color darkBorder = Color(0xFF1E293B);
 
   static const Color sidebarDark = Color(0xFF070C18);
   static const Color sidebarDarkElevated = Color(0xFF111A2E);
@@ -48,6 +48,103 @@ class AppDesign {
 
   static Color borderOf(BuildContext context) =>
       isDark(context) ? darkBorder : border;
+
+  /// Theme-matched default sleeper coach artwork path for cards & hero frames.
+  static String coachArtworkPath(BuildContext context) => isDark(context)
+      ? 'assets/images/hero_coach.jpg'
+      : 'assets/images/light_bus_horizon.jpg';
+
+  /// Right-aligned blended hero artwork strip with smooth Obsidian left scrim.
+  static Widget heroBlendArtwork({
+    required String assetPath,
+    double width = 360,
+    double opacity = 0.44,
+  }) {
+    return Positioned(
+      right: 0,
+      top: 0,
+      bottom: 0,
+      width: width,
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: opacity,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                assetPath,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      obsidian,
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Theme-adaptive subtle background image + gradient wash across screens.
+  /// Displays airy pearl-white highway topography in Light Mode and dark
+  /// obsidian telemetry beacons in Dark Mode without sacrificing text contrast.
+  static Widget ambientBackdrop(
+    BuildContext context, {
+    required Widget child,
+    Color? accent,
+    double lightOpacity = 0.44,
+    double darkOpacity = 0.08,
+  }) {
+    final dark = isDark(context);
+    final baseColor = canvasOf(context);
+    final tint = accent ?? Theme.of(context).colorScheme.primary;
+    return Container(
+      color: baseColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          IgnorePointer(
+            child: Opacity(
+              opacity: dark ? darkOpacity : lightOpacity,
+              child: Image.asset(
+                dark
+                    ? 'assets/images/route_map_preview.jpg'
+                    : 'assets/images/light_transit_bg.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    baseColor.withValues(alpha: dark ? 0.35 : 0.20),
+                    baseColor.withValues(alpha: dark ? 0.80 : 0.68),
+                    tint.withValues(alpha: dark ? 0.05 : 0.04),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          child,
+        ],
+      ),
+    );
+  }
 
   static LinearGradient heroGradient(Color brand) {
     final hsl = HSLColor.fromColor(brand);
@@ -130,14 +227,16 @@ class AppDesign {
       color: color ?? (dark ? darkSurface : surface),
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
-        color: borderColor ?? (dark ? darkBorder : border),
-        width: 1.1,
+        color: borderColor ??
+            (dark ? Colors.white.withValues(alpha: 0.08) : border),
+        width: 1.0,
       ),
       boxShadow: [
         BoxShadow(
-          color: (shadowColor ?? Colors.black).withValues(alpha: dark ? 0.28 : 0.05),
-          blurRadius: dark ? 18 : 24,
-          offset: const Offset(0, 8),
+          color: (shadowColor ?? Colors.black)
+              .withValues(alpha: dark ? 0.36 : 0.06),
+          blurRadius: dark ? 28 : 24,
+          offset: const Offset(0, 10),
         ),
       ],
     );
@@ -420,6 +519,52 @@ class AppDesign {
     );
     if (onPressed == null || loading) return inner;
     return TactilePress(pressedScale: 0.975, child: inner);
+  }
+
+  /// Renders the official Yatra Pulse launcher logo artwork with crisp rounded corners
+  /// and safe icon fallback for headless/test environments.
+  static Widget brandLogoBadge({
+    double size = 40,
+    double radius = 12,
+    Color accent = const Color(0xFF4F46E5),
+    bool showBorder = true,
+  }) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: showBorder
+            ? Border.all(color: Colors.white.withValues(alpha: 0.18), width: 1.2)
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.28),
+            blurRadius: size * 0.3,
+            offset: Offset(0, size * 0.08),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(showBorder ? (radius - 1).clamp(2.0, radius) : radius),
+        child: Image.asset(
+          'assets/images/app_logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => Container(
+            decoration: BoxDecoration(
+              gradient: heroGradient(accent),
+            ),
+            child: Icon(
+              Icons.directions_bus_rounded,
+              color: Colors.white,
+              size: size * 0.52,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   /// Tracked uppercase eyebrow label used above sections & card groups.

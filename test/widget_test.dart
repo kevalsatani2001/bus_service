@@ -13,6 +13,6 @@ void main() {
 
     // Verify that the initial screen is the PassengerHomeScreen (the selector menu)
     expect(find.byType(PassengerHomeScreen), findsOneWidget);
-    expect(find.text('Bus SaaS Hub'), findsOneWidget);
+    expect(find.text('Yatra Pulse'), findsOneWidget);
   });
 }

@@ -8,6 +8,8 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 import 'package:bus_service/features/live_tracking/presentation/driver_control_panel.dart';
@@ -21,131 +23,392 @@ class PassengerHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final themeColor = context.watch<ThemeBloc>().state.themeColor;
     final screenW = MediaQuery.sizeOf(context).width;
     final isWide = screenW >= 860;
+    final isDesktop = screenW >= 1140;
+    final contentMaxW = isDesktop ? 1320.0 : (isWide ? 980.0 : 560.0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: AppDesign.canvasOf(context),
-        body: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: Color(0xFF0A0F1E),
-                  border: Border(bottom: BorderSide(color: Color(0xFF1A2238))),
-                ),
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      isWide ? 32 : 22,
-                      isWide ? 20 : 14,
-                      isWide ? 32 : 22,
-                      isWide ? 32 : 26,
+        body: AppDesign.ambientBackdrop(
+          context,
+          accent: themeColor,
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Container(
+                  width: double.infinity,
+                  decoration: AppDesign.obsidianHeroDecoration(
+                    accent: themeColor,
+                    borderRadius: BorderRadius.zero,
+                  ).copyWith(
+                    border: const Border(
+                      bottom: BorderSide(color: Color(0xFF1A2238)),
                     ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: isWide ? 980 : 560),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      AppDesign.liveDot(color: AppDesign.emerald, size: 7),
-                                      const SizedBox(width: 8),
-                                      const Flexible(
-                                        child: Text(
-                                          'LIVE TRANSIT PLATFORM',
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: Color(0xFF94A3B8),
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: 1.4,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const ThemeModeButton(onDarkSurface: true, compact: true),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(alpha: 0.07),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                                      ),
-                                      child: const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 18),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            FadeSlideEntrance(
-                              offsetY: 10,
+                  ),
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        right: -60,
+                        top: -60,
+                        child: AppDesign.ambientOrb(color: themeColor, size: 280),
+                      ),
+                      SafeArea(
+                        bottom: false,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isWide ? 36 : 20,
+                            isWide ? 22 : 14,
+                            isWide ? 36 : 20,
+                            isWide ? 40 : 26,
+                          ),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: contentMaxW),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Bus SaaS Hub',
-                                    style: TextStyle(
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                      height: 1.1,
-                                      letterSpacing: -0.7,
-                                    ),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Expanded(
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            AppDesign.brandLogoBadge(
+                                              size: 38,
+                                              radius: 11,
+                                              accent: themeColor,
+                                            ),
+                                            const SizedBox(width: 11),
+                                            AppDesign.liveDot(color: AppDesign.emerald, size: 7),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Text(
+                                                l10n.liveTransitPlatform,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  color: Color(0xFF94A3B8),
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: 1.4,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (isDesktop) ...[
+                                        _heroNavPill(
+                                          label: l10n.navTrackQr,
+                                          icon: Icons.qr_code_scanner_rounded,
+                                          onTap: () => context.go('/passenger/scan'),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _heroNavPill(
+                                          label: l10n.navDriver,
+                                          icon: Icons.directions_bus_outlined,
+                                          onTap: () => context.go('/driver/login'),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _heroNavPill(
+                                          label: l10n.navAgency,
+                                          icon: Icons.storefront_outlined,
+                                          onTap: () => context.go('/agency/login'),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _heroNavPill(
+                                          label: l10n.navAdmin,
+                                          icon: Icons.admin_panel_settings_outlined,
+                                          onTap: () => context.go('/admin/login'),
+                                        ),
+                                        const SizedBox(width: 12),
+                                      ],
+                                      const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          LanguageSwitchButton(onDarkSurface: true, compact: true),
+                                          SizedBox(width: 8),
+                                          ThemeModeButton(onDarkSurface: true, compact: true),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 6),
-                                  const Text(
-                                    'Live GPS tracking, smart routes & digital QR memo portal.',
-                                    style: TextStyle(
-                                      color: Color(0xFF94A3B8),
-                                      fontSize: 13.5,
-                                      height: 1.4,
+                                  SizedBox(height: isWide ? 28 : 18),
+                                  if (isWide)
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.center,
+                                      children: [
+                                        Expanded(
+                                          flex: 6,
+                                          child: FadeSlideEntrance(
+                                            offsetY: 10,
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    AppDesign.brandLogoBadge(
+                                                      size: 54,
+                                                      radius: 16,
+                                                      accent: themeColor,
+                                                    ),
+                                                    const SizedBox(width: 14),
+                                                    Flexible(
+                                                      child: Text(
+                                                        'Yatra Pulse',
+                                                        style: TextStyle(
+                                                          fontSize: isDesktop ? 42 : 34,
+                                                          fontWeight: FontWeight.w900,
+                                                          color: Colors.white,
+                                                          height: 1.06,
+                                                          letterSpacing: -1.0,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 12),
+                                                Text(
+                                                  l10n.heroSubtitle,
+                                                  style: TextStyle(
+                                                    color: Colors.white.withValues(alpha: 0.76),
+                                                    fontSize: isDesktop ? 15.5 : 14,
+                                                    height: 1.5,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 18),
+                                                Wrap(
+                                                  spacing: 8,
+                                                  runSpacing: 8,
+                                                  children: [
+                                                    _heroFeatureTag(Icons.radar_rounded, l10n.tagRealTimeGps),
+                                                    _heroFeatureTag(Icons.airline_seat_flat_rounded, l10n.tagSleeper42),
+                                                    _heroFeatureTag(Icons.picture_as_pdf_outlined, l10n.tagWhatsappQr),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 22),
+                                                Wrap(
+                                                  spacing: 12,
+                                                  runSpacing: 10,
+                                                  children: [
+                                                    ElevatedButton.icon(
+                                                      style: ElevatedButton.styleFrom(
+                                                        backgroundColor: themeColor,
+                                                        foregroundColor: Colors.white,
+                                                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                                                      ),
+                                                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+                                                      label: Text(
+                                                        l10n.trackBusWithQr,
+                                                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                                                      ),
+                                                      onPressed: () => context.go('/passenger/scan'),
+                                                    ),
+                                                    OutlinedButton.icon(
+                                                      style: OutlinedButton.styleFrom(
+                                                        foregroundColor: Colors.white,
+                                                        side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                                                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                                                      ),
+                                                      icon: const Icon(Icons.storefront_outlined, size: 18),
+                                                      label: Text(
+                                                        l10n.openAgencyConsole,
+                                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                                      ),
+                                                      onPressed: () => context.go('/agency/login'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 32),
+                                        Expanded(
+                                          flex: 6,
+                                          child: FadeSlideEntrance(
+                                            delay: const Duration(milliseconds: 60),
+                                            offsetY: 12,
+                                            child: Container(
+                                              height: isDesktop ? 250 : 200,
+                                              decoration: BoxDecoration(
+                                                borderRadius: BorderRadius.circular(22),
+                                                border: Border.all(
+                                                  color: Colors.white.withValues(alpha: 0.16),
+                                                ),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: themeColor.withValues(alpha: 0.30),
+                                                    blurRadius: 32,
+                                                    offset: const Offset(0, 12),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: ClipRRect(
+                                                borderRadius: BorderRadius.circular(21),
+                                                child: Stack(
+                                                  fit: StackFit.expand,
+                                                  children: [
+                                                    Image.asset(
+                                                      AppDesign.coachArtworkPath(context),
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                                    ),
+                                                    DecoratedBox(
+                                                      decoration: BoxDecoration(
+                                                        gradient: LinearGradient(
+                                                          begin: Alignment.bottomCenter,
+                                                          end: Alignment.topCenter,
+                                                          stops: const [0.0, 0.45, 1.0],
+                                                          colors: [
+                                                            const Color(0xFF060A13).withValues(alpha: 0.88),
+                                                            const Color(0xFF060A13).withValues(alpha: 0.20),
+                                                            Colors.transparent,
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    Positioned(
+                                                      left: 18,
+                                                      right: 18,
+                                                      bottom: 16,
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          Row(
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              AppDesign.liveDot(color: AppDesign.emerald, size: 6),
+                                                              const SizedBox(width: 6),
+                                                              Text(
+                                                                l10n.liveTelemetryReady,
+                                                                style: TextStyle(
+                                                                  color: Colors.white.withValues(alpha: 0.85),
+                                                                  fontSize: 10.5,
+                                                                  fontWeight: FontWeight.w700,
+                                                                  letterSpacing: 0.6,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                          const SizedBox(height: 6),
+                                                          Text(
+                                                            l10n.highwayExpressOs,
+                                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+                                                            overflow: TextOverflow.ellipsis,
+                                                          ),
+                                                          Text(
+                                                            l10n.highwayExpressSub,
+                                                            style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
+                                                            overflow: TextOverflow.ellipsis,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else ...[
+                                    FadeSlideEntrance(
+                                      offsetY: 10,
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'Yatra Pulse',
+                                            style: TextStyle(
+                                              fontSize: 28,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                              height: 1.1,
+                                              letterSpacing: -0.7,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            l10n.mobileHeroSubtitle,
+                                            style: const TextStyle(
+                                              color: Color(0xFF94A3B8),
+                                              fontSize: 13.5,
+                                              height: 1.4,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Container(
+                                            height: 118,
+                                            width: double.infinity,
+                                            decoration: BoxDecoration(
+                                              borderRadius: BorderRadius.circular(16),
+                                              border: Border.all(
+                                                color: Colors.white.withValues(alpha: 0.14),
+                                              ),
+                                            ),
+                                            child: ClipRRect(
+                                              borderRadius: BorderRadius.circular(15),
+                                              child: Stack(
+                                                fit: StackFit.expand,
+                                                children: [
+                                                  Image.asset(
+                                                    AppDesign.coachArtworkPath(context),
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                                                  ),
+                                                  DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      gradient: LinearGradient(
+                                                        begin: Alignment.centerLeft,
+                                                        end: Alignment.centerRight,
+                                                        colors: [
+                                                          const Color(0xFF0A0F1E).withValues(alpha: 0.55),
+                                                          Colors.transparent,
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  isWide ? 32 : 18,
-                  isWide ? 28 : 20,
-                  isWide ? 32 : 18,
-                  36,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: isWide ? 980 : 560),
-                    child: Builder(
-                      builder: (context) {
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    isWide ? 36 : 18,
+                    isWide ? 32 : 20,
+                    isWide ? 36 : 18,
+                    44,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: contentMaxW),
+                      child: Builder(
+                        builder: (context) {
                         final passengerCard = FadeSlideEntrance(
                           delay: const Duration(milliseconds: 70),
                           offsetY: 16,
@@ -189,9 +452,9 @@ class PassengerHomeScreen extends StatelessWidget {
                                                       color: const Color(0xFFECFDF5),
                                                       borderRadius: BorderRadius.circular(6),
                                                     ),
-                                                    child: const Text(
-                                                      'NO LOGIN NEEDED',
-                                                      style: TextStyle(
+                                                    child: Text(
+                                                      l10n.noLoginNeeded,
+                                                      style: const TextStyle(
                                                         color: Color(0xFF059669),
                                                         fontSize: 9.5,
                                                         fontWeight: FontWeight.w800,
@@ -203,7 +466,7 @@ class PassengerHomeScreen extends StatelessWidget {
                                               ),
                                               const SizedBox(height: 5),
                                               Text(
-                                                'Passenger Portal',
+                                                l10n.passengerPortal,
                                                 style: TextStyle(
                                                   color: AppDesign.inkOf(context),
                                                   fontSize: 17,
@@ -213,7 +476,7 @@ class PassengerHomeScreen extends StatelessWidget {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                'QR scan kari live bus track karo',
+                                                l10n.scanQrTrackSubtitle,
                                                 style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.5),
                                               ),
                                             ],
@@ -246,7 +509,7 @@ class PassengerHomeScreen extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(left: 4, bottom: 10),
                                 child: Text(
-                                  'WORKSPACE PORTALS',
+                                  l10n.workspacePortals,
                                   style: TextStyle(
                                     color: AppDesign.inkMutedOf(context),
                                     fontSize: 11,
@@ -263,28 +526,31 @@ class PassengerHomeScreen extends StatelessWidget {
                                     _portalRow(
                                       context,
                                       icon: Icons.directions_bus_outlined,
-                                      title: 'Driver / Conductor',
-                                      subtitle: 'Live GPS, passenger chart & QR verify',
-                                      tag: 'CREW',
+                                      previewAsset: 'assets/images/driver_crew_hero.jpg',
+                                      title: l10n.driverConductorTitle,
+                                      subtitle: l10n.driverConductorSubtitle,
+                                      tag: l10n.crewBadge,
                                       isFirst: true,
                                       onTap: () => context.go('/driver/login'),
                                     ),
-                                    Divider(height: 1, indent: 68, color: AppDesign.borderOf(context)),
+                                    Divider(height: 1, indent: 74, color: AppDesign.borderOf(context)),
                                     _portalRow(
                                       context,
                                       icon: Icons.storefront_outlined,
-                                      title: 'Travel Agency (Booking Office)',
-                                      subtitle: 'Morning memo, PDF QR ticket & fleet map',
-                                      tag: 'AGENCY',
+                                      previewAsset: 'assets/images/agency_portal_hero.jpg',
+                                      title: l10n.travelAgencyTitle,
+                                      subtitle: l10n.travelAgencySubtitle,
+                                      tag: l10n.agencyBadge,
                                       onTap: () => context.go('/agency/login'),
                                     ),
-                                    Divider(height: 1, indent: 68, color: AppDesign.borderOf(context)),
+                                    Divider(height: 1, indent: 74, color: AppDesign.borderOf(context)),
                                     _portalRow(
                                       context,
                                       icon: Icons.admin_panel_settings_outlined,
-                                      title: 'Super Admin (App Owner)',
-                                      subtitle: 'Agencies approval & staff directory',
-                                      tag: 'OWNER',
+                                      previewAsset: 'assets/images/route_map_preview.jpg',
+                                      title: l10n.superAdminOwnerTitle,
+                                      subtitle: l10n.superAdminOwnerSubtitle,
+                                      tag: l10n.ownerBadge,
                                       isLast: true,
                                       onTap: () => context.go('/admin/login'),
                                     ),
@@ -295,70 +561,144 @@ class PassengerHomeScreen extends StatelessWidget {
                           ),
                         );
 
-                        if (isWide) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                flex: 5,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.only(left: 4, bottom: 10),
-                                      child: Text(
-                                        'PASSENGER TRACKING',
-                                        style: TextStyle(
-                                          color: AppDesign.inkMutedOf(context),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 1.2,
-                                        ),
-                                      ),
-                                    ),
-                                    passengerCard,
-                                    const SizedBox(height: 14),
-                                    Container(
-                                      padding: const EdgeInsets.all(16),
-                                      decoration: AppDesign.cardDecorationOf(context, radius: 18),
-                                      child: Row(
-                                        children: [
-                                          AppDesign.iconBadge(
-                                            icon: Icons.gps_fixed_rounded,
-                                            color: AppDesign.emerald,
-                                            size: 38,
-                                            iconSize: 19,
-                                            radius: 11,
-                                          ),
-                                          const SizedBox(width: 12),
-                                          Expanded(
-                                            child: Text(
-                                              'Scan your QR boarding pass or enter TICK ID to view live bus route, ETA & driver status.',
-                                              style: TextStyle(
-                                                fontSize: 12.2,
-                                                height: 1.4,
-                                                color: AppDesign.inkMutedOf(context),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                        final leftPassengerPanel = Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 10),
+                              child: Text(
+                                l10n.passengerTrackingLabel,
+                                style: TextStyle(
+                                  color: AppDesign.inkMutedOf(context),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.2,
                                 ),
                               ),
-                              const SizedBox(width: 24),
-                              Expanded(flex: 6, child: portalsCard),
-                            ],
-                          );
-                        }
+                            ),
+                            passengerCard,
+                            const SizedBox(height: 14),
+                            _QuickTicketLookupCard(themeColor: themeColor),
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: AppDesign.cardDecorationOf(context, radius: 18),
+                              child: Row(
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(11),
+                                    child: Image.asset(
+                                      'assets/images/qr_boarding_pass.jpg',
+                                      width: 52,
+                                      height: 52,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => AppDesign.iconBadge(
+                                        icon: Icons.gps_fixed_rounded,
+                                        color: AppDesign.emerald,
+                                        size: 46,
+                                        iconSize: 20,
+                                        radius: 11,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.scanOrEnterTickHint,
+                                      style: TextStyle(
+                                        fontSize: 12.2,
+                                        height: 1.4,
+                                        color: AppDesign.inkMutedOf(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+
+                        final mainPortalGrid = isWide
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 6, child: leftPassengerPanel),
+                                  const SizedBox(width: 24),
+                                  Expanded(flex: 6, child: portalsCard),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  passengerCard,
+                                  const SizedBox(height: 14),
+                                  _QuickTicketLookupCard(themeColor: themeColor),
+                                  const SizedBox(height: 24),
+                                  portalsCard,
+                                ],
+                              );
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            passengerCard,
-                            const SizedBox(height: 24),
-                            portalsCard,
+                            mainPortalGrid,
+                            SizedBox(height: isWide ? 36 : 26),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 12),
+                              child: Text(
+                                l10n.platformCapabilities,
+                                style: TextStyle(
+                                  color: AppDesign.inkMutedOf(context),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ),
+                            _buildCapabilitiesGrid(context, themeColor),
+                            SizedBox(height: isWide ? 32 : 24),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                              decoration: BoxDecoration(
+                                color: AppDesign.surfaceSubtleOf(context).withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: AppDesign.borderOf(context)),
+                              ),
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
+                                runSpacing: 6,
+                                children: [
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AppDesign.liveDot(color: AppDesign.emerald, size: 7),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          l10n.multiTenantSystemTitle,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: AppDesign.inkOf(context),
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    l10n.responsiveWebAppSub,
+                                    style: TextStyle(
+                                      color: AppDesign.inkMutedOf(context),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         );
                       },
@@ -369,13 +709,154 @@ class PassengerHomeScreen extends StatelessWidget {
             ),
           ],
         ),
+        ),
       ),
+    );
+  }
+
+  Widget _heroNavPill({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      hoverColor: Colors.white.withValues(alpha: 0.08),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.72)),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.92),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _heroFeatureTag(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: const Color(0xFF93C5FD)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCapabilitiesGrid(BuildContext context, Color themeColor) {
+    final l10n = AppL10n.of(context);
+    final items = [
+      (
+        icon: Icons.radar_rounded,
+        color: AppDesign.emerald,
+        title: l10n.featureLiveRadarTitle,
+        desc: l10n.featureLiveRadarDesc,
+      ),
+      (
+        icon: Icons.airline_seat_flat_rounded,
+        color: themeColor,
+        title: l10n.featureSeatStudioTitle,
+        desc: l10n.featureSeatStudioDesc,
+      ),
+      (
+        icon: Icons.picture_as_pdf_outlined,
+        color: const Color(0xFF2563EB),
+        title: l10n.featureMemoPdfTitle,
+        desc: l10n.featureMemoPdfDesc,
+      ),
+      (
+        icon: Icons.business_center_outlined,
+        color: const Color(0xFFEA580C),
+        title: l10n.featureMultiAgencyTitle,
+        desc: l10n.featureMultiAgencyDesc,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 980
+            ? 4
+            : (constraints.maxWidth >= 560 ? 2 : 1);
+        const spacing = 14.0;
+        final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: items.map((item) {
+            return SizedBox(
+              width: cardWidth,
+              child: Container(
+                padding: const EdgeInsets.all(18),
+                decoration: AppDesign.cardDecorationOf(context, radius: 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppDesign.iconBadge(
+                      icon: item.icon,
+                      color: item.color,
+                      size: 40,
+                      iconSize: 20,
+                      radius: 12,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      item.title,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: AppDesign.inkOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.desc,
+                      style: TextStyle(
+                        color: AppDesign.inkMutedOf(context),
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
     );
   }
 
   Widget _portalRow(
     BuildContext context, {
     required IconData icon,
+    String? previewAsset,
     required String title,
     required String subtitle,
     required String tag,
@@ -400,13 +881,26 @@ class PassengerHomeScreen extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: AppDesign.surfaceSubtleOf(context),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: AppDesign.borderOf(context),
+                  ),
                 ),
-                child: Icon(icon, color: AppDesign.inkOf(context), size: 20),
+                child: previewAsset != null
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          previewAsset,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) =>
+                              Icon(icon, color: AppDesign.inkOf(context), size: 20),
+                        ),
+                      )
+                    : Icon(icon, color: AppDesign.inkOf(context), size: 20),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -459,6 +953,79 @@ class PassengerHomeScreen extends StatelessWidget {
   }
 }
 
+class _QuickTicketLookupCard extends StatefulWidget {
+  final Color themeColor;
+  const _QuickTicketLookupCard({required this.themeColor});
+
+  @override
+  State<_QuickTicketLookupCard> createState() => _QuickTicketLookupCardState();
+}
+
+class _QuickTicketLookupCardState extends State<_QuickTicketLookupCard> {
+  final TextEditingController _ticketCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ticketCtrl.dispose();
+    super.dispose();
+  }
+
+  void _track() {
+    final raw = _ticketCtrl.text.trim();
+    if (raw.isEmpty) return;
+    context.go('/passenger/trip-details/${Uri.encodeComponent(raw)}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: AppDesign.cardDecorationOf(context, radius: 18),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _ticketCtrl,
+              onSubmitted: (_) => _track(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: l10n.enterTicketIdHint,
+                prefixIcon: Icon(Icons.confirmation_number_outlined, size: 19, color: widget.themeColor),
+                filled: true,
+                fillColor: AppDesign.surfaceSubtleOf(context),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppDesign.borderOf(context)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: AppDesign.borderOf(context)),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: widget.themeColor,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: _track,
+            child: Text(
+              l10n.track,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class TripDetailsScreen extends StatefulWidget {
   final String ticketHash;
 
@@ -480,9 +1047,10 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
   }
 
   Future<void> _loadData() async {
+    final l10n = AppL10n.read(context);
     if (widget.ticketHash.isEmpty || widget.ticketHash == ':ticketHash') {
       setState(() {
-        _errorMsg = 'Ticket ID missing. Please scan your QR code again.';
+        _errorMsg = l10n.ticketIdMissingError;
         _loading = false;
       });
       return;
@@ -510,8 +1078,9 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     try {
       final ticket = await FirestoreService.instance.getTicket(widget.ticketHash);
       if (ticket == null) {
+        if (!mounted) return;
         setState(() {
-          _errorMsg = 'Ticket not found. Please verify your QR code.';
+          _errorMsg = AppL10n.read(context).ticketNotFoundError;
           _loading = false;
         });
         return;
@@ -538,7 +1107,7 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMsg = 'Error loading tracking details: $e';
+          _errorMsg = AppL10n.read(context).errorLoadingTracking(e);
           _loading = false;
         });
       }
@@ -558,13 +1127,22 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     if (_errorMsg.isNotEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Error')),
+        appBar: AppBar(
+          title: Text(l10n.error),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: Center(child: LanguageSwitchButton(compact: true)),
+            ),
+          ],
+        ),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -655,12 +1233,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         delayMinutes: minutes,
       );
       if (mounted) {
+        final l10n = AppL10n.read(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               minutes == 0
-                  ? 'સમયસર (On-Time) સેટ થયું — બધા સ્ટોપનો સમય અપડેટ થયો!'
-                  : 'બસ +$minutes મિનિટ મોડી સેટ થઈ — બધા સ્ટોપનો સમય અપડેટ થયો!',
+                  ? l10n.onTimeSnack
+                  : l10n.delayUpdatedSnack(minutes),
             ),
             backgroundColor: minutes == 0 ? Colors.green : Colors.orange.shade800,
           ),
@@ -670,7 +1249,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error setting delay: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppL10n.read(context).errorSettingDelay(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -690,8 +1272,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       if (mounted) {
         context.read<TrackingBloc>().add(TrackingStartRequested(_tripId));
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('બસ પાર્કિંગમાંથી ઉપડી ગઈ — Live Tracking ચાલુ!'),
+          SnackBar(
+            content: Text(AppL10n.read(context).tripStartedLiveSnack),
             backgroundColor: Colors.green,
           ),
         );
@@ -700,7 +1282,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error updating status: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppL10n.read(context).errorUpdatingStatus(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -709,17 +1294,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Future<void> _completeTrip() async {
+    final l10n = AppL10n.read(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('ટ્રિપ પૂર્ણ કરવી છે?'),
-        content: Text('ટ્રિપ $_tripId પૂર્ણ થયેલી માર્ક કરવાથી લાઇવ GPS બંધ થશે અને પેસેન્જર્સને "Trip Completed" મેસેજ દેખાશે.'),
+        title: Text(l10n.completeTripConfirmTitle),
+        content: Text(l10n.completeTripConfirmBody(_tripId)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('ટ્રિપ પૂર્ણ કરો'),
+            child: Text(l10n.completeTripAction),
           ),
         ],
       ),
@@ -736,14 +1322,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('ટ્રિપ પૂર્ણ માર્ક થઈ ગઈ (Trip Completed)')),
+          SnackBar(content: Text(AppL10n.read(context).tripCompletedSnack)),
         );
       }
       await _loadTrip();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(AppL10n.read(context).genericError(e)),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -766,8 +1355,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final session = context.watch<AuthBloc>().state.session;
-    final roleLabel = session?.role.name.toUpperCase() ?? 'STAFF';
+    final roleLabel = session != null ? l10n.roleDisplayName(session.role.name) : l10n.staffFallback;
     final activeTrip = _activeTrip;
     final tripStatus = activeTrip?.status ?? TripStatus.scheduled;
 
@@ -776,9 +1366,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
 
     final (statusLabel, statusColor) = switch (tripStatus) {
-      TripStatus.scheduled => ('પાર્કિંગમાં (Scheduled)', Colors.amber.shade800),
-      TripStatus.live => ('રસ્તા પર (LIVE)', Colors.green.shade700),
-      TripStatus.completed => ('ટ્રિપ પૂર્ણ (Completed)', Colors.blueGrey),
+      TripStatus.scheduled => (l10n.statusScheduledLabel, Colors.amber.shade800),
+      TripStatus.live => (l10n.statusLiveLabel, Colors.green.shade700),
+      TripStatus.completed => (l10n.statusCompletedLabel, Colors.blueGrey),
     };
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -786,8 +1376,11 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       child: DriverControlPanel(
         tripId: _tripId,
         child: Scaffold(
-        backgroundColor: AppDesign.canvas,
-        body: Column(
+        backgroundColor: AppDesign.canvasOf(context),
+        body: AppDesign.ambientBackdrop(
+          context,
+          accent: const Color(0xFFEA580C),
+          child: Column(
           children: [
             Container(
               width: double.infinity,
@@ -795,8 +1388,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 accent: const Color(0xFFEA580C),
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
               ),
-              child: Stack(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(30)),
+                child: Stack(
                 children: [
+                  AppDesign.heroBlendArtwork(
+                    assetPath: 'assets/images/driver_crew_hero.jpg',
+                    width: MediaQuery.sizeOf(context).width >= 900 ? 380 : 190,
+                    opacity: 0.36,
+                  ),
                   Positioned(
                     right: -35,
                     top: -35,
@@ -808,18 +1408,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       padding: const EdgeInsets.fromLTRB(20, 12, 16, 24),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width >= 900 ? 960 : 560,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
-                                  AppDesign.glowingIconBox(
-                                    icon: Icons.directions_bus_filled_rounded,
-                                    color: const Color(0xFFEA580C),
+                                  AppDesign.brandLogoBadge(
                                     size: 46,
-                                    iconSize: 23,
                                     radius: 14,
+                                    accent: const Color(0xFFEA580C),
                                   ),
                                   const SizedBox(width: 13),
                                   Expanded(
@@ -827,7 +1427,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          '${session?.name ?? "Driver"} ($roleLabel)',
+                                          '${session?.name ?? l10n.driverRole} ($roleLabel)',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w900,
@@ -838,21 +1438,23 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          'Active Duty Shift • Trip $_tripId',
+                                          l10n.activeDutyShift(_tripId),
                                           style: TextStyle(color: Colors.white.withValues(alpha: 0.68), fontSize: 12),
                                         ),
                                       ],
                                     ),
                                   ),
+                                  const LanguageSwitchButton(onDarkSurface: true, compact: true),
+                                  const SizedBox(width: 4),
                                   IconButton(
                                     icon: const Icon(Icons.refresh_rounded, color: Colors.white70),
                                     onPressed: _loadTrip,
-                                    tooltip: 'Refresh',
+                                    tooltip: l10n.refresh,
                                   ),
                                   IconButton(
                                     icon: const Icon(Icons.logout_rounded, color: Colors.white70),
                                     onPressed: _logout,
-                                    tooltip: 'Logout',
+                                    tooltip: l10n.logout,
                                   ),
                                 ],
                               ),
@@ -909,197 +1511,225 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                     ),
                   ),
                 ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 128),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: AppDesign.cardDecoration(radius: 22),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          'ACTIVE ASSIGNMENT',
-                                          style: TextStyle(
-                                            color: AppDesign.inkMuted,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: 1.0,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          'Active Trip: $_tripId',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 20,
-                                            color: AppDesign.ink,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (activeTrip != null)
-                                    AppDesign.statusBadge(
-                                      label: activeTrip.routeId,
-                                      color: Colors.indigo,
-                                      icon: Icons.route_outlined,
-                                    ),
-                                ],
-                              ),
-                              if (activeTrip != null) ...[
-                                const SizedBox(height: 12),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: AppDesign.surfaceSubtle,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: AppDesign.border),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.schedule_rounded, size: 16, color: AppDesign.inkMuted),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          activeTrip.effectiveDelayMinutes() > 0
-                                              ? 'ઉપડવાનો સમય: ${_formatDateTime(activeTrip.effectiveDepartureTime())} (+${activeTrip.effectiveDelayMinutes()}m Late)'
-                                              : 'ઉપડવાનો સમય: ${_formatDateTime(activeTrip.startDateTime)}',
-                                          style: TextStyle(
-                                            color: activeTrip.effectiveDelayMinutes() > 0
-                                                ? Colors.deepOrange.shade800
-                                                : AppDesign.ink,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (tripStatus == TripStatus.scheduled) ...[
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 6,
-                                    runSpacing: 6,
-                                    children: [
-                                      for (final m in [0, 15, 30, 45])
-                                        ChoiceChip(
-                                          visualDensity: VisualDensity.compact,
-                                          selected: activeTrip.delayMinutes == m,
-                                          label: Text(
-                                            m == 0 ? 'On Time' : '+${m}m Late',
-                                            style: const TextStyle(fontSize: 11.5),
-                                          ),
-                                          onSelected: _updatingStatus
-                                              ? null
-                                              : (_) => _setDelayMinutes(m),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ],
-                              if (_assignedTrips.length > 1) ...[
-                                const SizedBox(height: 14),
-                                DropdownButtonFormField<String>(
-                                  value: _tripId,
-                                  isExpanded: true,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Switch Active Trip',
-                                    prefixIcon: Icon(Icons.route_outlined),
-                                  ),
-                                  items: _assignedTrips
-                                      .map((t) => DropdownMenuItem(
-                                            value: t.id,
-                                            child: Text('${t.id} (${t.status.name.toUpperCase()})', overflow: TextOverflow.ellipsis),
-                                          ))
-                                      .toList(),
-                                  onChanged: (val) {
-                                    if (val != null) setState(() => _tripId = val);
-                                  },
-                                ),
-                              ],
-                              const SizedBox(height: 16),
-                              if (tripStatus == TripStatus.scheduled)
-                                AppDesign.primaryButton(
-                                  label: 'બસ પાર્કિંગમાંથી ઉપાડો (Start Trip)',
-                                  color: const Color(0xFF16A34A),
-                                  icon: Icons.play_circle_fill,
-                                  loading: _updatingStatus,
-                                  onPressed: _departFromParking,
-                                )
-                              else if (tripStatus == TripStatus.live)
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.red.shade700,
-                                      side: BorderSide(color: Colors.red.shade300),
-                                      padding: const EdgeInsets.symmetric(vertical: 14),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                    ),
-                                    onPressed: _updatingStatus ? null : _completeTrip,
-                                    icon: const Icon(Icons.flag_circle_outlined),
-                                    label: const Text(
-                                      'ટ્રિપ પૂર્ણ કરો (Complete Trip)',
-                                      style: TextStyle(fontWeight: FontWeight.w800),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        AppDesign.sectionLabel('ONBOARDING & MANIFEST'),
-                        const SizedBox(height: 12),
-                        Container(
-                          decoration: AppDesign.cardDecoration(radius: 22),
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              AppDesign.primaryButton(
-                                label: 'Verify Boarding (Ticket Scan)',
-                                color: AppDesign.obsidianMid,
-                                icon: Icons.qr_code_scanner_rounded,
-                                onPressed: () => context.go('/driver/verify/$_tripId'),
-                              ),
-                              const SizedBox(height: 10),
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppDesign.ink,
-                                  side: const BorderSide(color: AppDesign.border, width: 1.4),
-                                  padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                ),
-                                icon: const Icon(Icons.list_alt_rounded, color: Color(0xFF0D9488)),
-                                label: const Text('Digital Passenger Chart', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-                                onPressed: () => context.go('/driver/chart/$_tripId'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
             ),
+            Expanded(
+              child: Builder(
+                builder: (context) {
+                  final isDesktopSplit = MediaQuery.sizeOf(context).width >= 900;
+                  final assignmentCard = Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: AppDesign.cardDecorationOf(context, radius: 22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.activeAssignmentUpper,
+                                    style: TextStyle(
+                                      color: AppDesign.inkMutedOf(context),
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.0,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    l10n.activeTripHeading(_tripId),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 20,
+                                      color: AppDesign.inkOf(context),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (activeTrip != null)
+                              AppDesign.statusBadge(
+                                label: activeTrip.routeId,
+                                color: Colors.indigo,
+                                icon: Icons.route_outlined,
+                              ),
+                          ],
+                        ),
+                        if (activeTrip != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppDesign.surfaceSubtleOf(context),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppDesign.borderOf(context)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.schedule_rounded, size: 16, color: AppDesign.inkMutedOf(context)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    activeTrip.effectiveDelayMinutes() > 0
+                                        ? l10n.departureTimeWithDelay(
+                                            _formatDateTime(activeTrip.effectiveDepartureTime()),
+                                            activeTrip.effectiveDelayMinutes(),
+                                          )
+                                        : l10n.departureTimeNormal(_formatDateTime(activeTrip.startDateTime)),
+                                    style: TextStyle(
+                                      color: activeTrip.effectiveDelayMinutes() > 0
+                                          ? Colors.deepOrange.shade700
+                                          : AppDesign.inkOf(context),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (tripStatus == TripStatus.scheduled) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final m in [0, 15, 30, 45])
+                                  ChoiceChip(
+                                    visualDensity: VisualDensity.compact,
+                                    selected: activeTrip.delayMinutes == m,
+                                    label: Text(
+                                      m == 0 ? l10n.onTimeChip : l10n.lateMinsChip(m),
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    onSelected: _updatingStatus
+                                        ? null
+                                        : (_) => _setDelayMinutes(m),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                        if (_assignedTrips.length > 1) ...[
+                          const SizedBox(height: 14),
+                          DropdownButtonFormField<String>(
+                            value: _tripId,
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: l10n.switchActiveTripLabel,
+                              prefixIcon: const Icon(Icons.route_outlined),
+                            ),
+                            items: _assignedTrips
+                                .map((t) => DropdownMenuItem(
+                                      value: t.id,
+                                      child: Text('${t.id} (${t.status.name.toUpperCase()})', overflow: TextOverflow.ellipsis),
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) setState(() => _tripId = val);
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        if (tripStatus == TripStatus.scheduled)
+                          AppDesign.primaryButton(
+                            label: l10n.startTripBtn,
+                            color: const Color(0xFF16A34A),
+                            icon: Icons.play_circle_fill,
+                            loading: _updatingStatus,
+                            onPressed: _departFromParking,
+                          )
+                        else if (tripStatus == TripStatus.live)
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red.shade700,
+                                side: BorderSide(color: Colors.red.shade300),
+                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              onPressed: _updatingStatus ? null : _completeTrip,
+                              icon: const Icon(Icons.flag_circle_outlined),
+                              label: Text(
+                                l10n.completeTripBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+
+                  final manifestSection = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AppDesign.sectionLabel(l10n.onboardingAndManifestUpper),
+                      const SizedBox(height: 12),
+                      Container(
+                        decoration: AppDesign.cardDecorationOf(context, radius: 22),
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AppDesign.primaryButton(
+                              label: l10n.verifyBoardingTicketScan,
+                              color: AppDesign.obsidianMid,
+                              icon: Icons.qr_code_scanner_rounded,
+                              onPressed: () => context.go('/driver/verify/$_tripId'),
+                            ),
+                            const SizedBox(height: 10),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppDesign.inkOf(context),
+                                side: BorderSide(color: AppDesign.borderOf(context), width: 1.4),
+                                padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.list_alt_rounded, color: Color(0xFF0D9488)),
+                              label: Text(l10n.digitalPassengerChart, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                              onPressed: () => context.go('/driver/chart/$_tripId'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 128),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: isDesktopSplit ? 960 : 560),
+                        child: isDesktopSplit
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(flex: 6, child: assignmentCard),
+                                  const SizedBox(width: 24),
+                                  Expanded(flex: 4, child: manifestSection),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  assignmentCard,
+                                  const SizedBox(height: 20),
+                                  manifestSection,
+                                ],
+                              ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
+        ),
         ),
       ),
       ),

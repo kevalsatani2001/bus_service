@@ -8,8 +8,11 @@ import 'dart:io' show Platform;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
+import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 
 class PassengerScanScreen extends StatefulWidget {
   const PassengerScanScreen({super.key});
@@ -113,7 +116,7 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Invalid QR Ticket: ${e.toString()}'),
+            content: Text(AppL10n.read(context).invalidQrTicketSnack(e)),
             backgroundColor: Colors.red.shade600,
           ),
         );
@@ -146,7 +149,7 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
           tryUppercaseFallback: true,
         );
         if (ticket == null) {
-          throw Exception('Ticket "$resolvedTicketId" not found in database');
+          throw Exception(AppL10n.read(context).ticketNotFoundDb(resolvedTicketId));
         }
         resolvedTicketId = ticket.id;
         tenantId = ticket.tenantId;
@@ -181,7 +184,11 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error locating ticket: ${e.toString().replaceFirst('Exception: ', '')}'),
+            content: Text(
+              AppL10n.read(context).errorLocatingTicket(
+                e.toString().replaceFirst('Exception: ', ''),
+              ),
+            ),
             backgroundColor: Colors.red.shade600,
           ),
         );
@@ -194,9 +201,388 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final themeColor = context.watch<ThemeBloc>().state.themeColor;
     final size = MediaQuery.of(context).size;
     final cutOut = math.min(size.width * 0.68, size.height * 0.36);
+
+    if (size.width >= 860) {
+      final isDark = AppDesign.isDark(context);
+      return Scaffold(
+        backgroundColor: AppDesign.canvasOf(context),
+        body: AppDesign.ambientBackdrop(
+          context,
+          accent: themeColor,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1020),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Minimalist Top Utility Bar matching RoleLoginScreen
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 18),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => context.canPop()
+                                    ? context.pop()
+                                    : context.go('/'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 7),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.arrow_back_rounded,
+                                        size: 16,
+                                        color: AppDesign.inkOf(context),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        l10n.hubBackBtn,
+                                        style: TextStyle(
+                                          color: AppDesign.inkOf(context),
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                width: 1,
+                                height: 18,
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                color: AppDesign.borderOf(context),
+                              ),
+                              AppDesign.brandLogoBadge(
+                                size: 28,
+                                radius: 8,
+                                accent: themeColor,
+                              ),
+                              const SizedBox(width: 9),
+                              Text(
+                                'Yatra Pulse',
+                                style: TextStyle(
+                                  color: AppDesign.inkOf(context),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ThemeModeButton(
+                                  onDarkSurface: isDark, compact: true),
+                              const SizedBox(width: 8),
+                              LanguageSwitchButton(
+                                  onDarkSurface: isDark, compact: true),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Unified Architectural Split Surface
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppDesign.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.08)
+                              : Colors.black.withValues(alpha: 0.07),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black
+                                .withValues(alpha: isDark ? 0.48 : 0.08),
+                            blurRadius: 42,
+                            offset: const Offset(0, 20),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(28),
+                        child: IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Left Panel: full-bleed boarding pass photography + editorial overlay
+                              Expanded(
+                                flex: 10,
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 490),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.asset(
+                                        'assets/images/qr_boarding_pass.jpg',
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const SizedBox.shrink(),
+                                      ),
+                                      DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            stops: const [0.0, 0.42, 0.74, 1.0],
+                                            colors: [
+                                              const Color(0xFF060A13)
+                                                  .withValues(alpha: 0.14),
+                                              const Color(0xFF060A13)
+                                                  .withValues(alpha: 0.36),
+                                              const Color(0xFF060A13)
+                                                  .withValues(alpha: 0.85),
+                                              const Color(0xFF060A13)
+                                                  .withValues(alpha: 0.96),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.all(34),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.end,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                AppDesign.liveDot(
+                                                  color: AppDesign.emerald,
+                                                  size: 7,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Flexible(
+                                                  child: Text(
+                                                    l10n.liveTelemetryReady,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.85),
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      letterSpacing: 1.2,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              l10n.scanQrTicketTitle,
+                                              style: const TextStyle(
+                                                fontSize: 28,
+                                                fontWeight: FontWeight.w800,
+                                                color: Colors.white,
+                                                letterSpacing: -0.6,
+                                                height: 1.18,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(
+                                              l10n.scanOrEnterTickHint,
+                                              style: TextStyle(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.76),
+                                                fontSize: 13.5,
+                                                height: 1.45,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 22),
+                                            Container(
+                                              height: 1,
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.14),
+                                            ),
+                                            const SizedBox(height: 18),
+                                            for (final item in [
+                                              (
+                                                Icons.qr_code_scanner_rounded,
+                                                l10n.alignTicketQrBounds
+                                              ),
+                                              (
+                                                Icons.radar_rounded,
+                                                l10n.featureLiveRadarTitle
+                                              ),
+                                              (
+                                                Icons.chat_outlined,
+                                                l10n.tagWhatsappQr
+                                              ),
+                                            ])
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    bottom: 10),
+                                                child: Row(
+                                                  children: [
+                                                    Icon(
+                                                      item.$1,
+                                                      size: 16,
+                                                      color: themeColor,
+                                                    ),
+                                                    const SizedBox(width: 10),
+                                                    Expanded(
+                                                      child: Text(
+                                                        item.$2,
+                                                        style: TextStyle(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                                  alpha: 0.90),
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              // Right Panel: Calm QR viewfinder & manual lookup studio
+                              Expanded(
+                                flex: 10,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: AppDesign.surfaceOf(context),
+                                    border: Border(
+                                      left: BorderSide(
+                                        color: isDark
+                                            ? Colors.white
+                                                .withValues(alpha: 0.06)
+                                            : Colors.black
+                                                .withValues(alpha: 0.05),
+                                      ),
+                                    ),
+                                  ),
+                                  padding:
+                                      const EdgeInsets.fromLTRB(34, 34, 34, 32),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        l10n.alignTicketQrBounds,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppDesign.inkOf(context),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(18),
+                                        child: SizedBox(
+                                          height: 230,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              _buildScannerView(),
+                                              IgnorePointer(
+                                                child: Container(
+                                                  decoration: ShapeDecoration(
+                                                    shape:
+                                                        QrScannerOverlayShape(
+                                                      borderColor: themeColor,
+                                                      borderRadius: 16,
+                                                      borderLength: 24,
+                                                      borderWidth: 6,
+                                                      cutOutSize: 160,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 18),
+                                      TextField(
+                                        controller: _ticketIdController,
+                                        onSubmitted: _handleManualTicketId,
+                                        decoration: InputDecoration(
+                                          hintText:
+                                              l10n.enterTicketIdManuallyHint,
+                                          prefixIcon: Icon(
+                                            Icons.confirmation_number_outlined,
+                                            color: themeColor,
+                                          ),
+                                          filled: true,
+                                          fillColor: AppDesign.surfaceSubtleOf(
+                                              context),
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            borderSide: BorderSide(
+                                              color:
+                                                  AppDesign.borderOf(context),
+                                            ),
+                                          ),
+                                          enabledBorder: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            borderSide: BorderSide(
+                                              color:
+                                                  AppDesign.borderOf(context),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 14),
+                                      AppDesign.primaryButton(
+                                        label: l10n.track,
+                                        color: themeColor,
+                                        icon: Icons.radar_rounded,
+                                        loading: _isProcessing,
+                                        onPressed: () => _handleManualTicketId(
+                                            _ticketIdController.text),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppDesign.obsidian,
@@ -206,7 +592,13 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
           icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
           onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: const Text('Scan QR Ticket', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(l10n.scanQrTicketTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageSwitchButton(onDarkSurface: true, compact: true),
+          ),
+        ],
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,
@@ -256,11 +648,24 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.qr_code_2_rounded, color: themeColor, size: 17),
-                          const SizedBox(width: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(9),
+                            child: Image.asset(
+                              'assets/images/qr_boarding_pass.jpg',
+                              width: 34,
+                              height: 34,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Icon(
+                                Icons.qr_code_2_rounded,
+                                color: themeColor,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Flexible(
                             child: Text(
-                              _isProcessing ? 'Verifying Ticket...' : 'Align ticket QR inside bounds',
+                              _isProcessing ? l10n.verifyingTicket : l10n.alignTicketQrBounds,
                               style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -280,7 +685,7 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
                                 onSubmitted: _handleManualTicketId,
                                 style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500),
                                 decoration: InputDecoration(
-                                  hintText: 'Or enter Ticket ID manually...',
+                                  hintText: l10n.enterTicketIdManuallyHint,
                                   hintStyle: const TextStyle(color: Colors.white54, fontSize: 12.5),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                   filled: true,
@@ -327,29 +732,42 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
   Widget _buildScannerView() {
     if (_isTesting) {
       return Container(
-        color: Colors.grey.shade900,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.videocam_off_outlined, color: Colors.white24, size: 64),
-              const SizedBox(height: 16),
-              const Text(
-                'Camera View (Testing Mode)',
-                style: TextStyle(color: Colors.white70, fontSize: 16),
+        color: AppDesign.obsidian,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Opacity(
+              opacity: 0.32,
+              child: Image.asset(
+                'assets/images/qr_boarding_pass.jpg',
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
               ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.qr_code),
-                label: const Text('Simulate Scan Ticket'),
-                onPressed: () {
-                  _handleScannedData(
-                    '{"tenantId": "mock-tenant-custom", "tripId": "TR001", "ticketId": "TCK-MOCK-999"}'
-                  );
-                },
+            ),
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.videocam_off_outlined, color: Colors.white38, size: 58),
+                  const SizedBox(height: 14),
+                  Text(
+                    AppL10n.of(context).cameraViewTestingMode,
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                  ),
+                  const SizedBox(height: 22),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.qr_code),
+                    label: Text(AppL10n.of(context).simulateScanTicket),
+                    onPressed: () {
+                      _handleScannedData(
+                        '{"tenantId": "mock-tenant-custom", "tripId": "TR001", "ticketId": "TCK-MOCK-999"}'
+                      );
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }

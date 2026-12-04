@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
 /// Shared Ultra-Pro Obsidian Aurora modal container used for all forms across
@@ -11,7 +12,7 @@ class PremiumFormDialog extends StatelessWidget {
   final Color accentColor;
   final String submitLabel;
   final IconData? submitIcon;
-  final String cancelLabel;
+  final String? cancelLabel;
   final bool isSubmitting;
   final String? errorText;
   final VoidCallback? onSubmit;
@@ -27,7 +28,7 @@ class PremiumFormDialog extends StatelessWidget {
     required this.accentColor,
     required this.submitLabel,
     this.submitIcon,
-    this.cancelLabel = 'Cancel',
+    this.cancelLabel,
     this.isSubmitting = false,
     this.errorText,
     required this.onSubmit,
@@ -142,7 +143,7 @@ class PremiumFormDialog extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             IconButton(
-                              tooltip: 'Close',
+                              tooltip: AppL10n.of(context).close,
                               onPressed: isSubmitting
                                   ? null
                                   : (onCancel ?? () => Navigator.pop(context)),
@@ -246,7 +247,7 @@ class PremiumFormDialog extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        cancelLabel,
+                        cancelLabel ?? AppL10n.of(context).cancel,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -442,7 +443,7 @@ class PremiumFormScreen extends StatelessWidget {
   final Color accentColor;
   final String submitLabel;
   final IconData? submitIcon;
-  final String cancelLabel;
+  final String? cancelLabel;
   final bool isSubmitting;
   final String? errorText;
   final VoidCallback? onSubmit;
@@ -459,7 +460,7 @@ class PremiumFormScreen extends StatelessWidget {
     required this.accentColor,
     required this.submitLabel,
     this.submitIcon,
-    this.cancelLabel = 'Cancel',
+    this.cancelLabel,
     this.isSubmitting = false,
     this.errorText,
     required this.onSubmit,
@@ -611,69 +612,73 @@ class PremiumFormScreen extends StatelessWidget {
 
           // 2. Spacious Scrollable Studio Canvas
           Expanded(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                isWide ? 24 : 14,
-                20,
-                isWide ? 24 : 14,
-                28,
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        child: (errorText != null &&
-                                errorText!.trim().isNotEmpty)
-                            ? Container(
-                                margin: const EdgeInsets.only(bottom: 16),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppDesign.coral.withValues(
-                                    alpha: dark ? 0.18 : 0.08,
+            child: AppDesign.ambientBackdrop(
+              context,
+              accent: accentColor,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  isWide ? 24 : 14,
+                  20,
+                  isWide ? 24 : 14,
+                  28,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: (errorText != null &&
+                                  errorText!.trim().isNotEmpty)
+                              ? Container(
+                                  margin: const EdgeInsets.only(bottom: 16),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
                                   ),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: AppDesign.coral
-                                        .withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.error_outline_rounded,
-                                      color: AppDesign.coral,
-                                      size: 19,
+                                  decoration: BoxDecoration(
+                                    color: AppDesign.coral.withValues(
+                                      alpha: dark ? 0.18 : 0.08,
                                     ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        errorText!,
-                                        style: const TextStyle(
-                                          color: AppDesign.coral,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: AppDesign.coral
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.error_outline_rounded,
+                                        color: AppDesign.coral,
+                                        size: 19,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          errorText!,
+                                          style: const TextStyle(
+                                            color: AppDesign.coral,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      FadeSlideEntrance(
-                        duration: const Duration(milliseconds: 280),
-                        offsetY: 14,
-                        child: child,
-                      ),
-                    ],
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        FadeSlideEntrance(
+                          duration: const Duration(milliseconds: 280),
+                          offsetY: 14,
+                          child: child,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -721,7 +726,7 @@ class PremiumFormScreen extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            cancelLabel,
+                            cancelLabel ?? context.l10n.cancel,
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),

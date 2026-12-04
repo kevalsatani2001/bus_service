@@ -27,9 +27,9 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Passenger Name (પેસેન્જર નામ)'), findsOneWidget);
-    expect(find.text('Boarding Point (બેસવાનું)'), findsOneWidget);
-    expect(find.text('Drop Point (ઉતરવાનું ગામ)'), findsOneWidget);
+    expect(find.text('Passenger Name'), findsOneWidget);
+    expect(find.text('Boarding Point'), findsOneWidget);
+    expect(find.text('Drop Point'), findsOneWidget);
     expect(find.text('Select Scheduled Trip Route'), findsOneWidget);
     // Boarding & Drop stay disabled until a Scheduled Trip Route is picked.
     expect(find.text('Select trip route above first'), findsNWidgets(2));
@@ -79,8 +79,8 @@ void main() {
     await tester.tap(find.textContaining('બારડોલી').last);
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.widgetWithText(TextFormField, 'Passenger Name (પેસેન્જર નામ)'), 'Bob Tester');
-    await tester.enterText(find.widgetWithText(TextFormField, 'Phone Number (મોબાઇલ)'), '9988776655');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Passenger Name'), 'Bob Tester');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Phone Number'), '9988776655');
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('L4'));
@@ -197,11 +197,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Passenger Name (પેસેન્જર નામ)'),
+      find.widgetWithText(TextFormField, 'Passenger Name'),
       'Family Booking',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Phone Number (મોબાઇલ)'),
+      find.widgetWithText(TextFormField, 'Phone Number'),
       '9876543210',
     );
     await tester.pumpAndSettle();
@@ -300,11 +300,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Passenger Name (પેસેન્જર નામ)'),
+      find.widgetWithText(TextFormField, 'Passenger Name'),
       'Kishorbhai',
     );
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Phone Number (મોબાઇલ)'),
+      find.widgetWithText(TextFormField, 'Phone Number'),
       '9111222333',
     );
     await tester.pumpAndSettle();
@@ -313,7 +313,7 @@ void main() {
     await tester.tap(find.textContaining('Different WhatsApp Number?'));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Alternate WhatsApp Number (અલગ WhatsApp નંબર)'),
+      find.widgetWithText(TextFormField, 'Alternate WhatsApp Number'),
       '9444555666',
     );
     await tester.pumpAndSettle();

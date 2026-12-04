@@ -12,6 +12,7 @@ import 'package:bus_service/features/live_tracking/services/driver_tracking_serv
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/auth_service.dart';
 import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/widgets/animated_splash_screen.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
@@ -52,6 +53,7 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late final AppLinks _appLinks;
   StreamSubscription<Uri>? _linkSubscription;
+  bool _splashCompleted = false;
 
   @override
   void initState() {
@@ -108,7 +110,7 @@ class _MyAppState extends State<MyApp> {
       child: BlocBuilder<ThemeBloc, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp.router(
-            title: 'Multi-Tenant Bus SaaS Platform',
+            title: 'Yatra Pulse — Live Transit OS',
             debugShowCheckedModeBanner: false,
             theme: TenantThemeLoader.generateThemeFromColor(
               themeState.themeColor,
@@ -120,6 +122,17 @@ class _MyAppState extends State<MyApp> {
             ),
             themeMode: themeState.themeMode,
             routerConfig: AppRouter.router,
+            builder: (context, child) => AnimatedSplashOverlay(
+              key: const ValueKey('app_single_splash'),
+              accentColor: themeState.themeColor,
+              enabled: !_splashCompleted,
+              onCompleted: () {
+                if (mounted && !_splashCompleted) {
+                  setState(() => _splashCompleted = true);
+                }
+              },
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
       ),

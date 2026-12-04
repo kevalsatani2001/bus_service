@@ -1,3 +1,4 @@
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/user_staff.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
@@ -52,12 +53,12 @@ class AuthService {
         );
       } on FirebaseAuthException catch (e) {
         if (e.code == 'user-not-found' || e.code == 'invalid-credential' || e.code == 'wrong-password' || e.code == 'user-disabled') {
-          throw AuthException('મોબાઈલ નંબર અથવા પાસવર્ડ ખોટો છે (Incorrect phone or password)');
+          throw AuthException(AppL10n.current.incorrectPhoneOrPassword);
         } else {
-          throw AuthException('લોગિન ભૂલ: ${e.message}');
+          throw AuthException(AppL10n.current.authErrorMsg(e.message ?? e.code));
         }
       } catch (e) {
-        throw AuthException('લોગિન ભૂલ: ${e.toString()}');
+        throw AuthException(AppL10n.current.authErrorMsg(e));
       }
 
       if (credential.user != null) {
@@ -73,7 +74,7 @@ class AuthService {
             tenantId: staff.tenantId,
           );
         } else {
-          throw AuthException('સ્ટાફ એકાઉન્ટ માહિતી મળી નથી (Staff profile not found)');
+          throw AuthException(AppL10n.current.staffProfileNotFound);
         }
       }
     }
@@ -85,10 +86,10 @@ class AuthService {
       final tenant = await FirestoreService.instance.getTenant(session.tenantId);
       if (tenant != null) {
         if (tenant.status == 'pending' || !tenant.isActive) {
-          throw AuthException('તમારી એજન્સી મંજૂરી માટે બાકી છે (Agency pending approval)');
+          throw AuthException(AppL10n.current.agencyPendingApprovalErr);
         }
         if (tenant.status == 'blocked') {
-          throw AuthException('તમારી એજન્સી બ્લોક કરેલી છે (Agency is blocked)');
+          throw AuthException(AppL10n.current.agencyBlockedErr);
         }
       }
     }

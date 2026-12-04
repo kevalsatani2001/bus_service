@@ -22,7 +22,7 @@ void main() {
 
     await tester.pumpWidget(MyApp(authBloc: authBloc));
     await tester.pumpAndSettle();
-    expect(find.text('Bus SaaS Hub'), findsOneWidget);
+    expect(find.text('Yatra Pulse'), findsOneWidget);
 
     // Navigate to Admin Dashboard on 360x640 mobile
     authBloc.add(AuthLoginRequested(const AuthUserSession(
@@ -60,7 +60,7 @@ void main() {
     AppRouter.router.go('/driver/home');
     await tester.pumpAndSettle();
     expect(find.text('Verify Boarding (Ticket Scan)'), findsOneWidget);
-    expect(find.text('ટ્રેકિંગ શરૂ કરો'), findsOneWidget);
+    expect(find.text('Start Tracking'), findsOneWidget);
   });
 
   testWidgets('TicketBookingForm and SleeperLayout render cleanly on 360x640 mobile', (WidgetTester tester) async {

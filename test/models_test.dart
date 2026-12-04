@@ -266,4 +266,49 @@ void main() {
       expect(serialized['bookedAt'], equals(bookedAtTime.toIso8601String()));
     });
   });
+
+  group('Bus Sleeper Seat Validation Tests', () {
+    test('sleeper constants enforce even range 24..42 and presets', () {
+      expect(Bus.minSleeperSeats, equals(24));
+      expect(Bus.maxSleeperSeats, equals(42));
+      expect(Bus.sleeperSeatPresets, equals([30, 36, 38, 40, 42]));
+    });
+
+    test('sleeper validation rejects odd numbers and > 42, accepts 24..42 even', () {
+      for (final valid in [24, 30, 36, 38, 40, 42]) {
+        expect(
+          Bus.validateSeatCount(valid, BusLayoutType.sleeper),
+          isNull,
+          reason: 'Sleeper bus should accept even count $valid',
+        );
+      }
+
+      for (final odd in [25, 35, 37, 39, 41]) {
+        expect(
+          Bus.validateSeatCount(odd, BusLayoutType.sleeper),
+          isNotNull,
+          reason: 'Sleeper bus must reject odd count $odd',
+        );
+      }
+
+      for (final tooLarge in [43, 44, 48, 50]) {
+        expect(
+          Bus.validateSeatCount(tooLarge, BusLayoutType.sleeper),
+          isNotNull,
+          reason: 'Sleeper bus must reject count $tooLarge (> 42)',
+        );
+      }
+
+      expect(Bus.validateSeatCount(22, BusLayoutType.sleeper), isNotNull);
+      expect(Bus.validateSeatCount(null, BusLayoutType.sleeper), isNotNull);
+    });
+
+    test('seater validation accepts 16..60 and rejects out of bounds', () {
+      for (final valid in [16, 32, 36, 40, 45, 50, 60]) {
+        expect(Bus.validateSeatCount(valid, BusLayoutType.seater), isNull);
+      }
+      expect(Bus.validateSeatCount(14, BusLayoutType.seater), isNotNull);
+      expect(Bus.validateSeatCount(61, BusLayoutType.seater), isNotNull);
+    });
+  });
 }

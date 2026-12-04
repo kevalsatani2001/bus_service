@@ -26,8 +26,8 @@ void main() {
     expect(find.text('Underlying Driver Content'), findsOneWidget);
 
     // Verify inactive tracking state labels
-    expect(find.text('ટ્રેકિંગ બંધ છે'), findsOneWidget);
-    expect(find.text('ટ્રિપ (Trip): TR001'), findsOneWidget);
-    expect(find.text('ટ્રેકિંગ શરૂ કરો'), findsOneWidget);
+    expect(find.text('Tracking Offline'), findsOneWidget);
+    expect(find.text('Trip: TR001'), findsOneWidget);
+    expect(find.text('Start Tracking'), findsOneWidget);
   });
 }

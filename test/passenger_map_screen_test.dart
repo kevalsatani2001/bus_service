@@ -36,6 +36,6 @@ void main() {
     expect(find.text('Live Tracking Active'), findsOneWidget);
     expect(find.text('Share Live Link'), findsOneWidget);
     expect(find.text('Bus Photos'), findsOneWidget);
-    expect(find.text('Route Timeline (રૂટ)'), findsOneWidget);
+    expect(find.text('Route Timeline'), findsOneWidget);
   });
 }

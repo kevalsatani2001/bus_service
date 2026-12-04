@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/user_staff.dart';
 import 'package:bus_service/core/services/auth_service.dart';
@@ -65,27 +66,30 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         expectedRole: expectedRole,
         alsoAllowRoles: alsoAllowRoles,
       );
-      if (session == null) return 'ખોટો મોબાઇલ નંબર અથવા PIN / રોલ મેળ ખાતો નથી';
+      if (session == null) return AppL10n.current.invalidCredentialsOrRole;
       final allowed = <UserRole>{
         if (expectedRole != null) expectedRole,
         ...?alsoAllowRoles,
       };
       if (allowed.isNotEmpty && !allowed.contains(session.role)) {
-        return 'આ લોગિન ${_roleLabel(expectedRole ?? session.role)} માટે નથી';
+        return AppL10n.current.loginNotForRole(_roleLabel(expectedRole ?? session.role));
       }
       add(AuthLoginRequested(session));
       return null;
     } on AuthException catch (e) {
       return e.message;
     } catch (e) {
-      return 'લોગિન નિષ્ફળ ગયું: ${e.toString()}';
+      return AppL10n.current.loginFailed(e);
     }
   }
 
-  String _roleLabel(UserRole role) => switch (role) {
-        UserRole.admin => 'Admin',
-        UserRole.agent => 'Agency',
-        UserRole.driver => 'Driver',
-        UserRole.conductor => 'Conductor',
-      };
+  String _roleLabel(UserRole role) {
+    final l10n = AppL10n.current;
+    return switch (role) {
+      UserRole.admin => l10n.admin,
+      UserRole.agent => l10n.agency,
+      UserRole.driver => l10n.driverRole,
+      UserRole.conductor => l10n.conductorRole,
+    };
+  }
 }

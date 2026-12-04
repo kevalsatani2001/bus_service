@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/route_stop.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
@@ -225,19 +226,23 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
       _stops = List<RouteStop>.from(chosenStops);
       _totalDistanceKm = opt.totalDistanceKm;
       _estimatedDurationMinutes = opt.estimatedDurationMinutes;
-      _statusMessage =
-          '${_stops.length} stops (${opt.corridorSummary}) • ${_totalDistanceKm.toStringAsFixed(0)} km';
+      _statusMessage = context.l10n.stopsCorridorKm(
+        _stops.length,
+        opt.corridorSummary,
+        _totalDistanceKm.toStringAsFixed(0),
+      );
     });
     _fitMapToRoute();
   }
 
   Future<void> _autoDetectRoute() async {
+    final l10n = context.l10n;
     setState(() {
       _discovering = true;
       _errorText = null;
       _statusMessage = _viaStops.isEmpty
-          ? 'Finding highway options & all intermediate villages...'
-          : 'Routing via ${_viaStops.map((v) => v.name).join(' → ')}...';
+          ? l10n.findingHighwayStopsMsg
+          : l10n.routingViaMsg(_viaStops.map((v) => v.name).join(' → '));
     });
 
     try {
@@ -251,8 +256,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
         setState(() {
           _discovering = false;
           _statusMessage = null;
-          _errorText =
-              'Please select valid Origin & Destination cities first.';
+          _errorText = l10n.selectValidCitiesError;
         });
         return;
       }
@@ -282,7 +286,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
       setState(() {
         _discovering = false;
         _statusMessage = null;
-        _errorText = 'Could not auto-detect highway route: $e';
+        _errorText = l10n.couldNotDetectHighwayError(e);
       });
     }
   }
@@ -335,7 +339,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
     _insertCustomStop(picked);
     setState(() {
       _addingPin = false;
-      _statusMessage = 'Added custom stop "$stopName" from map!';
+      _statusMessage = context.l10n.addedCustomStopMapSnack(stopName);
     });
   }
 
@@ -438,19 +442,18 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Future<void> _saveRoute() async {
+    final l10n = context.l10n;
     final name = _routeNameCtrl.text.trim();
     if (name.isEmpty || _stops.length < 2) {
       setState(() {
-        _errorText =
-            'Please auto-detect or add at least Origin and Destination stops.';
+        _errorText = l10n.addOriginDestStopsError;
       });
       return;
     }
     if (!_stops.any((s) => s.isBoardingPoint) ||
         !_stops.any((s) => s.isDropPoint)) {
       setState(() {
-        _errorText =
-            'At least one Boarding point and one Drop point must be enabled.';
+        _errorText = l10n.needBoardingAndDropError;
       });
       return;
     }
@@ -483,7 +486,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _errorText = 'Failed to save route: $e';
+        _errorText = l10n.failedSaveRouteError(e);
       });
     }
   }
@@ -589,8 +592,8 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                       children: [
                         Text(
                           widget.initialRoute != null
-                              ? 'Edit Bus Route & Stops'
-                              : 'Dynamic Bus Route & Stop Builder',
+                              ? context.l10n.editBusRouteStopsTitle
+                              : context.l10n.dynamicRouteBuilderTitle,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -600,7 +603,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Search cities or tap map to auto-detect highway stops & arrival timings',
+                          context.l10n.routeBuilderSubtitle,
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.78),
                             fontSize: 12,
@@ -621,6 +624,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Widget _buildScrollableControlsAndStops({Widget? headerMap}) {
+    final l10n = context.l10n;
     final filteredStops =
         _stops.isNotEmpty ? _filteredStopEntries() : const <(int, RouteStop)>[];
 
@@ -634,9 +638,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
           // Quick Gujarat Presets
-          const Text(
-            'Quick Presets',
-            style: TextStyle(
+          Text(
+            l10n.quickPresetsLabel,
+            style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
               color: Colors.black54,
@@ -723,9 +727,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
 
           TextField(
             controller: _routeNameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Route Name (e.g. Surat - Dhari Express)',
-              prefixIcon: Icon(Icons.label_outline, size: 18),
+            decoration: InputDecoration(
+              labelText: l10n.routeNameHintLabel,
+              prefixIcon: const Icon(Icons.label_outline, size: 18),
               isDense: true,
             ),
           ),
@@ -734,7 +738,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           _buildPlaceSearchField(
             target: 'origin',
             controller: _originCtrl,
-            label: 'Origin City (જ્યાંથી બસ ઉપડે)',
+            label: l10n.originCityLabel,
             icon: Icons.trip_origin,
             iconColor: Colors.green,
             isConfirmed: _selectedOrigin != null,
@@ -757,7 +761,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           _buildPlaceSearchField(
             target: 'dest',
             controller: _destCtrl,
-            label: 'Destination City (જ્યાં બસ પહોંચે)',
+            label: l10n.destinationCityLabel,
             icon: Icons.flag_rounded,
             iconColor: Colors.redAccent,
             isConfirmed: _selectedDest != null,
@@ -803,10 +807,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                   : const Icon(Icons.auto_awesome, size: 18),
               label: Text(
                 _discovering
-                    ? 'Finding Highway & All Gamda...'
+                    ? l10n.findingHighwayAllStops
                     : (_viaStops.isEmpty
-                        ? 'Find Route Options & All Stops'
-                        : 'Route via ${_viaStops.length} Via Point(s)'),
+                        ? l10n.findRouteOptionsAllStops
+                        : l10n.routingViaNPoints(_viaStops.length)),
               ),
             ),
           ),
@@ -846,7 +850,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             _buildPlaceSearchField(
               target: 'stop',
               controller: _addStopCtrl,
-              label: 'Add Custom Gamdu / Stop manually (or tap Map)',
+              label: l10n.addCustomStopManualLabel,
               icon: Icons.add_location_alt_outlined,
               iconColor: widget.themeColor,
               suggestions: _addStopSuggestions,
@@ -855,7 +859,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 _emptySearchTargets.remove('stop');
                 _insertCustomStop(place);
                 setState(() {
-                  _statusMessage = 'Added stop "${place.name}"';
+                  _statusMessage = l10n.addedStopSnack(place.name);
                 });
               },
             ),
@@ -875,10 +879,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                     Icon(Icons.auto_fix_high,
                         size: 16, color: Colors.amber.shade900),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Showing saved stops. Refresh to keep only clean on-highway stops.',
-                        style: TextStyle(fontSize: 11),
+                        l10n.cleanRedetectHint,
+                        style: const TextStyle(fontSize: 11),
                       ),
                     ),
                     TextButton(
@@ -887,9 +891,13 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                         visualDensity: VisualDensity.compact,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
-                      child: const Text('Clean & Re-detect',
-                          style: TextStyle(
-                              fontSize: 11, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        l10n.cleanRedetectBtn,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -899,7 +907,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Route Stops Timeline (${_stops.length} stops)',
+                    l10n.routeStopsTimelineTitle(_stops.length),
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
@@ -910,7 +918,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Toggle Boarding (ઉપડે/બેસાડે) or Drop (ઉભી રહે/ઉતારે) for each village/stop.',
+              l10n.toggleBoardingDropHint,
               style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5),
             ),
             if (_stops.length > 10) ...[
@@ -919,7 +927,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 controller: _stopFilterCtrl,
                 onChanged: (v) => setState(() => _stopFilterQuery = v.trim().toLowerCase()),
                 decoration: InputDecoration(
-                  hintText: 'Filter villages/stops (e.g. Paliyad, Jasdan, Atkot...)',
+                  hintText: l10n.filterStopsHint,
                   prefixIcon: const Icon(Icons.search, size: 17),
                   isDense: true,
                   suffixIcon: _stopFilterQuery.isNotEmpty
@@ -1000,10 +1008,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             children: [
               const Icon(Icons.turn_right, size: 16, color: Colors.deepPurple),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Via Points / Highway Corridor (ક્યાં થઈને જશે?)',
-                  style: TextStyle(
+                  context.l10n.viaPointsCorridorLabel,
+                  style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: Colors.deepPurple,
@@ -1022,7 +1030,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                       _autoDetectRoute();
                     }
                   },
-                  child: const Text('Clear', style: TextStyle(fontSize: 11)),
+                  child: Text(
+                    context.l10n.clearBtn,
+                    style: const TextStyle(fontSize: 11),
+                  ),
                 ),
             ],
           ),
@@ -1030,7 +1041,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           _buildPlaceSearchField(
             target: 'via',
             controller: _viaCtrl,
-            label: '+ Add Via City/Gamdu (e.g. Limbdi, Ranpur, Dhasa, Jasdan)',
+            label: context.l10n.addViaCityHint,
             icon: Icons.alt_route,
             iconColor: Colors.deepPurple,
             suggestions: _viaSuggestions,
@@ -1089,11 +1100,12 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Widget _buildRouteOptionsSection() {
+    final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Highway Options Found (${_routeOptions.length})',
+          l10n.highwayOptionsFound(_routeOptions.length),
           style: const TextStyle(
               fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
         ),
@@ -1113,7 +1125,13 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Option ${idx + 1}: ${opt.totalDistanceKm.toStringAsFixed(0)} km • ${RouteDiscoveryService.formatDuration(opt.estimatedDurationMinutes)}',
+                    l10n.optionSummary(
+                      idx + 1,
+                      opt.totalDistanceKm.toStringAsFixed(0),
+                      RouteDiscoveryService.formatDuration(
+                        opt.estimatedDurationMinutes,
+                      ),
+                    ),
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
@@ -1121,7 +1139,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                     ),
                   ),
                   Text(
-                    '${opt.corridorSummary} (${opt.stops.length} stops)',
+                    l10n.corridorStopsSummary(
+                      opt.corridorSummary,
+                      opt.stops.length,
+                    ),
                     style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700),
                   ),
                 ],
@@ -1135,6 +1156,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Widget _buildStopDetailToggle() {
+    final l10n = context.l10n;
     final currentOpt = _selectedOptionIndex < _routeOptions.length
         ? _routeOptions[_selectedOptionIndex]
         : null;
@@ -1146,11 +1168,15 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
         runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const Text('Stops Detail:',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            l10n.stopsDetailLabel,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
           ChoiceChip(
-            label: Text('All Gamda (${currentOpt.stops.length})',
-                style: const TextStyle(fontSize: 11.5)),
+            label: Text(
+              l10n.allStopsChip(currentOpt.stops.length),
+              style: const TextStyle(fontSize: 11.5),
+            ),
             selected: _showAllVillages,
             visualDensity: VisualDensity.compact,
             onSelected: (_) {
@@ -1162,8 +1188,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           ),
           if (currentOpt.majorStops.isNotEmpty)
             ChoiceChip(
-              label: Text('Major Towns (${currentOpt.majorStops.length})',
-                  style: const TextStyle(fontSize: 11.5)),
+              label: Text(
+                l10n.majorTownsChip(currentOpt.majorStops.length),
+                style: const TextStyle(fontSize: 11.5),
+              ),
               selected: !_showAllVillages,
               visualDensity: VisualDensity.compact,
               onSelected: (_) {
@@ -1236,7 +1264,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           Padding(
             padding: const EdgeInsets.only(top: 4, left: 6),
             child: Text(
-              'No exact match found — try adding district name (e.g. "${controller.text.trim()} Gujarat") or tap Map',
+              context.l10n.noExactMatchPlaceMsg(controller.text.trim()),
               style: TextStyle(fontSize: 11, color: Colors.orange.shade800),
             ),
           ),
@@ -1340,9 +1368,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
-                'Sample Departure Preview:',
-                style: TextStyle(fontSize: 12, color: Colors.black54),
+              Text(
+                context.l10n.sampleDeparturePreview,
+                style: const TextStyle(fontSize: 12, color: Colors.black54),
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -1470,7 +1498,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 IconButton(
                   icon: const Icon(Icons.arrow_upward, size: 16),
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Move up',
+                  tooltip: context.l10n.moveUpTooltip,
                   onPressed: () {
                     final copy = List<RouteStop>.from(_stops);
                     final item = copy.removeAt(index);
@@ -1482,7 +1510,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 IconButton(
                   icon: const Icon(Icons.arrow_downward, size: 16),
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Move down',
+                  tooltip: context.l10n.moveDownTooltip,
                   onPressed: () {
                     final copy = List<RouteStop>.from(_stops);
                     final item = copy.removeAt(index);
@@ -1495,7 +1523,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                   icon: const Icon(Icons.delete_outline,
                       size: 17, color: Colors.redAccent),
                   visualDensity: VisualDensity.compact,
-                  tooltip: 'Remove stop',
+                  tooltip: context.l10n.removeStopTooltip,
                   onPressed: () {
                     final copy = List<RouteStop>.from(_stops)..removeAt(index);
                     _recalculateStops(copy);
@@ -1509,7 +1537,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             runSpacing: 4,
             children: [
               _stopTogglePill(
-                label: 'Boarding (ઉપડે)',
+                label: context.l10n.boardingToggleLabel,
                 selected: stop.isBoardingPoint,
                 activeBg: Colors.green.shade100,
                 activeBorder: Colors.green.shade400,
@@ -1522,7 +1550,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 },
               ),
               _stopTogglePill(
-                label: 'Drop / Halt (ઉભી રહે)',
+                label: context.l10n.dropHaltToggleLabel,
                 selected: stop.isDropPoint,
                 activeBg: Colors.orange.shade100,
                 activeBorder: Colors.orange.shade400,
@@ -1699,10 +1727,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                     Flexible(
                       child: Text(
                         _addingPin
-                            ? 'Detecting tapped place...'
+                            ? context.l10n.detectingTappedPlace
                             : (_mapTapAddsVia
-                                ? 'Tap map to add VIA point & re-route'
-                                : 'Tap map to add Pickup/Drop stop'),
+                                ? context.l10n.tapMapAddVia
+                                : context.l10n.tapMapAddStop),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1714,7 +1742,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               ),
               ChoiceChip(
                 label: Text(
-                  _mapTapAddsVia ? 'Mode: + Via Point' : 'Mode: + Stop',
+                  _mapTapAddsVia
+                      ? context.l10n.modePlusViaPoint
+                      : context.l10n.modePlusStop,
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 selected: _mapTapAddsVia,
@@ -1731,6 +1761,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   }
 
   Widget _buildFooter() {
+    final l10n = context.l10n;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
     final border = AppDesign.borderOf(context);
     final dark = AppDesign.isDark(context);
@@ -1763,15 +1794,15 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 ),
-                child: const Text(
-                  'Cancel',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                child: Text(
+                  l10n.cancel,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: AppDesign.primaryButton(
-                  label: _saving ? 'Saving Route...' : 'Save Route',
+                  label: _saving ? l10n.savingRouteBtn : l10n.saveRouteBtn,
                   color: widget.themeColor,
                   icon: Icons.save_outlined,
                   loading: _saving,

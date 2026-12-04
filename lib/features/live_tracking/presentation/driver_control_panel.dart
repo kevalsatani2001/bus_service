@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 
@@ -45,15 +46,17 @@ class DriverControlPanel extends StatelessWidget {
                 child: BlocBuilder<TrackingBloc, TrackingState>(
                   builder: (context, state) {
                     final isActive = state.isTrackingActive;
-                    return Container(
-                      margin: const EdgeInsets.all(16),
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                      decoration: AppDesign.darkGlassDecoration(
-                        borderColor: isActive
-                            ? AppDesign.emerald.withValues(alpha: 0.6)
-                            : Colors.white.withValues(alpha: 0.16),
-                        radius: 24,
-                      ),
+                    return ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: Container(
+                        margin: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                        decoration: AppDesign.darkGlassDecoration(
+                          borderColor: isActive
+                              ? AppDesign.emerald.withValues(alpha: 0.6)
+                              : Colors.white.withValues(alpha: 0.16),
+                          radius: 24,
+                        ),
                       child: Row(
                         children: [
                             AppDesign.liveDot(
@@ -67,7 +70,9 @@ class DriverControlPanel extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    isActive ? 'લાઇવ ટ્રેકિંગ ચાલુ છે' : 'ટ્રેકિંગ બંધ છે',
+                                    isActive
+                                        ? AppL10n.of(context).trackingActiveTitle
+                                        : AppL10n.of(context).trackingOfflineTitle,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontWeight: FontWeight.w800,
@@ -77,7 +82,7 @@ class DriverControlPanel extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'ટ્રિપ (Trip): $tripId',
+                                    AppL10n.of(context).tripIdBadge(tripId),
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: Colors.white.withValues(alpha: 0.65),
@@ -113,7 +118,9 @@ class DriverControlPanel extends StatelessWidget {
                               label: ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 130),
                                 child: Text(
-                                  isActive ? 'ટ્રેકિંગ બંધ કરો' : 'ટ્રેકિંગ શરૂ કરો',
+                                  isActive
+                                      ? AppL10n.of(context).stopTrackingBtn
+                                      : AppL10n.of(context).startTrackingBtn,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
                                 ),
@@ -121,8 +128,9 @@ class DriverControlPanel extends StatelessWidget {
                             ),
                           ],
                         ),
-                      );
-                    },
+                      ),
+                    );
+                  },
                   ),
                 ),
             ),

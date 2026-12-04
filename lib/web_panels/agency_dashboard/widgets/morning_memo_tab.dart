@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/morning_memo_pdf.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/printer.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_manage_sheet.dart';
 
 /// Ultra-Pro Agency Morning Trip Memo & Bookings Console.
 /// Obsidian Aurora hero header + Smart 45s TTL cached trip tickets +
@@ -19,6 +21,7 @@ class MorningMemoTab extends StatefulWidget {
   final List<UserStaff> staff;
   final Color primaryColor;
   final String? initialTripId;
+  final CancellationPolicy policy;
   final VoidCallback? onBookingsChanged;
 
   const MorningMemoTab({
@@ -31,6 +34,7 @@ class MorningMemoTab extends StatefulWidget {
     required this.staff,
     required this.primaryColor,
     this.initialTripId,
+    this.policy = const CancellationPolicy(),
     this.onBookingsChanged,
   });
 
@@ -41,8 +45,10 @@ class MorningMemoTab extends StatefulWidget {
 class _MorningMemoTabState extends State<MorningMemoTab> {
   String? _selectedTripId;
   List<Ticket> _tickets = [];
+  List<TicketModificationRequest> _requests = [];
   bool _isLoading = false;
   bool _groupByBoarding = true;
+  int _memoSectionIndex = 0; // 0: Active, 1: Cancelled & Refunds, 2: Passenger Requests
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
 
@@ -100,13 +106,20 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     }
     setState(() => _isLoading = true);
     try {
-      final list = await FirestoreService.instance.getTicketsForTrip(
-        tripId,
-        forceRefresh: forceRefresh,
-      );
+      final results = await Future.wait([
+        FirestoreService.instance.getTicketsForTrip(
+          tripId,
+          forceRefresh: forceRefresh,
+        ),
+        FirestoreService.instance.getTicketRequestsForTenant(
+          widget.tenantId,
+          forceRefresh: forceRefresh,
+        ),
+      ]);
       if (mounted) {
         setState(() {
-          _tickets = list;
+          _tickets = results[0] as List<Ticket>;
+          _requests = results[1] as List<TicketModificationRequest>;
           _isLoading = false;
         });
       }
@@ -172,12 +185,13 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     BusRoute? route,
   ) async {
     final data = _toPrintData(ticket, trip, bus, route);
+    final l10n = AppL10n.read(context);
     final raw = data.effectiveWhatsappPhone.replaceAll(RegExp(r'[^0-9]'), '');
     if (raw.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('આ પેસેન્જરનો WhatsApp/ફોન નંબર ઉપલબ્ધ નથી.'),
+          SnackBar(
+            content: Text(l10n.noWhatsappPhonePassenger),
           ),
         );
       }
@@ -194,12 +208,15 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final timeNote = data.boardingTimeLabel.isNotEmpty
         ? ' (${data.boardingTimeLabel})'
         : (data.departureTimeLabel.isNotEmpty ? ' (${data.departureTimeLabel})' : '');
-    final msg = 'નમસ્તે ${ticket.passengerName},\n'
-        'તમારી ${widget.agencyName} ની બસ ટિકિટ કન્ફર્મ છે:\n'
-        'બસ નં: ${bus?.busNumber ?? ticket.tripId}\n'
-        'સીટ: ${ticket.seatNumber}\n'
-        'બેસવાનું: ${ticket.boardingPoint}$timeNote\n'
-        'લાઈવ ટ્રેકિંગ: ${data.trackingUrl}';
+    final msg = l10n.morningMemoWaMessage(
+      passengerName: ticket.passengerName,
+      agencyName: widget.agencyName,
+      busNum: bus?.busNumber ?? ticket.tripId,
+      seatNum: ticket.seatNumber,
+      boarding: ticket.boardingPoint,
+      timeNote: timeNote,
+      trackingUrl: data.trackingUrl,
+    );
 
     final handledDirect = await sharePdfToWhatsApp(
       data,
@@ -213,13 +230,14 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       await launchUrl(waUri, mode: LaunchMode.externalApplication);
     }
     if (mounted) {
+      final snackL10n = AppL10n.read(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppDesign.emerald,
           content: Text(
             handledDirect
-                ? 'WhatsApp પર ટિકિટ PDF શેર કરવા મોકલાયું.'
-                : 'ટિકિટ PDF ડાઉનલોડ થઈ — WhatsApp ખુલ્યું છે, અટેચ કરો.',
+                ? snackL10n.waPdfSentSnack
+                : snackL10n.pdfDownloadedOpenWaSnack,
           ),
         ),
       );
@@ -234,6 +252,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final driver = widget.staff.where((s) => s.uid == trip.driverId).firstOrNull;
     final conductor =
         widget.staff.where((s) => s.uid == trip.conductorId).firstOrNull;
+    final activeTickets = _tickets.where((t) => !t.isCancelled).toList();
     final bytes = await MorningMemoPdfBuilder.buildMemoPdf(
       agencyName: widget.agencyName,
       trip: trip,
@@ -241,63 +260,134 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       route: route,
       driver: driver,
       conductor: conductor,
-      tickets: _tickets,
+      tickets: activeTickets,
     );
     await exportPdfBytes(bytes, 'Morning_Memo_${trip.id}.pdf');
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppDesign.emerald,
-          content: Text('Morning Memo PDF (${trip.id}) export થઈ ગઈ!'),
+          content: Text(AppL10n.read(context).morningMemoPdfExportedSnack(trip.id)),
         ),
       );
     }
   }
 
-  Future<void> _confirmCancelTicket(Ticket ticket) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cancel Ticket & Free Seat?'),
-        content: Text(
-          '${ticket.passengerName} (${ticket.seatNumber}) ની ટિકિટ (${ticket.id}) રદ કરવી છે? આ સીટ તરત જ ખાલી થઈ જશે.',
+  Future<void> _openManageTicket(
+    Ticket ticket, {
+    int initialTabIndex = 0,
+    TicketModificationRequest? sourceRequest,
+  }) async {
+    final currentTrip =
+        widget.trips.where((t) => t.id == ticket.tripId).firstOrNull;
+    final resultMsg = await Navigator.of(context).push<String>(
+      AppDesign.slideFadeRoute(
+        (_) => TicketManageScreen(
+          ticket: ticket,
+          currentTrip: currentTrip,
+          allTrips: widget.trips,
+          allBuses: widget.buses,
+          allRoutes: widget.routes,
+          policy: widget.policy,
+          primaryColor: widget.primaryColor,
+          agencyName: widget.agencyName,
+          initialTabIndex: initialTabIndex,
+          sourceRequest: sourceRequest,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Keep'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppDesign.coral),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Cancel Ticket'),
-          ),
-        ],
       ),
-    );
-    if (confirmed != true) return;
-
-    await FirestoreService.instance.deleteTicket(
-      ticket.id,
-      tripId: ticket.tripId,
-      tenantId: widget.tenantId,
     );
     await _loadTickets(forceRefresh: true);
     widget.onBookingsChanged?.call();
-    if (mounted) {
+    if (resultMsg != null && resultMsg.isNotEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppDesign.amber,
-          content: Text('${ticket.id} રદ થઈ — સીટ ${ticket.seatNumber} હવે ખાલી છે.'),
+          backgroundColor: AppDesign.emerald,
+          content: Text(resultMsg),
         ),
       );
     }
+  }
+
+  Future<void> _markRefundPaid(Ticket ticket, String method) async {
+    await FirestoreService.instance
+        .markTicketRefunded(ticket, refundMethod: method);
+    await _loadTickets(forceRefresh: true);
+    widget.onBookingsChanged?.call();
+    if (mounted) {
+      final l10n = AppL10n.read(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppDesign.emerald,
+          content: Text(l10n.refundPaidChip(method)),
+        ),
+      );
+    }
+  }
+
+  Future<void> _sendWaCancellationReceipt(Ticket ticket) async {
+    final l10n = AppL10n.read(context);
+    var target = ticket.effectiveWhatsappPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (target.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.noWhatsappPhonePassenger)),
+        );
+      }
+      return;
+    }
+    if (target.startsWith('0') && target.length == 11) {
+      target = target.substring(1);
+    }
+    if (target.length == 10) target = '91$target';
+    final statusTxt = ticket.refundStatus == RefundStatus.refunded
+        ? l10n.refundPaidChip(ticket.refundMethod)
+        : (ticket.refundAmount > 0 ? l10n.refundPendingChip : '₹0');
+    final msg = l10n.waCancellationReceiptText(
+      passengerName: ticket.passengerName,
+      agencyName: widget.agencyName,
+      ticketId: ticket.id,
+      seats: ticket.seatNumber,
+      fee: ticket.cancellationFee,
+      refund: ticket.refundAmount,
+      refundStatus: statusTxt,
+    );
+    await launchUrl(
+      Uri.parse('https://wa.me/$target?text=${Uri.encodeComponent(msg)}'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _approvePassengerRequest(TicketModificationRequest req) async {
+    Ticket? ticket = _tickets.where((t) => t.id == req.ticketId).firstOrNull;
+    ticket ??= await FirestoreService.instance
+        .getTicket(req.ticketId, forceRefresh: true);
+    if (!mounted || ticket == null) return;
+    final tabIdx = switch (req.type) {
+      TicketRequestType.seatChange => 0,
+      TicketRequestType.reschedule => 1,
+      TicketRequestType.cancel => 2,
+    };
+    await _openManageTicket(
+      ticket,
+      initialTabIndex: tabIdx,
+      sourceRequest: req,
+    );
+  }
+
+  Future<void> _rejectPassengerRequest(TicketModificationRequest req) async {
+    await FirestoreService.instance.resolveTicketRequest(
+      req.id,
+      status: TicketRequestStatus.rejected,
+      resolutionNote: 'Declined by agency',
+    );
+    await _loadTickets(forceRefresh: true);
   }
 
   List<Ticket> _filteredTickets() {
     final q = _searchQuery.trim().toLowerCase();
-    if (q.isEmpty) return _tickets;
-    return _tickets.where((t) {
+    final activeOnly = _tickets.where((t) => !t.isCancelled).toList();
+    if (q.isEmpty) return activeOnly;
+    return activeOnly.where((t) {
       return t.passengerName.toLowerCase().contains(q) ||
           t.passengerPhone.toLowerCase().contains(q) ||
           t.seatNumber.toLowerCase().contains(q) ||
@@ -317,9 +407,12 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final matchedRoute = activeTrip == null
         ? null
         : widget.routes.where((r) => r.id == activeTrip.routeId).firstOrNull;
+    final activeTickets = _tickets.where((t) => !t.isCancelled).toList();
+    final cancelledTickets = _tickets.where((t) => t.isCancelled).toList();
+    final pendingRequests = _requests.where((r) => r.isPending).toList();
     final filtered = _filteredTickets();
 
-    final occupiedSeats = _tickets.fold<int>(
+    final occupiedSeats = activeTickets.fold<int>(
       0,
       (sum, t) =>
           sum +
@@ -329,7 +422,8 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
               .where((s) => s.isNotEmpty)
               .length,
     );
-    final boardedCount = _tickets.where((t) => t.isScanned).length;
+    final l10n = AppL10n.of(context);
+    final boardedCount = activeTickets.where((t) => t.isScanned).length;
     final totalCapacity = matchedBus?.totalSeats ?? 0;
 
     return SingleChildScrollView(
@@ -342,8 +436,15 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
               accent: widget.primaryColor,
               borderRadius: BorderRadius.circular(24),
             ),
-            child: Stack(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(
               children: [
+                AppDesign.heroBlendArtwork(
+                  assetPath: 'assets/images/agency_portal_hero.jpg',
+                  width: 360,
+                  opacity: 0.38,
+                ),
                 Positioned(
                   right: -28,
                   top: -28,
@@ -380,23 +481,23 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 radius: 14,
                               ),
                               const SizedBox(width: 12),
-                              const Expanded(
+                              Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Morning Trip Memo & Bookings',
-                                      style: TextStyle(
+                                      l10n.morningTripMemoBookingsTitle,
+                                      style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 19,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: -0.3,
                                       ),
                                     ),
-                                    SizedBox(height: 3),
+                                    const SizedBox(height: 3),
                                     Text(
-                                      'સવારના કોલ, પીકઅપ લિસ્ટ અને WhatsApp PDF મેમો',
-                                      style: TextStyle(
+                                      l10n.morningMemoSubtitle,
+                                      style: const TextStyle(
                                         color: Colors.white70,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w500,
@@ -414,19 +515,20 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                             children: [
                               _heroStatPill(
                                 icon: Icons.confirmation_number_outlined,
-                                label: '${_tickets.length} Tickets',
+                                label: l10n.ticketsCountChip(activeTickets.length),
                                 color: Colors.white,
                               ),
                               _heroStatPill(
                                 icon: Icons.event_seat_rounded,
-                                label: totalCapacity > 0
-                                    ? '$occupiedSeats/$totalCapacity Seats'
-                                    : '$occupiedSeats Seats',
+                                label: l10n.seatsFractionChip(
+                                  occupiedSeats,
+                                  totalCapacity > 0 ? totalCapacity : null,
+                                ),
                                 color: const Color(0xFF93C5FD),
                               ),
                               _heroStatPill(
                                 icon: Icons.verified_rounded,
-                                label: '$boardedCount Boarded',
+                                label: l10n.boardedCountChipShort(boardedCount),
                                 color: AppDesign.emerald,
                               ),
                             ],
@@ -458,9 +560,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 ),
                               ),
                               icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-                              label: const Text(
-                                'Morning Memo PDF',
-                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                              label: Text(
+                                l10n.morningMemoPdfBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                               ),
                             ),
                           OutlinedButton.icon(
@@ -479,9 +581,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                               ),
                             ),
                             icon: const Icon(Icons.refresh_rounded, size: 17),
-                            label: const Text(
-                              'Refresh (TTL)',
-                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                            label: Text(
+                              l10n.refreshTtlBtn,
+                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                             ),
                           ),
                         ],
@@ -509,6 +611,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                   ),
                 ),
               ],
+              ),
             ),
           ),
 
@@ -524,7 +627,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'કોઈ ટ્રીપ શેડ્યૂલ નથી. પહેલા Trips ટેબમાંથી ટ્રીપ ઉમેરો.',
+                      l10n.noTripsScheduledAddFirst,
                       style: TextStyle(color: AppDesign.inkMutedOf(context)),
                     ),
                   ),
@@ -551,7 +654,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                         initialValue: _selectedTripId,
                         isExpanded: true,
                         decoration: InputDecoration(
-                          labelText: 'Select Trip',
+                          labelText: l10n.selectTripLabel,
                           filled: true,
                           fillColor: AppDesign.surfaceSubtleOf(context),
                           prefixIcon: Icon(
@@ -593,7 +696,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                       final searchField = TextField(
                         controller: _searchCtrl,
                         decoration: InputDecoration(
-                          hintText: 'Search name, phone, seat, stop...',
+                          hintText: l10n.searchNamePhoneSeatHint,
                           filled: true,
                           fillColor: AppDesign.surfaceSubtleOf(context),
                           prefixIcon: const Icon(Icons.search_rounded, size: 20),
@@ -641,40 +744,90 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  // Clean Segmented Switcher (compact width on widescreen Web)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppDesign.surfaceSubtleOf(context),
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(color: AppDesign.borderOf(context)),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _segmentedTab(
-                                title: 'By Boarding Point',
-                                icon: Icons.location_on_outlined,
-                                active: _groupByBoarding,
-                                onTap: () => setState(() => _groupByBoarding = true),
+                  // Clean Segmented Switcher + Booking Summary Pill
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppDesign.surfaceSubtleOf(context),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(color: AppDesign.borderOf(context)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _segmentedTab(
+                                  title: l10n.byBoardingPointTab,
+                                  icon: Icons.location_on_outlined,
+                                  active: _groupByBoarding,
+                                  onTap: () => setState(() => _groupByBoarding = true),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: _segmentedTab(
-                                title: 'All Booked List',
-                                icon: Icons.format_list_bulleted_rounded,
-                                active: !_groupByBoarding,
-                                onTap: () => setState(() => _groupByBoarding = false),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: _segmentedTab(
+                                  title: l10n.allBookedListTab,
+                                  icon: Icons.format_list_bulleted_rounded,
+                                  active: !_groupByBoarding,
+                                  onTap: () => setState(() => _groupByBoarding = false),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
+                      AppDesign.statusBadge(
+                        label: l10n.bookingsSeatsSummaryChip(
+                          filtered.length,
+                          activeTickets.length,
+                          occupiedSeats,
+                        ),
+                        color: widget.primaryColor,
+                        icon: Icons.filter_list_rounded,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ChoiceChip(
+                          selected: _memoSectionIndex == 0,
+                          label: Text(
+                            '${l10n.filterActiveBookings} (${activeTickets.length})',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                          onSelected: (_) => setState(() => _memoSectionIndex = 0),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          selected: _memoSectionIndex == 1,
+                          label: Text(
+                            '${l10n.filterCancelledRefunds} (${cancelledTickets.length})',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                          selectedColor: AppDesign.coral.withValues(alpha: 0.16),
+                          onSelected: (_) => setState(() => _memoSectionIndex = 1),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          selected: _memoSectionIndex == 2,
+                          label: Text(
+                            '${l10n.filterPassengerRequests} (${pendingRequests.length})',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                          ),
+                          selectedColor: AppDesign.amber.withValues(alpha: 0.2),
+                          onSelected: (_) => setState(() => _memoSectionIndex = 2),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -683,12 +836,16 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
 
             const SizedBox(height: 16),
 
-            // 3. Passenger Manifest Body
+            // 3. Passenger Manifest / Cancelled Refunds / Requests Body
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(child: CircularProgressIndicator()),
               )
+            else if (_memoSectionIndex == 1)
+              _buildCancelledSection(l10n, cancelledTickets)
+            else if (_memoSectionIndex == 2)
+              _buildRequestsSection(l10n, _requests)
             else if (filtered.isEmpty)
               Container(
                 decoration: AppDesign.cardDecorationOf(context, radius: 20),
@@ -703,9 +860,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      _tickets.isEmpty
-                          ? 'આ ટ્રીપમાં હજી કોઈ ટિકિટ બુક થઈ નથી.'
-                          : 'તમારા સર્ચ મુજબ કોઈ બુકિંગ મળ્યું નથી.',
+                      activeTickets.isEmpty
+                          ? l10n.noTicketsBookedTripYet
+                          : l10n.noBookingsMatchSearch,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppDesign.inkMutedOf(context),
@@ -716,7 +873,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                 ),
               )
             else if (_groupByBoarding)
-              ..._buildGroupedSections(filtered, activeTrip, matchedBus, matchedRoute)
+              ..._buildGroupedSections(l10n, filtered, activeTrip, matchedBus, matchedRoute)
             else
               _buildMemoCardGrid(
                 filtered,
@@ -813,6 +970,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   }
 
   List<Widget> _buildGroupedSections(
+    AppL10n l10n,
     List<Ticket> tickets,
     Trip? trip,
     Bus? bus,
@@ -821,7 +979,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final grouped = <String, List<Ticket>>{};
     for (final t in tickets) {
       final key =
-          t.boardingPoint.trim().isEmpty ? 'Unspecified Pickup' : t.boardingPoint.trim();
+          t.boardingPoint.trim().isEmpty ? l10n.unspecifiedPickup : t.boardingPoint.trim();
       grouped.putIfAbsent(key, () => []).add(t);
     }
 
@@ -873,7 +1031,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                         ),
                         if (pickupTime.isNotEmpty)
                           Text(
-                            'Pickup ~$pickupTime',
+                            l10n.pickupApproxTime(pickupTime),
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -884,7 +1042,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     ),
                   ),
                   AppDesign.statusBadge(
-                    label: '${entry.value.length} Pax',
+                    label: l10n.paxCountBadge(entry.value.length),
                     color: widget.primaryColor,
                   ),
                 ],
@@ -943,6 +1101,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     Bus? bus,
     BusRoute? route,
   ) {
+    final l10n = AppL10n.of(context);
     final printData = _toPrintData(ticket, trip, bus, route);
     final waNum = printData.effectiveWhatsappPhone;
     final pickupTime = printData.boardingTimeLabel;
@@ -1017,7 +1176,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
               ),
               const SizedBox(width: 8),
               AppDesign.statusBadge(
-                label: ticket.isScanned ? 'Boarded' : 'Confirmed',
+                label: ticket.isScanned ? l10n.boardedLabel : l10n.confirmedStatus,
                 color: ticket.isScanned ? AppDesign.emerald : Colors.indigo,
                 showDot: ticket.isScanned,
               ),
@@ -1130,9 +1289,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                   ),
                   icon: const Icon(Icons.call_rounded, size: 15),
-                  label: const Text(
-                    'Call',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  label: Text(
+                    l10n.callBtn,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                   ),
                 ),
               ),
@@ -1150,9 +1309,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                   ),
                   icon: const Icon(Icons.share_rounded, size: 15),
-                  label: const Text(
-                    'WA PDF',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                  label: Text(
+                    l10n.waPdfBtn,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                   ),
                 ),
               ),
@@ -1169,31 +1328,45 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
                   ),
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
-                  label: const Text(
-                    'PDF',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                  label: Text(
+                    l10n.pdfBtn,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                   ),
                 ),
               ),
               const SizedBox(width: 7),
               Tooltip(
-                message: 'Cancel Ticket',
+                message: l10n.manageTicketBtn,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(12),
-                  onTap: () => _confirmCancelTicket(ticket),
+                  onTap: () => _openManageTicket(ticket),
                   child: Container(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                     decoration: BoxDecoration(
-                      color: AppDesign.coral.withValues(alpha: 0.09),
+                      color: widget.primaryColor.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: AppDesign.coral.withValues(alpha: 0.30),
+                        color: widget.primaryColor.withValues(alpha: 0.30),
                       ),
                     ),
-                    child: const Icon(
-                      Icons.delete_outline_rounded,
-                      size: 18,
-                      color: AppDesign.coral,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune_rounded,
+                          size: 16,
+                          color: widget.primaryColor,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          l10n.manageTicketBtn,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11.5,
+                            color: widget.primaryColor,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1202,6 +1375,226 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCancelledSection(AppL10n l10n, List<Ticket> cancelled) {
+    if (cancelled.isEmpty) {
+      return Container(
+        decoration: AppDesign.cardDecorationOf(context, radius: 20),
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: Text(
+            l10n.noCancelledTicketsYet,
+            style: TextStyle(
+              color: AppDesign.inkMutedOf(context),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: cancelled.map((t) {
+        final isPendingRefund =
+            t.refundAmount > 0 && t.refundStatus == RefundStatus.pending;
+        final isRefunded = t.refundStatus == RefundStatus.refunded;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: AppDesign.cardDecorationOf(
+            context,
+            radius: 18,
+            shadowColor: AppDesign.coral,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    '${t.passengerName} • ${t.id}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                  AppDesign.statusBadge(
+                    label: isRefunded
+                        ? l10n.refundPaidChip(t.refundMethod)
+                        : (isPendingRefund
+                            ? l10n.refundPendingChip
+                            : '₹0'),
+                    color: isRefunded
+                        ? AppDesign.emerald
+                        : (isPendingRefund ? AppDesign.amber : AppDesign.coral),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Seat ${t.seatNumber} • ${t.boardingPoint} → ${t.dropPoint} • Fare ₹${t.fareAmount.toStringAsFixed(0)} • Fee ₹${t.cancellationFee.toStringAsFixed(0)} • Refund ₹${t.refundAmount.toStringAsFixed(0)}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppDesign.inkMutedOf(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (t.cancellationReason.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  t.cancellationReason,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (isPendingRefund)
+                    PopupMenuButton<String>(
+                      onSelected: (method) => _markRefundPaid(t, method),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                            value: 'Cash', child: Text(l10n.refundCashOpt)),
+                        PopupMenuItem(
+                            value: 'UPI', child: Text(l10n.refundUpiOpt)),
+                        PopupMenuItem(
+                            value: 'Bank/Online',
+                            child: Text(l10n.refundBankOpt)),
+                      ],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: AppDesign.emerald,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          l10n.markRefundPaidBtn,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: () => _sendWaCancellationReceipt(t),
+                    icon: const Icon(Icons.chat_outlined, size: 15),
+                    label: Text(l10n.sendWaUpdateBtn),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildRequestsSection(
+    AppL10n l10n,
+    List<TicketModificationRequest> reqs,
+  ) {
+    if (reqs.isEmpty) {
+      return Container(
+        decoration: AppDesign.cardDecorationOf(context, radius: 20),
+        padding: const EdgeInsets.all(28),
+        child: Center(
+          child: Text(
+            l10n.noPassengerRequestsYet,
+            style: TextStyle(
+              color: AppDesign.inkMutedOf(context),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: reqs.map((r) {
+        final typeLabel = switch (r.type) {
+          TicketRequestType.cancel => l10n.reqCancelOpt,
+          TicketRequestType.seatChange => l10n.reqSeatChangeOpt,
+          TicketRequestType.reschedule => l10n.reqRescheduleOpt,
+        };
+        final color = r.status == TicketRequestStatus.approved
+            ? AppDesign.emerald
+            : (r.status == TicketRequestStatus.rejected
+                ? AppDesign.coral
+                : AppDesign.amber);
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(16),
+          decoration: AppDesign.cardDecorationOf(context, radius: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    '${r.passengerName} • ${r.ticketId}',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w900, fontSize: 15),
+                  ),
+                  AppDesign.statusBadge(
+                    label: '$typeLabel • ${r.status.name.toUpperCase()}',
+                    color: color,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  if (r.currentSeat.isNotEmpty) 'Seat ${r.currentSeat}',
+                  if (r.requestedSeats.isNotEmpty) 'Wanted: ${r.requestedSeats}',
+                  if (r.requestedDateOrTrip.isNotEmpty)
+                    'Date/Trip: ${r.requestedDateOrTrip}',
+                  if (r.reason.isNotEmpty) r.reason,
+                ].join(' • '),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppDesign.inkMutedOf(context),
+                ),
+              ),
+              if (r.isPending) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _approvePassengerRequest(r),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: widget.primaryColor),
+                      icon: const Icon(Icons.check_circle_outline, size: 16),
+                      label: Text(l10n.approveManageBtn),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _rejectPassengerRequest(r),
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: AppDesign.coral),
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: Text(l10n.rejectReqBtn),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      }).toList(),
     );
   }
 }

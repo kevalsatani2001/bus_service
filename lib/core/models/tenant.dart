@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'ticket_policy.dart';
 import 'utils.dart';
 
 @immutable
@@ -16,6 +17,7 @@ class Tenant {
   final String? phone;
   final String? businessLicenseNo;
   final String status; // 'pending', 'approved', 'blocked'
+  final CancellationPolicy cancellationPolicy;
 
   /// Getter for backward compatibility referencing the theme color hex.
   String get themeColor => themeColorHex;
@@ -32,6 +34,7 @@ class Tenant {
     this.phone,
     this.businessLicenseNo,
     this.status = 'pending',
+    this.cancellationPolicy = const CancellationPolicy(),
   });
 
   /// Returns a new [Tenant] instance with optionally modified fields.
@@ -47,6 +50,7 @@ class Tenant {
     String? phone,
     String? businessLicenseNo,
     String? status,
+    CancellationPolicy? cancellationPolicy,
   }) {
     return Tenant(
       id: id ?? this.id,
@@ -60,6 +64,7 @@ class Tenant {
       phone: phone ?? this.phone,
       businessLicenseNo: businessLicenseNo ?? this.businessLicenseNo,
       status: status ?? this.status,
+      cancellationPolicy: cancellationPolicy ?? this.cancellationPolicy,
     );
   }
 
@@ -67,6 +72,7 @@ class Tenant {
   factory Tenant.fromJson(Map<String, dynamic> json) {
     final statusVal = json['status'] as String? ??
         ((json['isActive'] as bool? ?? false) ? 'approved' : 'pending');
+    final rawPolicy = json['cancellationPolicy'];
     return Tenant(
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
@@ -79,6 +85,9 @@ class Tenant {
       phone: json['phone'] as String?,
       businessLicenseNo: json['businessLicenseNo'] as String?,
       status: statusVal,
+      cancellationPolicy: rawPolicy is Map
+          ? CancellationPolicy.fromJson(Map<String, dynamic>.from(rawPolicy))
+          : const CancellationPolicy(),
     );
   }
 
@@ -97,6 +106,8 @@ class Tenant {
       if (phone != null) 'phone': phone,
       if (businessLicenseNo != null) 'businessLicenseNo': businessLicenseNo,
       'status': status,
+      if (cancellationPolicy != const CancellationPolicy())
+        'cancellationPolicy': cancellationPolicy.toJson(),
     };
   }
 
@@ -114,7 +125,8 @@ class Tenant {
         other.email == email &&
         other.phone == phone &&
         other.businessLicenseNo == businessLicenseNo &&
-        other.status == status;
+        other.status == status &&
+        other.cancellationPolicy == cancellationPolicy;
   }
 
   @override
@@ -131,6 +143,7 @@ class Tenant {
       phone,
       businessLicenseNo,
       status,
+      cancellationPolicy,
     );
   }
 

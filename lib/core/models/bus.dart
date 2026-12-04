@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import '../l10n/app_l10n.dart';
 
 enum BusLayoutType {
   sleeper,
@@ -37,6 +38,38 @@ class Bus {
     this.interiorPhotoUrl = '',
     this.berthPhotoUrls = const [],
   });
+
+  static const int minSleeperSeats = 24;
+  static const int maxSleeperSeats = 42;
+  static const int minSeaterSeats = 16;
+  static const int maxSeaterSeats = 60;
+  static const List<int> sleeperSeatPresets = [30, 36, 38, 40, 42];
+  static const List<int> seaterSeatPresets = [32, 36, 40, 45, 50];
+
+  /// Validates coach seat count: sleeper buses always have an even count
+  /// up to [maxSleeperSeats] (e.g. 36, 38, 40, 42) across Lower & Upper decks.
+  static String? validateSeatCount(
+    int? seats,
+    BusLayoutType layout, {
+    AppL10n l10n = AppL10n.english,
+  }) {
+    if (seats == null || seats <= 0) {
+      return l10n.invalidSeatCount;
+    }
+    if (layout == BusLayoutType.sleeper) {
+      if (seats.isOdd) {
+        return l10n.sleeperSeatsMustBeEven;
+      }
+      if (seats < minSleeperSeats || seats > maxSleeperSeats) {
+        return l10n.sleeperSeatRangeError(minSleeperSeats, maxSleeperSeats);
+      }
+    } else {
+      if (seats < minSeaterSeats || seats > maxSeaterSeats) {
+        return l10n.seaterSeatRangeError(minSeaterSeats, maxSeaterSeats);
+      }
+    }
+    return null;
+  }
 
   /// Returns a new [Bus] instance with optionally modified fields.
   Bus copyWith({

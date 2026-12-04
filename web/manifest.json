@@ -1,12 +1,12 @@
 {
-    "name": "bus_service",
-    "short_name": "bus_service",
+    "name": "Yatra Pulse — Live Transit OS",
+    "short_name": "Yatra Pulse",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0A0F1E",
+    "theme_color": "#4F46E5",
+    "description": "Real-time GPS sleeper bus tracking, dual-deck seat studio & instant WhatsApp PDF boarding passes.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

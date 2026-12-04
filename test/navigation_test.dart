@@ -34,7 +34,7 @@ void main() {
     await pumpApp(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Bus SaaS Hub'), findsOneWidget);
+    expect(find.text('Yatra Pulse'), findsOneWidget);
     expect(find.text('Passenger Portal'), findsOneWidget);
     expect(find.text('Super Admin (App Owner)'), findsOneWidget);
   });

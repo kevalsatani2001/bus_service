@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:bus_service/firebase_options.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 
 /// A production-ready background location tracking service for the Driver's role.
@@ -27,8 +28,8 @@ class DriverTrackingService {
         autoStart: false,
         isForegroundMode: true,
         notificationChannelId: notificationChannelId,
-        initialNotificationTitle: 'તમારી બસ ટ્રેક થઈ રહી છે',
-        initialNotificationContent: 'ટ્રિપ શરૂ થવાની રાહ જોવાઈ રહી છે...',
+        initialNotificationTitle: AppL10n.current.notifBusTrackingTitle,
+        initialNotificationContent: AppL10n.current.notifWaitingTripStart,
         foregroundServiceNotificationId: notificationId,
       ),
       iosConfiguration: IosConfiguration(
@@ -163,14 +164,16 @@ class DriverTrackingService {
   /// Starts location tracking in the foreground/background for the given [tripId].
   /// Validates and prompts for GPS location permissions and starts the service.
   static Future<bool> startTracking(String tripId, {BuildContext? context}) async {
+    final l10n = context != null ? AppL10n.read(context) : AppL10n.current;
     // 1. Check if location services are enabled on the device
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) {
       if (context != null && context.mounted) {
         _showAlert(
           context,
-          'જીપીએસ બંધ છે (GPS Disabled)',
-          'તમારી બસનું લાઇવ લોકેશન ટ્રેક કરવા માટે કૃપા કરીને તમારા મોબાઇલ પર જીપીએસ (લોકેશન સેટિંગ્સ) ચાલુ કરો.',
+          l10n.gpsDisabledTitle,
+          l10n.gpsDisabledMsg,
+          okLabel: l10n.gotItOk,
         );
       }
       return false;
@@ -184,8 +187,9 @@ class DriverTrackingService {
         if (context != null && context.mounted) {
           _showAlert(
             context,
-            'પરમિશન નામંજૂર (Permission Denied)',
-            'લાઇવ ટ્રેકિંગ માટે લોકેશન પરમિશન આપવી ફરજિયાત છે.',
+            l10n.permDeniedTitle,
+            l10n.permDeniedMsg,
+            okLabel: l10n.gotItOk,
           );
         }
         return false;
@@ -196,8 +200,9 @@ class DriverTrackingService {
       if (context != null && context.mounted) {
         _showAlert(
           context,
-          'પરમિશન બ્લોક છે (Permission Blocked)',
-          'લોકેશન પરમિશન હંમેશા માટે બ્લોક કરેલ છે. કૃપા કરીને ફોન સેટિંગ્સમાં જઈ પરમિશન મેન્યુઅલી આપો.',
+          l10n.permBlockedTitle,
+          l10n.permBlockedMsg,
+          okLabel: l10n.gotItOk,
         );
       }
       return false;
@@ -223,7 +228,10 @@ class DriverTrackingService {
         retries++;
       }
 
-      service.invoke('startTracking', {'tripId': tripId});
+      service.invoke('startTracking', {
+        'tripId': tripId,
+        'lang': l10n.language.code,
+      });
       // Also push an immediate initial fix right away so Agency & Passengers see it in <2s
       unawaited(_pushGpsFix(tripId));
     } catch (e) {
@@ -258,7 +266,12 @@ class DriverTrackingService {
   }
 
   /// Simple dialog pop-up helper to communicate permissions/hardware requirements to the Driver.
-  static void _showAlert(BuildContext context, String title, String message) {
+  static void _showAlert(
+    BuildContext context,
+    String title,
+    String message, {
+    String okLabel = 'OK',
+  }) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -267,7 +280,7 @@ class DriverTrackingService {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('સમજાઈ ગયું (OK)'),
+            child: Text(okLabel),
           ),
         ],
       ),
@@ -297,14 +310,16 @@ void onStart(ServiceInstance service) async {
   service.on('startTracking').listen((event) {
     if (event == null) return;
     activeTripId = event['tripId'] as String?;
+    final lang = AppLanguage.fromCode(event['lang'] as String?);
+    final bgL10n = AppL10n(lang);
 
     if (activeTripId != null) {
       // Update Android foreground notification parameters
       if (service is AndroidServiceInstance) {
         service.setAsForegroundService();
         service.setForegroundNotificationInfo(
-          title: 'તમારી બસ ટ્રેક થઈ રહી છે',
-          content: 'ટ્રિપ $activeTripId નું લોકેશન ચાલુ છે.',
+          title: bgL10n.notifBusTrackingTitle,
+          content: bgL10n.notifTripActiveContent(activeTripId!),
         );
       }
 

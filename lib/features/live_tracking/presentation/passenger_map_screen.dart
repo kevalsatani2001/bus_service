@@ -12,7 +12,9 @@ import 'package:bus_service/core/services/eta_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
 
 class PassengerMapScreen extends StatefulWidget {
   final String tripId;
@@ -48,8 +50,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   UserStaff? _driver;
   UserStaff? _conductor;
   BusRoute? _route;
-  String _etaText = 'Calculating...';
-  String _etaClockText = '';
+  Tenant? _tenant;
+  TicketModificationRequest? _latestRequest;
   List<StopEtaPrediction> _stopPredictions = const [];
 
   // Live status tracked from stream
@@ -124,6 +126,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         ? (await fs.getStaffById(trip.conductorId))
         : null;
     final route = (await fs.getRoute(trip.routeId)) ?? SeedDataService.suratBardoliRoute;
+    final tenant = await fs.getTenant(widget.ticket?.tenantId ?? trip.tenantId);
+    final reqs = await fs.getTicketRequestsForTicket(widget.ticketHash);
 
     if (mounted) {
       setState(() {
@@ -132,6 +136,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         _driver = driver;
         _conductor = conductor;
         _route = route;
+        _tenant = tenant;
+        _latestRequest = reqs.firstOrNull;
       });
       _recalculateEta();
     }
@@ -172,6 +178,19 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       isCompleted: phase == TripTrackingPhase.completed,
     );
 
+    if (mounted) {
+      setState(() {
+        _stopPredictions = predictions;
+      });
+    }
+  }
+
+  (String, String) _resolveEtaDisplay(AppL10n l10n) {
+    if (_route == null && _stopPredictions.isEmpty) {
+      return (l10n.calculatingEta, '');
+    }
+    final phase = _trackingPhase;
+    final predictions = _stopPredictions;
     final dropName = widget.ticket?.dropPoint ?? '';
     final dropPred = predictions
             .where((p) => p.stop.nameGuj == dropName || p.stop.name == dropName)
@@ -179,45 +198,43 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         predictions.where((p) => p.stop.isDropPoint).lastOrNull ??
         predictions.lastOrNull;
 
-    String newEtaText = _etaText;
+    String newEtaText = l10n.calculatingEta;
     String newClockText = '';
     if (phase == TripTrackingPhase.completed) {
-      newEtaText = 'Completed';
-      newClockText = 'ટ્રિપ પૂર્ણ થઈ ગઈ છે';
+      newEtaText = l10n.etaCompleted;
+      newClockText = l10n.tripHasCompletedClock;
     } else if (phase == TripTrackingPhase.futureScheduled || phase == TripTrackingPhase.atParking) {
       if (dropPred?.estimatedArrivalTime != null) {
         newEtaText = EtaService.formatClockTime(dropPred!.estimatedArrivalTime!);
-        newClockText = 'અંદાજિત પહોંચવાનો સમય (Scheduled)';
+        newClockText = l10n.scheduledArrivalClock;
       } else {
-        newEtaText = 'Not Started';
+        newEtaText = l10n.etaNotStarted;
       }
     } else if (_currentPosition == null) {
-      newEtaText = 'Waiting GPS';
+      newEtaText = l10n.etaWaitingGps;
       if (dropPred?.estimatedArrivalTime != null) {
-        newClockText = 'Est. ~${EtaService.formatClockTime(dropPred!.estimatedArrivalTime!)}';
+        newClockText = l10n.estClockLabel(
+          EtaService.formatClockTime(dropPred!.estimatedArrivalTime!),
+          approx: true,
+        );
       }
     } else if (dropPred != null) {
       if (dropPred.status == StopStatus.passed) {
-        newEtaText = 'Passed';
-        newClockText = 'તમારું સ્ટોપ પસાર થઈ ગયું છે';
+        newEtaText = l10n.etaPassed;
+        newClockText = l10n.yourStopPassed;
       } else if (dropPred.status == StopStatus.current) {
-        newEtaText = 'Arrived';
-        newClockText = 'બસ હાલ આ સ્ટોપ પર છે';
+        newEtaText = l10n.etaArrived;
+        newClockText = l10n.busAtThisStop;
       } else if (dropPred.etaMinutes != null) {
         newEtaText = EtaService.formatEta(dropPred.etaMinutes!);
         if (dropPred.estimatedArrivalTime != null) {
-          newClockText = 'Est. ${EtaService.formatClockTime(dropPred.estimatedArrivalTime!)}';
+          newClockText = l10n.estClockLabel(
+            EtaService.formatClockTime(dropPred.estimatedArrivalTime!),
+          );
         }
       }
     }
-
-    if (mounted) {
-      setState(() {
-        _stopPredictions = predictions;
-        _etaText = newEtaText;
-        _etaClockText = newClockText;
-      });
-    }
+    return (newEtaText, newClockText);
   }
 
   @override
@@ -228,8 +245,6 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
   String get _seatNumber => widget.ticket?.seatNumber ?? '—';
-  String get _driverName => _driver?.name ?? 'Driver';
-  String get _conductorName => _conductor?.name ?? 'Conductor';
   String get _driverPhone => _driver?.phone ?? '';
   String get _conductorPhone => _conductor?.phone ?? '';
   String get _trackingUrl =>
@@ -293,8 +308,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Future<void> _callPhone(String phone, String label) async {
+    final l10n = AppL10n.read(context);
     if (phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No phone number for $label')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.noPhoneFor(label))));
       return;
     }
     final uri = Uri.parse('tel:${phone.replaceAll(' ', '')}');
@@ -302,18 +318,16 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Call failed: $phone')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.callFailed(phone))));
       }
     }
   }
 
   Future<void> _shareWhatsApp() async {
-    final drop = widget.ticket?.dropPoint ?? 'destination';
-    final message =
-        '🚌 મારી બસ હાલ લાઇવ ટ્રેક થઈ રહી છે!\n'
-        'ઉતરવાનું: $drop\n'
-        'ETA: $_etaText\n'
-        'લાઇવ જોવા: $_trackingUrl';
+    final l10n = AppL10n.read(context);
+    final drop = widget.ticket?.dropPoint ?? l10n.destinationFallback;
+    final (etaText, _) = _resolveEtaDisplay(l10n);
+    final message = l10n.shareLiveWhatsAppMsg(drop, etaText, _trackingUrl);
     final encoded = Uri.encodeComponent(message);
     var launched = false;
     if (!kIsWeb) {
@@ -334,7 +348,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     }
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open WhatsApp on this device')),
+        SnackBar(content: Text(l10n.couldNotOpenWhatsApp)),
       );
     }
   }
@@ -344,7 +358,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     showBusPhotoGallerySheet(context, _bus!);
   }
 
-  Widget _buildStopTimeline() {
+  Widget _buildStopTimeline(AppL10n l10n) {
     final route = _route ?? SeedDataService.suratBardoliRoute;
     final predictions = _stopPredictions.isNotEmpty
         ? _stopPredictions
@@ -374,8 +388,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           };
 
           final timeLabel = switch (status) {
-            StopStatus.passed => 'પસાર',
-            StopStatus.current => 'હાલ અહીં',
+            StopStatus.passed => l10n.stopPassedShort,
+            StopStatus.current => l10n.stopCurrentShort,
             StopStatus.upcoming => pred.estimatedArrivalTime != null
                 ? EtaService.formatClockTime(pred.estimatedArrivalTime!)
                 : '—',
@@ -488,7 +502,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
+    final media = MediaQuery.sizeOf(context);
+    final screenHeight = media.height;
+    final isDesktopSplit = media.width >= 900;
     final fabBottom = (screenHeight * 0.44).clamp(220.0, 340.0);
 
     return Scaffold(
@@ -572,86 +588,166 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             );
           }).toList();
 
-          return Stack(
-            children: [
-              _isTesting
-                  ? Container(color: Colors.grey.shade200, child: const Center(child: Text('Map View (Testing)')))
-                  : FlutterMap(
-                      mapController: _mapController,
-                      options: MapOptions(
-                        initialCenter: interpolatedPos,
-                        initialZoom: 14.0,
-                        onPositionChanged: (pos, hasGesture) {
-                          if (hasGesture) {
-                            setState(() => _isFollowingBus = false);
-                          }
-                        },
-                      ),
-                      children: [
-                        TileLayer(
-                          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                          userAgentPackageName: 'com.mytravels.app',
+          final l10n = AppL10n.of(context);
+          final Widget mapView = _isTesting
+              ? Container(color: Colors.grey.shade200, child: Center(child: Text(l10n.mapViewTesting)))
+              : FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: interpolatedPos,
+                    initialZoom: 14.0,
+                    onPositionChanged: (pos, hasGesture) {
+                      if (hasGesture) {
+                        setState(() => _isFollowingBus = false);
+                      }
+                    },
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.mytravels.app',
+                    ),
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: polylinePoints,
+                          color: Colors.white.withValues(alpha: 0.9),
+                          strokeWidth: 7.5,
                         ),
-                        PolylineLayer(
-                          polylines: [
-                            Polyline(
-                              points: polylinePoints,
-                              color: Colors.white.withValues(alpha: 0.9),
-                              strokeWidth: 7.5,
-                            ),
-                            Polyline(
-                              points: polylinePoints,
-                              color: _primaryColor.withValues(alpha: 0.85),
-                              strokeWidth: 4.5,
-                            ),
-                          ],
+                        Polyline(
+                          points: polylinePoints,
+                          color: _primaryColor.withValues(alpha: 0.85),
+                          strokeWidth: 4.5,
                         ),
-                        MarkerLayer(
-                          markers: [
-                            ...stopMarkers,
-                            if (_currentPosition != null && !_isGpsLost)
-                              Marker(
-                                point: interpolatedPos,
-                                width: 62,
-                                height: 62,
+                      ],
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        ...stopMarkers,
+                        if (_currentPosition != null && !_isGpsLost)
+                          Marker(
+                            point: interpolatedPos,
+                            width: 62,
+                            height: 62,
+                            child: Center(
+                              child: Container(
+                                width: 54,
+                                height: 54,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: _primaryColor.withValues(alpha: 0.18),
+                                ),
                                 child: Center(
                                   child: Container(
-                                    width: 54,
-                                    height: 54,
+                                    width: 40,
+                                    height: 40,
                                     decoration: BoxDecoration(
+                                      gradient: AppDesign.heroGradient(_primaryColor),
                                       shape: BoxShape.circle,
-                                      color: _primaryColor.withValues(alpha: 0.18),
+                                      border: Border.all(color: Colors.white, width: 2.5),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _primaryColor.withValues(alpha: 0.45),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
                                     ),
-                                    child: Center(
-                                      child: Container(
-                                        width: 40,
-                                        height: 40,
-                                        decoration: BoxDecoration(
-                                          gradient: AppDesign.heroGradient(_primaryColor),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 2.5),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: _primaryColor.withValues(alpha: 0.45),
-                                              blurRadius: 12,
-                                              offset: const Offset(0, 4),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Icon(
-                                          Icons.directions_bus_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                      ),
+                                    child: const Icon(
+                                      Icons.directions_bus_rounded,
+                                      color: Colors.white,
+                                      size: 20,
                                     ),
                                   ),
                                 ),
                               ),
-                          ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+
+          final followFab = FloatingActionButton(
+            mini: !isDesktopSplit,
+            tooltip: _isFollowingBus ? l10n.followingBusTooltip : l10n.centerOnBusTooltip,
+            backgroundColor: _isFollowingBus ? _primaryColor : Colors.white,
+            onPressed: () {
+              setState(() => _isFollowingBus = !_isFollowingBus);
+              if (_isFollowingBus) _centerCameraOnBus();
+            },
+            child: Icon(Icons.navigation, color: _isFollowingBus ? Colors.white : Colors.grey.shade700),
+          );
+
+          if (isDesktopSplit) {
+            final panelWidth = media.width >= 1240 ? 430.0 : 380.0;
+            return Row(
+              children: [
+                Container(
+                  width: panelWidth,
+                  decoration: BoxDecoration(
+                    color: AppDesign.canvasOf(context),
+                    border: Border(
+                      right: BorderSide(color: AppDesign.borderOf(context)),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 18,
+                        offset: const Offset(4, 0),
+                      ),
+                    ],
+                  ),
+                  child: SafeArea(
+                    right: false,
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildHeaderCard(),
+                              if (_buildLifecycleBanner() != null) ...[
+                                const SizedBox(height: 10),
+                                _buildLifecycleBanner()!,
+                              ],
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            decoration: AppDesign.cardDecorationOf(context, radius: 22),
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(18),
+                              child: _buildPanelDetails(showHandle: false),
+                            ),
+                          ),
                         ),
                       ],
                     ),
+                  ),
+                ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: mapView),
+                      Positioned(
+                        bottom: 22,
+                        right: 22,
+                        child: followFab,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Stack(
+            children: [
+              Positioned.fill(child: mapView),
               Positioned(
                 top: MediaQuery.of(context).padding.top + 12,
                 left: 14,
@@ -670,15 +766,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
               Positioned(
                 bottom: fabBottom,
                 right: 16,
-                child: FloatingActionButton(
-                  mini: true,
-                  backgroundColor: _isFollowingBus ? _primaryColor : Colors.white,
-                  onPressed: () {
-                    setState(() => _isFollowingBus = !_isFollowingBus);
-                    if (_isFollowingBus) _centerCameraOnBus();
-                  },
-                  child: Icon(Icons.navigation, color: _isFollowingBus ? Colors.white : Colors.grey),
-                ),
+                child: followFab,
               ),
               _buildBottomPanel(),
             ],
@@ -689,39 +777,40 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Widget _buildHeaderCard() {
+    final l10n = AppL10n.of(context);
     final phase = _trackingPhase;
     final delayMin = _effectiveTrip.effectiveDelayMinutes();
     final (badgeText, badgeBg, badgeFg, headerTitle) = switch (phase) {
       TripTrackingPhase.futureScheduled => (
-          'UPCOMING',
+          l10n.badgeUpcoming,
           Colors.indigo.shade50,
           Colors.indigo.shade800,
-          'ભવિષ્યની ટ્રિપ (Scheduled)',
+          l10n.badgeScheduledDesc,
         ),
       TripTrackingPhase.atParking => (
-          'AT PARKING',
+          l10n.badgeAtParking,
           Colors.amber.shade50,
           Colors.amber.shade900,
-          'બસ હજી પાર્કિંગમાં છે',
+          l10n.badgeAtParkingDesc,
         ),
       TripTrackingPhase.completed => (
-          'COMPLETED',
+          l10n.badgeCompleted,
           Colors.blueGrey.shade50,
           Colors.blueGrey.shade800,
-          'ટ્રિપ પૂર્ણ થઈ ગઈ છે',
+          l10n.badgeCompletedDesc,
         ),
       TripTrackingPhase.live => _isGpsLost
           ? (
-              'GPS LOST',
+              l10n.badgeGpsLost,
               Colors.red.shade50,
               Colors.red.shade800,
-              'Live Tracking Active',
+              l10n.liveTrackingActiveDesc,
             )
           : (
-              'LIVE',
+              l10n.badgeLive,
               Colors.green.shade50,
               Colors.green.shade800,
-              'Live Tracking Active',
+              l10n.liveTrackingActiveDesc,
             ),
     };
 
@@ -755,7 +844,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  'Trip: ${widget.tripId}',
+                  l10n.tripIdBadge(widget.tripId),
                   style: TextStyle(
                     color: dark ? Colors.white70 : AppDesign.inkMuted,
                     fontSize: 11,
@@ -765,6 +854,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
               ],
             ),
           ),
+          LanguageSwitchButton(onDarkSurface: dark, compact: true),
+          const SizedBox(width: 6),
           if (delayMin > 0) ...[
             Container(
               margin: const EdgeInsets.only(right: 6),
@@ -775,7 +866,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                 border: Border.all(color: Colors.deepOrange.shade200),
               ),
               child: Text(
-                '+${delayMin}m LATE',
+                l10n.lateBadgeUpper(delayMin),
                 style: TextStyle(
                   color: Colors.deepOrange.shade800,
                   fontSize: 9.5,
@@ -808,6 +899,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Widget? _buildLifecycleBanner() {
+    final l10n = AppL10n.of(context);
     final phase = _trackingPhase;
     final effTrip = _effectiveTrip;
     final delayMin = effTrip.effectiveDelayMinutes();
@@ -832,7 +924,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'બસ +$delayMin મિનિટ મોડી ઉપડી ($formattedScheduled → $formattedEffective) — બધા સ્ટોપનો અંદાજિત સમય તે મુજબ અપડેટ કરેલ છે.',
+                l10n.delayBannerText(delayMin, formattedScheduled, formattedEffective),
                 style: TextStyle(
                   color: Colors.deepOrange.shade900,
                   fontSize: 11.5,
@@ -848,30 +940,30 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     final start = effTrip.effectiveDepartureTime();
     final formattedStart = EtaService.formatDateTime(start);
     final delayNote = delayMin > 0
-        ? ' (+${delayMin}m મોડી: Scheduled $formattedScheduled → Expected $formattedEffective)'
-        : (formattedScheduled.isNotEmpty ? ' (ઉપડવાનો સમય: $formattedStart)' : '');
+        ? l10n.delayNoteWithTime(delayMin, formattedScheduled, formattedEffective)
+        : (formattedScheduled.isNotEmpty ? l10n.departureNoteNormal(formattedStart) : '');
 
     final (IconData icon, Color bg, Color fg, String title, String desc) = switch (phase) {
       TripTrackingPhase.futureScheduled => (
           Icons.event_available_rounded,
           const Color(0xFFEEF2FF),
           const Color(0xFF312E81),
-          'આ ટ્રિપ ભવિષ્યની તારીખ માટે છે',
-          'તમારી બસ $formattedStart વાગ્યે ઉપડવાની છે.$delayNote ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે લાઇવ ટ્રેકિંગ ચાલુ થશે.',
+          l10n.futureTripBannerTitle,
+          l10n.futureTripBannerBody(formattedStart, delayNote),
         ),
       TripTrackingPhase.atParking => (
           Icons.local_parking_rounded,
           const Color(0xFFFFFBEB),
           const Color(0xFF92400E),
-          delayMin > 0 ? 'બસ +$delayMin મિનિટ મોડી ઉપડશે' : 'બસ હજી પાર્કિંગમાંથી ઉપડી નથી',
-          'ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે લાઇવ લોકેશન દેખાશે.$delayNote બધા સ્ટોપનો સમય તે મુજબ સેટ કરેલ છે.',
+          l10n.atParkingBannerTitle(delayMin),
+          l10n.atParkingBannerBody(delayNote),
         ),
       TripTrackingPhase.completed => (
           Icons.check_circle_rounded,
           const Color(0xFFF1F5F9),
           const Color(0xFF334155),
-          'આ ટ્રિપ પૂર્ણ થઈ ગઈ છે',
-          'તમારી મુસાફરી પૂરી થઈ ચૂકી છે. વધુ માહિતી માટે નીચે આપેલ ડ્રાઇવર/કંડક્ટર નંબર પર સંપર્ક કરી શકો છો.',
+          l10n.completedBannerTitle,
+          l10n.completedBannerBody,
         ),
       TripTrackingPhase.live => (Icons.radar, Colors.white, Colors.black, '', ''),
     };
@@ -920,24 +1012,36 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           child: SingleChildScrollView(
             controller: scrollController,
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40, height: 5,
-                    decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
+            child: _buildPanelDetails(showHandle: true),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPanelDetails({required bool showHandle}) {
+    final l10n = AppL10n.of(context);
+    final (etaText, etaClockText) = _resolveEtaDisplay(l10n);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHandle) ...[
+          Center(
+            child: Container(
+              width: 40, height: 5,
+              decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+        Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('ESTIMATED ARRIVAL (ETA)', style: TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
+                          Text(l10n.estimatedArrivalUpper, style: const TextStyle(color: Colors.grey, fontSize: 9, fontWeight: FontWeight.bold)),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
@@ -946,12 +1050,12 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                               textBaseline: TextBaseline.alphabetic,
                               children: [
                                 Text(
-                                  _etaText.split(' ').first,
+                                  etaText.split(' ').first,
                                   style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, color: _primaryColor),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  _etaText.contains(' ') ? _etaText.substring(_etaText.indexOf(' ') + 1) : '',
+                                  etaText.contains(' ') ? etaText.substring(etaText.indexOf(' ') + 1) : '',
                                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                                 ),
                               ],
@@ -959,13 +1063,13 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           ),
                           if (widget.ticket?.dropPoint.isNotEmpty == true)
                             Text(
-                              'to ${widget.ticket!.dropPoint}${_etaClockText.isNotEmpty ? " • $_etaClockText" : ""}',
+                              l10n.toDropPointLine(widget.ticket!.dropPoint, etaClockText),
                               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                               overflow: TextOverflow.ellipsis,
                             )
-                          else if (_etaClockText.isNotEmpty)
+                          else if (etaClockText.isNotEmpty)
                             Text(
-                              _etaClockText,
+                              etaClockText,
                               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -985,7 +1089,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                             ),
                             child: Column(
                               children: [
-                                const Text('SPEED', style: TextStyle(color: Colors.indigo, fontSize: 8, fontWeight: FontWeight.bold)),
+                                Text(l10n.speedUpper, style: const TextStyle(color: Colors.indigo, fontSize: 8, fontWeight: FontWeight.bold)),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${_speed.toStringAsFixed(1)} km/h',
@@ -1015,7 +1119,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           ),
                           child: Column(
                             children: [
-                              const Text('SEAT', style: TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+                              Text(l10n.seatUpper, style: const TextStyle(color: Colors.white70, fontSize: 8.5, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
                               Text(
                                 _seatNumber,
                                 style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900),
@@ -1028,15 +1132,83 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ],
                 ),
                 const Divider(height: 22),
-                Text('Route Timeline (રૂટ)', style: TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 12)),
+                if (widget.ticket?.isCancelled == true) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppDesign.coral.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppDesign.coral.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.ticketCancelledBannerTitle,
+                          style: const TextStyle(
+                            color: AppDesign.coral,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          l10n.ticketCancelledBannerDesc(
+                            widget.ticket!.cancellationFee,
+                            widget.ticket!.refundAmount,
+                            widget.ticket!.refundStatus == RefundStatus.refunded
+                                ? l10n.refundPaidChip(widget.ticket!.refundMethod)
+                                : l10n.refundPendingChip,
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppDesign.inkOf(context),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else if (_latestRequest != null) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppDesign.amber.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppDesign.amber.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      l10n.requestStatusLine(
+                        _latestRequest!.type.name,
+                        _latestRequest!.status.name.toUpperCase(),
+                      ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+                Text(l10n.routeTimelineLabel, style: TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 12)),
                 const SizedBox(height: 8),
-                _buildStopTimeline(),
+                _buildStopTimeline(l10n),
                 const Divider(height: 20),
                 Row(
                   children: [
-                    Expanded(child: _crewTile(_driverName, 'Driver', _driverPhone)),
+                    Expanded(child: _crewTile(_driver?.name ?? l10n.driverRole, l10n.driverRole, _driverPhone)),
                     const SizedBox(width: 10),
-                    Expanded(child: _crewTile(_conductorName, 'Conductor', _conductorPhone)),
+                    Expanded(child: _crewTile(_conductor?.name ?? l10n.conductorRole, l10n.conductorRole, _conductorPhone)),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -1045,14 +1217,14 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     Expanded(
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.photo_library_outlined, size: 17),
-                        label: const Text('Bus Photos', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
+                        label: Text(l10n.busPhotosBtn, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis),
                         onPressed: _showBusGallery,
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: AppDesign.primaryButton(
-                        label: 'Share Live Link',
+                        label: l10n.shareLiveLinkBtn,
                         color: const Color(0xFF16A34A),
                         icon: Icons.share_rounded,
                         height: 46,
@@ -1061,21 +1233,42 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     ),
                   ],
                 ),
+                if (widget.ticket != null &&
+                    !widget.ticket!.isCancelled &&
+                    (_tenant?.cancellationPolicy.allowPassengerRequests ?? true)) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.edit_calendar_rounded, size: 17),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppDesign.coral,
+                        side: BorderSide(
+                          color: AppDesign.coral.withValues(alpha: 0.38),
+                        ),
+                      ),
+                      label: Text(
+                        l10n.cancelOrModifyBtn,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onPressed: _showModifyOrCancelSheet,
+                    ),
+                  ),
+                ],
               ],
-            ),
-          ),
-        );
-      },
-    );
+            );
   }
 
   Widget _crewTile(String name, String role, String phone) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: AppDesign.surfaceSubtle,
+        color: AppDesign.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppDesign.border),
+        border: Border.all(color: AppDesign.borderOf(context)),
       ),
       child: Row(
         children: [
@@ -1085,8 +1278,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppDesign.ink), overflow: TextOverflow.ellipsis),
-                Text(role, style: const TextStyle(color: AppDesign.inkMuted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                Text(name, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: AppDesign.inkOf(context)), overflow: TextOverflow.ellipsis),
+                Text(role, style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 10.5, fontWeight: FontWeight.w600)),
               ],
             ),
           ),
@@ -1103,6 +1296,213 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showModifyOrCancelSheet() async {
+    final ticket = widget.ticket;
+    if (ticket == null) return;
+    final policy =
+        _tenant?.cancellationPolicy ?? const CancellationPolicy();
+    final dep = _effectiveTrip.effectiveDepartureTime();
+
+    final submitted = await showModalBottomSheet<TicketModificationRequest>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _ModifyCancelSheet(
+        ticket: ticket,
+        policy: policy,
+        departureTime: dep,
+        primaryColor: _primaryColor,
+      ),
+    );
+
+    if (submitted != null && mounted) {
+      setState(() => _latestRequest = submitted);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppDesign.emerald,
+          content: Text(AppL10n.read(context).requestSentSuccessSnack),
+        ),
+      );
+    }
+  }
+}
+
+class _ModifyCancelSheet extends StatefulWidget {
+  final Ticket ticket;
+  final CancellationPolicy policy;
+  final DateTime departureTime;
+  final Color primaryColor;
+
+  const _ModifyCancelSheet({
+    required this.ticket,
+    required this.policy,
+    required this.departureTime,
+    required this.primaryColor,
+  });
+
+  @override
+  State<_ModifyCancelSheet> createState() => _ModifyCancelSheetState();
+}
+
+class _ModifyCancelSheetState extends State<_ModifyCancelSheet> {
+  TicketRequestType _selectedType = TicketRequestType.cancel;
+  final _seatCtrl = TextEditingController();
+  final _dateCtrl = TextEditingController();
+  final _reasonCtrl = TextEditingController();
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _seatCtrl.dispose();
+    _dateCtrl.dispose();
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    final quote = widget.policy.calculateQuote(
+      fareAmount: widget.ticket.fareAmount,
+      departureTime: widget.departureTime,
+      isScanned: widget.ticket.isScanned,
+    );
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.requestModifyCancelTitle,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppDesign.coral.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.slabTierLabel(quote.tier.name, quote.hoursRemaining),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: AppDesign.coral,
+                    ),
+                  ),
+                  if (widget.ticket.fareAmount > 0)
+                    Text(
+                      '${l10n.cancellationFeePctLabel(quote.feePercent)}: ₹${quote.cancellationFee.toStringAsFixed(0)} • ${l10n.refundAmountLabel}: ₹${quote.refundAmount.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ChoiceChip(
+                  selected: _selectedType == TicketRequestType.cancel,
+                  label: Text(l10n.reqCancelOpt),
+                  onSelected: (_) =>
+                      setState(() => _selectedType = TicketRequestType.cancel),
+                ),
+                ChoiceChip(
+                  selected: _selectedType == TicketRequestType.seatChange,
+                  label: Text(l10n.reqSeatChangeOpt),
+                  onSelected: (_) => setState(
+                      () => _selectedType = TicketRequestType.seatChange),
+                ),
+                ChoiceChip(
+                  selected: _selectedType == TicketRequestType.reschedule,
+                  label: Text(l10n.reqRescheduleOpt),
+                  onSelected: (_) => setState(
+                      () => _selectedType = TicketRequestType.reschedule),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_selectedType == TicketRequestType.seatChange) ...[
+              TextField(
+                controller: _seatCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.preferredSeatsFieldLabel,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (_selectedType == TicketRequestType.reschedule) ...[
+              TextField(
+                controller: _dateCtrl,
+                decoration: InputDecoration(
+                  labelText: l10n.preferredDateTripFieldLabel,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            TextField(
+              controller: _reasonCtrl,
+              decoration: InputDecoration(
+                labelText: l10n.passengerReasonFieldLabel,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+            AppDesign.primaryButton(
+              label: l10n.submitRequestToAgencyBtn,
+              color: widget.primaryColor,
+              loading: _submitting,
+              onPressed: () async {
+                setState(() => _submitting = true);
+                final req = TicketModificationRequest(
+                  id: 'REQ_${widget.ticket.id}',
+                  ticketId: widget.ticket.id,
+                  tenantId: widget.ticket.tenantId,
+                  tripId: widget.ticket.tripId,
+                  type: _selectedType,
+                  passengerName: widget.ticket.passengerName,
+                  passengerPhone: widget.ticket.passengerPhone,
+                  currentSeat: widget.ticket.seatNumber,
+                  requestedSeats: _seatCtrl.text.trim(),
+                  requestedDateOrTrip: _dateCtrl.text.trim(),
+                  reason: _reasonCtrl.text.trim(),
+                  estimatedFee: quote.cancellationFee,
+                  estimatedRefund: quote.refundAmount,
+                  createdAt: DateTime.now(),
+                );
+                await FirestoreService.instance.submitTicketRequest(req);
+                if (context.mounted) Navigator.pop(context, req);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

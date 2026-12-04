@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:bus_service/main.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/navigation/app_router.dart';
@@ -66,7 +65,7 @@ void main() {
     expect(find.text('Seat Number: 14A'), findsOneWidget);
 
     // Verify tally counter matches mock values (2 scanned / 5 total booked)
-    expect(find.text('બોર્ડિંગ થયેલ પેસેન્જર: 2/5'), findsOneWidget);
+    expect(find.text('Boarded: 2/5'), findsOneWidget);
 
     // Wait for the overlay banner to auto-dismiss (2.5 seconds)
     await tester.pump(const Duration(seconds: 3));
@@ -81,8 +80,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Verify wrong trip error alert banner displays 'ખોટી ટિકિટ!'
-    expect(find.text('ખોટી ટિકિટ!'), findsOneWidget);
+    // Verify wrong trip error alert banner displays 'Invalid Ticket!'
+    expect(find.text('Invalid Ticket!'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
@@ -92,8 +91,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Verify duplicate scanned error alert banner displays 'ટિકિટ ઓલરેડી વપરાયેલી છે!'
-    expect(find.text('ટિકિટ ઓલરેડી વપરાયેલી છે!'), findsOneWidget);
+    // Verify duplicate scanned error alert banner displays 'Ticket Already Used!'
+    expect(find.text('Ticket Already Used!'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 3));
     await tester.pump();
@@ -103,7 +102,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Verify ticket database not found error banner displays 'ખોટી ટિકિટ!'
-    expect(find.text('ખોટી ટિકિટ!'), findsOneWidget);
+    // Verify ticket database not found error banner displays 'Invalid Ticket!'
+    expect(find.text('Invalid Ticket!'), findsOneWidget);
   });
 }

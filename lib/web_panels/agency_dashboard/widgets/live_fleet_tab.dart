@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/eta_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
@@ -269,21 +270,23 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     }
   }
 
-  String _relativePing(DateTime? lastUpdated) {
-    if (lastUpdated == null) return 'No GPS ping yet';
+  String _relativePing(AppL10n l10n, DateTime? lastUpdated) {
+    if (lastUpdated == null) return l10n.noGpsPingYet;
     final diff = DateTime.now().difference(lastUpdated);
-    if (diff.inSeconds < 10) return 'Just now';
-    if (diff.inSeconds < 60) return '${diff.inSeconds}s ago';
-    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
-    return '${diff.inHours}h ago';
+    if (diff.inSeconds < 10) return l10n.justNow;
+    if (diff.inSeconds < 60) return l10n.secondsAgo(diff.inSeconds);
+    if (diff.inMinutes < 60) return l10n.minutesAgo(diff.inMinutes);
+    return l10n.hoursAgo(diff.inHours);
   }
 
   void _openStopsTimelineSheet(Trip effTrip, BusRoute? route,
       List<StopEtaPrediction> preds, double speedKmh) {
+    final l10n = AppL10n.read(context);
     final bus = _busFor(effTrip);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 640),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -311,7 +314,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                               fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                         Text(
-                          'Speed: ${speedKmh.toStringAsFixed(1)} km/h • Trip ${effTrip.id}',
+                          l10n.speedAndTripSub(speedKmh.toStringAsFixed(1), effTrip.id),
                           style: TextStyle(
                               fontSize: 12, color: Colors.grey.shade600),
                         ),
@@ -324,7 +327,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
             const Divider(height: 1),
             Expanded(
               child: preds.isEmpty
-                  ? const Center(child: Text('No stops configured on this route.'))
+                  ? Center(child: Text(l10n.noStopsConfiguredRoute))
                   : ListView.separated(
                       controller: scrollCtrl,
                       padding: const EdgeInsets.all(14),
@@ -338,11 +341,11 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                           StopStatus.upcoming => Colors.indigo,
                         };
                         final tag = switch (p.status) {
-                          StopStatus.passed => 'Passed',
-                          StopStatus.current => 'Bus Here Now',
+                          StopStatus.passed => l10n.etaPassed,
+                          StopStatus.current => l10n.busHereNow,
                           StopStatus.upcoming => p.estimatedArrivalTime != null
                               ? '${EtaService.formatClockTime(p.estimatedArrivalTime!)} (${p.etaMinutes != null ? EtaService.formatEta(p.etaMinutes!) : ""})'
-                              : 'Upcoming',
+                              : l10n.upcomingLabel,
                         };
                         return ListTile(
                           dense: true,
@@ -380,6 +383,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final effectiveTrips = widget.trips.map(_effectiveTrip).toList();
     final liveMovingCount = effectiveTrips
         .where((t) =>
@@ -413,8 +417,8 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     final focusedRoute =
         focusedTrip != null ? _routeFor(focusedTrip) : null;
 
-    final mapWidget = _buildFleetMap(effectiveTrips, focusedTrip, focusedRoute);
-    final listWidget = _buildFleetList(filteredTrips);
+    final mapWidget = _buildFleetMap(l10n, effectiveTrips, focusedTrip, focusedRoute);
+    final listWidget = _buildFleetList(l10n, filteredTrips);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -433,17 +437,17 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                     children: [
                       Icon(Icons.radar_rounded, color: widget.themeColor),
                       const SizedBox(width: 8),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Live GPS Fleet Monitor (100% Free Realtime Tracking)',
-                          style: TextStyle(
+                          l10n.liveGpsFleetMonitorTitle,
+                          style: const TextStyle(
                               fontWeight: FontWeight.w800, fontSize: 16),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (widget.onRefresh != null)
                         IconButton(
-                          tooltip: 'Refresh Trips & Routes',
+                          tooltip: l10n.refreshTripsRoutesTooltip,
                           onPressed: widget.onRefresh,
                           icon: const Icon(Icons.refresh_rounded),
                         ),
@@ -455,16 +459,16 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                     runSpacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _statPill('Moving', '$liveMovingCount', Colors.green.shade700),
-                      _statPill('Halted', '$liveStoppedCount', Colors.amber.shade800),
-                      _statPill('At Parking', '$parkedCount', Colors.indigo),
-                      _statPill('GPS Alert', '$gpsAlertCount', Colors.red.shade700),
+                      _statPill(l10n.movingStatPill, '$liveMovingCount', Colors.green.shade700),
+                      _statPill(l10n.haltedStatPill, '$liveStoppedCount', Colors.amber.shade800),
+                      _statPill(l10n.badgeAtParking, '$parkedCount', Colors.indigo),
+                      _statPill(l10n.gpsAlertStatPill, '$gpsAlertCount', Colors.red.shade700),
                       const SizedBox(width: 8),
-                      for (final opt in const [
-                        ('all', 'All'),
-                        ('live', 'Live'),
-                        ('scheduled', 'Parked'),
-                        ('completed', 'Done'),
+                      for (final opt in [
+                        ('all', l10n.filterAll),
+                        ('live', l10n.statusLiveChip),
+                        ('scheduled', l10n.filterParked),
+                        ('completed', l10n.statusDoneChip),
                       ])
                         ChoiceChip(
                           visualDensity: VisualDensity.compact,
@@ -545,6 +549,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
   }
 
   Widget _buildFleetMap(
+    AppL10n l10n,
     List<Trip> effectiveTrips,
     Trip? focusedTrip,
     BusRoute? focusedRoute,
@@ -555,9 +560,9 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
           color: Colors.grey.shade200,
           borderRadius: BorderRadius.circular(18),
         ),
-        child: const Center(
-          child: Text('Live Fleet Map (Testing)',
-              style: TextStyle(fontWeight: FontWeight.w600)),
+        child: Center(
+          child: Text(l10n.liveFleetMapTesting,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
         ),
       );
     }
@@ -645,7 +650,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                   ],
                 ),
                 child: Text(
-                  'Route: ${focusedRoute.name}',
+                  l10n.routePrefix(focusedRoute.name),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -722,16 +727,16 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     );
   }
 
-  Widget _buildFleetList(List<Trip> filteredTrips) {
+  Widget _buildFleetList(AppL10n l10n, List<Trip> filteredTrips) {
     if (filteredTrips.isEmpty) {
       return Container(
         decoration: AppDesign.cardDecorationOf(context, radius: 18),
-        child: const Center(
+        child: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Text(
-              'No trips match this filter yet.',
-              style: TextStyle(color: AppDesign.inkMuted),
+              l10n.noTripsMatchFilter,
+              style: const TextStyle(color: AppDesign.inkMuted),
             ),
           ),
         ),
@@ -771,14 +776,14 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
             preds.where((p) => p.status == StopStatus.upcoming).firstOrNull;
 
         final (statusText, statusColor) = switch (eff.status) {
-          TripStatus.completed => ('Completed', Colors.blueGrey),
-          TripStatus.scheduled => ('At Parking', Colors.indigo),
+          TripStatus.completed => (l10n.etaCompleted, Colors.blueGrey),
+          TripStatus.scheduled => (l10n.badgeAtParking, Colors.indigo),
           TripStatus.live => stale
-              ? ('Waiting / GPS Lost', Colors.red.shade700)
+              ? (l10n.waitingGpsLost, Colors.red.shade700)
               : (speed >= 5
-                  ? ('Moving • ${speed.toStringAsFixed(0)} km/h',
+                  ? (l10n.movingSpeedBadge(speed.toStringAsFixed(0)),
                       Colors.green.shade700)
-                  : ('Stopped • 0 km/h', Colors.orange.shade800)),
+                  : (l10n.stoppedZeroSpeedBadge, Colors.orange.shade800)),
         };
 
         final delayMin = eff.effectiveDelayMinutes();
@@ -861,42 +866,52 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                       if (eff.status == TripStatus.live && pos != null) ...[
                         if (currentStop != null)
                           Text(
-                            '📍 Pochi / Near: ${currentStop.stop.name}',
+                            l10n.nearStopLabel(currentStop.stop.name),
                             style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.w700),
                           ),
                         if (nextStop != null)
                           Text(
-                            '➡ Next: ${nextStop.stop.name} • ${nextStop.distanceKm.toStringAsFixed(1)} km'
-                            '${nextStop.estimatedArrivalTime != null ? ' • ${EtaService.formatClockTime(nextStop.estimatedArrivalTime!)}' : ''}',
+                            l10n.nextStopLabel(
+                              nextStop.stop.name,
+                              nextStop.distanceKm.toStringAsFixed(1),
+                              nextStop.estimatedArrivalTime != null
+                                  ? ' • ${EtaService.formatClockTime(nextStop.estimatedArrivalTime!)}'
+                                  : '',
+                            ),
                             style: TextStyle(
                                 fontSize: 11.5, color: Colors.grey.shade800),
                           )
                         else
                           Text(
-                            'GPS: ${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}',
+                            l10n.gpsCoordsLabel(
+                              pos.latitude.toStringAsFixed(4),
+                              pos.longitude.toStringAsFixed(4),
+                            ),
                             style: TextStyle(
                                 fontSize: 11.5, color: Colors.grey.shade700),
                           ),
                       ] else if (eff.status == TripStatus.scheduled) ...[
                         Text(
-                          '🅿️ Scheduled Departure: ${EtaService.formatClockTime(eff.effectiveDepartureTime())}'
-                          '${delayMin > 0 ? ' (+${delayMin}m Late)' : ''}',
+                          l10n.scheduledDepParkingLabel(
+                            EtaService.formatClockTime(eff.effectiveDepartureTime()),
+                            delayMin,
+                          ),
                           style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                       ] else if (eff.status == TripStatus.live && pos == null) ...[
-                        const Text(
-                          '⏳ Driver started trip — waiting for first GPS fix...',
-                          style: TextStyle(
+                        Text(
+                          l10n.driverStartedWaitingGps,
+                          style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: Colors.deepOrange),
                         ),
                       ] else ...[
-                        const Text(
-                          '✅ Trip completed.',
-                          style: TextStyle(
+                        Text(
+                          l10n.tripCompletedBanner,
+                          style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w600),
                         ),
                       ],
@@ -911,13 +926,16 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                   alignment: WrapAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Driver: ${driver?.name ?? eff.driverId} • Ping: ${_relativePing(lastPing)}',
+                      l10n.driverAndPingRow(
+                        driver?.name ?? eff.driverId,
+                        _relativePing(l10n, lastPing),
+                      ),
                       style: TextStyle(
                           fontSize: 11, color: Colors.grey.shade600),
                     ),
                     if (delayMin > 0)
                       AppDesign.statusBadge(
-                        label: '+${delayMin}m Late',
+                        label: l10n.lateMinsChip(delayMin),
                         color: Colors.deepOrange,
                       ),
                     TextButton.icon(
@@ -928,8 +946,8 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                       onPressed: () =>
                           _openStopsTimelineSheet(eff, route, preds, speed),
                       icon: const Icon(Icons.timeline_rounded, size: 15),
-                      label: const Text('Stop Timeline',
-                          style: TextStyle(fontSize: 11.5)),
+                      label: Text(l10n.stopTimelineBtn,
+                          style: const TextStyle(fontSize: 11.5)),
                     ),
                   ],
                 ),

@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
@@ -86,6 +87,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     final weekStart = todayStart.subtract(const Duration(days: 6));
 
     return widget.recentTickets.where((t) {
+      if (t.isCancelled) return false;
       final dt = DateTime(t.bookedAt.year, t.bookedAt.month, t.bookedAt.day);
       switch (_range) {
         case _OverviewRange.today:
@@ -97,6 +99,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
       }
     }).toList();
   }
+
+  int _incomeForTicket(Ticket t) =>
+      t.fareAmount > 0 ? t.fareAmount.round() : _seatsInTicket(t) * _farePerSeat;
 
   String _formatInr(int amount) {
     final s = amount.toString();
@@ -124,9 +129,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     return '₹$amount';
   }
 
-  String _routeNameForTrip(String tripId) {
+  String _routeNameForTrip(String tripId, AppL10n l10n) {
     final trip = widget.trips.where((tr) => tr.id == tripId).firstOrNull;
-    if (trip == null) return 'Direct Express';
+    if (trip == null) return l10n.directExpress;
     final route = widget.routes.where((r) => r.id == trip.routeId).firstOrNull;
     if (route != null && route.name.trim().isNotEmpty) return route.name.trim();
     if (route != null) return '${route.origin} → ${route.destination}';
@@ -134,20 +139,21 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
   }
 
   void _openFarePickerDialog() {
+    final l10n = context.l10n;
     const presets = [250, 350, 500, 700, 900, 1200];
     final customCtrl = TextEditingController(text: '$_farePerSeat');
 
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Avg Seat Fare (₹)'),
+        title: Text(l10n.avgSeatFareTitle),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Select or enter avg ticket price per seat to compute live Income analytics:',
-              style: TextStyle(fontSize: 12.5),
+            Text(
+              l10n.selectAvgTicketPriceDesc,
+              style: const TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -170,10 +176,10 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             TextField(
               controller: customCtrl,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Custom Fare (₹/seat)',
+              decoration: InputDecoration(
+                labelText: l10n.customFareLabel,
                 prefixText: '₹ ',
-                border: OutlineInputBorder(),
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -181,7 +187,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -195,7 +201,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
               }
               Navigator.pop(ctx);
             },
-            child: const Text('Apply'),
+            child: Text(l10n.applyBtn),
           ),
         ],
       ),
@@ -206,7 +212,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
   Widget build(BuildContext context) {
     final filtered = _filteredTickets;
     final totalSeatsSold = filtered.fold<int>(0, (sum, t) => sum + _seatsInTicket(t));
-    final totalIncome = totalSeatsSold * _farePerSeat;
+    final totalIncome = filtered.fold<int>(0, (sum, t) => sum + _incomeForTicket(t));
     final boardedSeats = filtered
         .where((t) => t.isScanned)
         .fold<int>(0, (sum, t) => sum + _seatsInTicket(t));
@@ -367,10 +373,11 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     required int totalSeatsSold,
     required int occupancyPct,
   }) {
+    final l10n = context.l10n;
     final rangeTitle = switch (_range) {
-      _OverviewRange.today => "TODAY'S INCOME",
-      _OverviewRange.week => '7-DAY INCOME',
-      _OverviewRange.all => 'TOTAL INCOME',
+      _OverviewRange.today => l10n.todaysIncomeUpper,
+      _OverviewRange.week => l10n.sevenDayIncomeUpper,
+      _OverviewRange.all => l10n.totalIncomeUpper,
     };
 
     return Container(
@@ -379,13 +386,48 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
         accent: widget.primaryColor,
         borderRadius: BorderRadius.circular(24),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            right: -30,
-            top: -30,
-            child: AppDesign.ambientOrb(color: widget.primaryColor, size: 185),
-          ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: [
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: isNarrow ? 185 : 360,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.42,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/images/route_map_preview.jpg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              Color(0xFF0A0F1E),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: -30,
+              top: -30,
+              child: AppDesign.ambientOrb(color: widget.primaryColor, size: 185),
+            ),
           Padding(
             padding: EdgeInsets.all(isNarrow ? 18 : 24),
             child: Column(
@@ -430,7 +472,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                             ),
                             const SizedBox(width: 5),
                             Text(
-                              'Avg ₹$_farePerSeat/seat',
+                              l10n.avgFarePerSeatBadge(_farePerSeat),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 11,
@@ -481,7 +523,12 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '$totalSeatsSold seats • $occupancyPct% fleet fill • ${widget.routes.length} routes • ${widget.buses.length} buses',
+                            l10n.heroStatsLine(
+                              totalSeatsSold,
+                              occupancyPct,
+                              widget.routes.length,
+                              widget.buses.length,
+                            ),
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.74),
                               fontSize: 12,
@@ -500,19 +547,19 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                   children: [
                     _quickHeroAction(
                       icon: Icons.qr_code_2_rounded,
-                      label: 'Book Ticket',
+                      label: l10n.bookTicketBtn,
                       accent: widget.primaryColor,
                       onTap: () => widget.onNavigateTab(5),
                     ),
                     _quickHeroAction(
                       icon: Icons.fact_check_rounded,
-                      label: 'Trip Memo',
+                      label: l10n.tripMemoQuickBtn,
                       accent: Colors.indigo,
                       onTap: () => widget.onNavigateTab(6),
                     ),
                     _quickHeroAction(
                       icon: Icons.radar_rounded,
-                      label: 'Live GPS',
+                      label: l10n.liveGpsBtn,
                       accent: AppDesign.emerald,
                       onTap: () => widget.onNavigateTab(1),
                     ),
@@ -522,6 +569,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -565,6 +613,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
   }
 
   Widget _buildToolbar(BuildContext context) {
+    final l10n = context.l10n;
     final surface = AppDesign.surfaceOf(context);
     final border = AppDesign.borderOf(context);
     final muted = AppDesign.inkMutedOf(context);
@@ -613,7 +662,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             ),
             const SizedBox(width: 8),
             Text(
-              'PERFORMANCE OVERVIEW',
+              l10n.performanceOverviewUpper,
               style: TextStyle(
                 color: ink,
                 fontSize: 12,
@@ -633,9 +682,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              pill(_OverviewRange.today, 'Today'),
-              pill(_OverviewRange.week, '7 Days'),
-              pill(_OverviewRange.all, 'All Time'),
+              pill(_OverviewRange.today, l10n.rangeToday),
+              pill(_OverviewRange.week, l10n.range7Days),
+              pill(_OverviewRange.all, l10n.rangeAllTime),
             ],
           ),
         ),
@@ -655,6 +704,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     required int scheduledTrips,
     required int boardingPct,
   }) {
+    final l10n = context.l10n;
     final cols = maxWidth >= 820 ? 4 : 2;
     const spacing = 12.0;
     final tileWidth = (maxWidth - (spacing * (cols - 1))) / cols;
@@ -667,9 +717,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           width: tileWidth,
           child: _bentoCard(
             context,
-            title: 'Total Income',
+            title: l10n.totalIncomeCardTitle,
             value: _formatCompactInr(totalIncome),
-            subtitle: '$totalSeatsSold seats • $ticketCount bills',
+            subtitle: l10n.seatsBillsSub(totalSeatsSold, ticketCount),
             icon: Icons.currency_rupee_rounded,
             color: AppDesign.emerald,
             onTap: _openFarePickerDialog,
@@ -679,9 +729,12 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           width: tileWidth,
           child: _bentoCard(
             context,
-            title: 'Seat Occupancy',
+            title: l10n.seatOccupancyCardTitle,
             value: '$occupancyPct%',
-            subtitle: '$totalSeatsSold / ${activeCapacity > 0 ? activeCapacity : "-"} seats',
+            subtitle: l10n.seatsFractionSub(
+              totalSeatsSold,
+              activeCapacity > 0 ? '$activeCapacity' : '-',
+            ),
             icon: Icons.airline_seat_recline_extra_rounded,
             color: const Color(0xFF6366F1),
             progress: (occupancyPct / 100).clamp(0.0, 1.0),
@@ -692,9 +745,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           width: tileWidth,
           child: _bentoCard(
             context,
-            title: 'Active Fleet',
-            value: '${widget.buses.length} Buses',
-            subtitle: '$liveTrips live • $scheduledTrips sched',
+            title: l10n.activeFleetCardTitle,
+            value: l10n.busesCountVal(widget.buses.length),
+            subtitle: l10n.liveSchedSub(liveTrips, scheduledTrips),
             icon: Icons.directions_bus_rounded,
             color: const Color(0xFF0EA5E9),
             showLiveDot: liveTrips > 0,
@@ -705,9 +758,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           width: tileWidth,
           child: _bentoCard(
             context,
-            title: 'Routes & Check-In',
-            value: '${widget.routes.length} Routes',
-            subtitle: '$boardingPct% boarded • ${widget.staff.length} crew',
+            title: l10n.routesCheckInCardTitle,
+            value: l10n.routesCountVal(widget.routes.length),
+            subtitle: l10n.boardedCrewSub(boardingPct, widget.staff.length),
             icon: Icons.alt_route_rounded,
             color: widget.primaryColor,
             onTap: () => widget.onNavigateTab(3),
@@ -817,6 +870,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
   }
 
   Widget _buildRevenueTrendCard(BuildContext context, {required bool isNarrow}) {
+    final l10n = context.l10n;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final seatsByDay = List<int>.filled(7, 0);
@@ -834,7 +888,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     final weekTotalSeats = seatsByDay.fold<int>(0, (a, b) => a + b);
     final peakSeats = seatsByDay.reduce((a, b) => a > b ? a : b);
     final peakIdx = seatsByDay.indexOf(peakSeats);
-    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final weekdays = l10n.weekdayShorts;
     final labels = [
       for (var i = 0; i < 7; i++)
         weekdays[(today.subtract(Duration(days: 6 - i)).weekday - 1) % 7],
@@ -863,7 +917,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Weekly Booking Revenue',
+                    l10n.weeklyBookingRevenueTitle,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 17.5,
@@ -872,7 +926,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    '${_formatInr(weekTotalIncome)} • $weekTotalSeats seats in last 7 days',
+                    l10n.weekSummarySub(_formatInr(weekTotalIncome), weekTotalSeats),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -895,13 +949,13 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                       context,
                       mode: _TrendChartMode.area,
                       icon: Icons.show_chart_rounded,
-                      label: 'Area',
+                      label: l10n.areaToggle,
                     ),
                     _chartModeButton(
                       context,
                       mode: _TrendChartMode.bar,
                       icon: Icons.bar_chart_rounded,
-                      label: 'Bars',
+                      label: l10n.barsToggle,
                     ),
                   ],
                 ),
@@ -935,7 +989,11 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                             getTooltipItems: (spots) => spots.map((spot) {
                               final idx = spot.x.toInt().clamp(0, 6);
                               return LineTooltipItem(
-                                '${labels[idx]}\n${_formatInr(incomeByDay[idx])} (${seatsByDay[idx]} seats)',
+                                l10n.tooltipDayIncomeSeats(
+                                  labels[idx],
+                                  _formatInr(incomeByDay[idx]),
+                                  seatsByDay[idx],
+                                ),
                                 const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
@@ -1049,7 +1107,11 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                             getTooltipItem: (group, _, rod, __) {
                               final idx = group.x.clamp(0, 6);
                               return BarTooltipItem(
-                                '${labels[idx]}\n${_formatInr(incomeByDay[idx])} (${seatsByDay[idx]} seats)',
+                                l10n.tooltipDayIncomeSeats(
+                                  labels[idx],
+                                  _formatInr(incomeByDay[idx]),
+                                  seatsByDay[idx],
+                                ),
                                 const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
@@ -1138,12 +1200,12 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             runSpacing: 8,
             children: [
               AppDesign.statusBadge(
-                label: 'Peak: ${labels[peakIdx]} ($peakSeats seats)',
+                label: l10n.peakChip(labels[peakIdx], peakSeats),
                 color: widget.primaryColor,
                 icon: Icons.trending_up_rounded,
               ),
               AppDesign.statusBadge(
-                label: 'Avg: ${_formatInr((weekTotalIncome / 7).round())}/day',
+                label: l10n.avgPerDayChip(_formatInr((weekTotalIncome / 7).round())),
                 color: AppDesign.emerald,
                 icon: Icons.payments_outlined,
               ),
@@ -1198,6 +1260,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     BuildContext context,
     List<Ticket> filtered,
   ) {
+    final l10n = context.l10n;
     final palette = [
       widget.primaryColor,
       const Color(0xFF0EA5E9),
@@ -1208,7 +1271,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
 
     final Map<String, int> seatsByRoute = {};
     for (final t in filtered) {
-      final label = _routeNameForTrip(t.tripId);
+      final label = _routeNameForTrip(t.tripId, l10n);
       seatsByRoute[label] = (seatsByRoute[label] ?? 0) + _seatsInTicket(t);
     }
 
@@ -1245,7 +1308,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Income & Seats by Route',
+                      l10n.incomeSeatsByRouteTitle,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15.5,
@@ -1254,8 +1317,8 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                     ),
                     Text(
                       hasData
-                          ? 'Tap any slice for route revenue split'
-                          : 'Book tickets to see route revenue breakdown',
+                          ? l10n.tapSliceRouteSplit
+                          : l10n.bookTicketsForRouteSplit,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppDesign.inkMutedOf(context),
@@ -1333,8 +1396,8 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                     Text(
                       _touchedRouteSlice >= 0 &&
                               _touchedRouteSlice < topEntries.length
-                          ? '${topEntries[_touchedRouteSlice].value} seats'
-                          : '$totalSeats seats',
+                          ? l10n.seatsShortCount(topEntries[_touchedRouteSlice].value)
+                          : l10n.seatsShortCount(totalSeats),
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -1349,7 +1412,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           const SizedBox(height: 12),
           if (!hasData)
             Text(
-              'No bookings in selected period yet.',
+              l10n.noBookingsPeriod,
               style: TextStyle(
                 fontSize: 12,
                 color: AppDesign.inkMutedOf(context),
@@ -1388,7 +1451,10 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                             ),
                           ),
                           Text(
-                            '${topEntries[i].value}s • ${_formatInr(topEntries[i].value * _farePerSeat)}',
+                            l10n.routeSliceShort(
+                              topEntries[i].value,
+                              _formatInr(topEntries[i].value * _farePerSeat),
+                            ),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
@@ -1412,6 +1478,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     required int totalSeatsSold,
     required int boardedSeats,
   }) {
+    final l10n = context.l10n;
     final pendingSeats = (totalSeatsSold - boardedSeats).clamp(0, totalSeatsSold);
     final sleeperCount = widget.buses
         .where((b) => b.layoutType == BusLayoutType.sleeper)
@@ -1446,7 +1513,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Boarding Check-In & Fleet',
+                      l10n.boardingCheckInFleetTitle,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15.5,
@@ -1454,7 +1521,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                       ),
                     ),
                     Text(
-                      'QR boarding verify rate & coach mix',
+                      l10n.qrVerifyCoachMixSub,
                       style: TextStyle(
                         fontSize: 11.5,
                         color: AppDesign.inkMutedOf(context),
@@ -1532,7 +1599,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                       ),
                     ),
                     Text(
-                      'Boarded',
+                      l10n.boardedLabel,
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
@@ -1550,17 +1617,17 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             runSpacing: 8,
             children: [
               AppDesign.statusBadge(
-                label: 'Boarded: $boardedSeats',
+                label: l10n.boardedCountChip(boardedSeats),
                 color: AppDesign.emerald,
                 icon: Icons.verified_outlined,
               ),
               AppDesign.statusBadge(
-                label: 'Pending: $pendingSeats',
+                label: l10n.pendingCountChip(pendingSeats),
                 color: const Color(0xFFD97706),
                 icon: Icons.hourglass_bottom_rounded,
               ),
               AppDesign.statusBadge(
-                label: '$sleeperCount Sleeper • $seaterCount Seater',
+                label: l10n.sleeperSeaterMixChip(sleeperCount, seaterCount),
                 color: const Color(0xFF6366F1),
                 icon: Icons.airline_seat_individual_suite_rounded,
               ),
@@ -1575,11 +1642,12 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     BuildContext context,
     List<Ticket> filtered,
   ) {
+    final l10n = context.l10n;
     final Map<String, int> byStop = {};
     for (final t in filtered) {
       final stop = t.boardingPoint.trim().isNotEmpty
           ? t.boardingPoint.trim()
-          : 'Main Depot';
+          : l10n.mainDepot;
       byStop[stop] = (byStop[stop] ?? 0) + _seatsInTicket(t);
     }
     final ranked = byStop.entries.toList()
@@ -1605,7 +1673,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Top Pickup Hotspots',
+                  l10n.topPickupHotspotsTitle,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15.5,
@@ -1618,7 +1686,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           const SizedBox(height: 14),
           if (top.isEmpty)
             Text(
-              'No pickup activity in selected window yet.',
+              l10n.noPickupActivityYet,
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppDesign.inkMutedOf(context),
@@ -1641,7 +1709,10 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                     ),
                   ),
                   Text(
-                    '${top[i].value} seats • ${_formatInr(top[i].value * _farePerSeat)}',
+                    l10n.seatsRevenueRow(
+                      top[i].value,
+                      _formatInr(top[i].value * _farePerSeat),
+                    ),
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
@@ -1671,6 +1742,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
     BuildContext context,
     List<Ticket> filtered,
   ) {
+    final l10n = context.l10n;
     final latest = List<Ticket>.from(filtered)
       ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
     final preview = latest.take(4).toList();
@@ -1693,7 +1765,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Recent Bookings',
+                  l10n.recentBookingsTitle,
                   style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 15.5,
@@ -1703,9 +1775,9 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
               ),
               TextButton(
                 onPressed: () => widget.onNavigateTab(6),
-                child: const Text(
-                  'Trip Memo →',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                child: Text(
+                  l10n.tripMemoArrow,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                 ),
               ),
             ],
@@ -1713,7 +1785,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
           const SizedBox(height: 10),
           if (preview.isEmpty)
             Text(
-              'No bookings yet. Tap "Book Ticket" above to issue QR PDFs.',
+              l10n.noBookingsTapBookAbove,
               style: TextStyle(
                 fontSize: 12.5,
                 color: AppDesign.inkMutedOf(context),
@@ -1799,7 +1871,7 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          t.isScanned ? 'Boarded' : 'Confirmed',
+                          t.isScanned ? l10n.boardedLabel : l10n.confirmedStatus,
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,

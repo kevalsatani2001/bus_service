@@ -7,9 +7,11 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'passenger_scan_screen.dart';
 
 class DriverValidatorScreen extends StatefulWidget {
@@ -71,7 +73,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
         ticketId = urlTicketId;
         if (!_isTesting) {
           final ticket = await FirestoreService.instance.getTicket(ticketId);
-          if (ticket == null) throw Exception('ખોટી ટિકિટ!');
+          if (ticket == null) throw Exception(AppL10n.read(context).invalidTicketError);
           tripId = ticket.tripId;
         } else {
           tripId = widget.tripId;
@@ -83,7 +85,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
       }
 
       if (ticketId == null || tripId == null) {
-        throw const FormatException('ખોટી ટિકિટ!');
+        throw FormatException(AppL10n.read(context).invalidTicketError);
       }
 
       // 2. Validate ticket using active trip manifest cache first (saves extra Firestore reads per scan!)
@@ -91,17 +93,19 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
       String seatNumber = 'N/A';
       String ticketTripId = '';
       bool isAlreadyScanned = false;
+      bool isCancelledTicket = false;
 
       if (!_isTesting) {
         final ticket = _manifestByTicketId[ticketId] ??
             await FirestoreService.instance.getTicket(ticketId, forceRefresh: true);
         if (ticket == null) {
-          throw Exception('ખોટી ટિકિટ!');
+          throw Exception(AppL10n.read(context).invalidTicketError);
         }
         passengerName = ticket.passengerName;
         seatNumber = ticket.seatNumber;
         ticketTripId = ticket.tripId;
         isAlreadyScanned = ticket.isScanned;
+        isCancelledTicket = ticket.isCancelled;
       } else {
         // Mock validations inside test environments
         ticketTripId = tripId;
@@ -109,20 +113,25 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
           ticketTripId = 'TR-OTHER';
         } else if (ticketId == 'mock-tck-already-scanned') {
           isAlreadyScanned = true;
+        } else if (ticketId == 'mock-tck-cancelled') {
+          isCancelledTicket = true;
         } else if (ticketId == 'mock-tck-not-found') {
-          throw Exception('ખોટી ટિકિટ!');
+          throw Exception(AppL10n.read(context).invalidTicketError);
         }
         passengerName = 'Jane Doe';
         seatNumber = '14A';
       }
 
       // 3. Validation Rules
+      if (isCancelledTicket) {
+        throw Exception(AppL10n.read(context).ticketCancelledScanTitle);
+      }
       if (ticketTripId != widget.tripId) {
-        throw Exception('ખોટી ટિકિટ!');
+        throw Exception(AppL10n.read(context).invalidTicketError);
       }
 
       if (isAlreadyScanned) {
-        throw Exception('ટિકિટ ઓલરેડી વપરાયેલી છે!');
+        throw Exception(AppL10n.read(context).ticketAlreadyUsedError);
       }
 
       // 4. Mark checked-in true in Firestore & update manifest cache
@@ -139,7 +148,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
       // Show success overlay banner
       setState(() {
         _isSuccess = true;
-        _statusMessage = 'Checked In!';
+        _statusMessage = AppL10n.read(context).checkedInBanner;
         _passengerName = passengerName;
         _seatNumber = seatNumber;
       });
@@ -149,7 +158,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
         _isSuccess = false;
         final errMsg = e.toString().replaceFirst('Exception: ', '');
         if (errMsg.contains('not found') || errMsg.contains('format') || errMsg.contains('payload')) {
-          _statusMessage = 'ખોટી ટિકિટ!';
+          _statusMessage = AppL10n.read(context).invalidTicketError;
         } else {
           _statusMessage = errMsg;
         }
@@ -184,15 +193,23 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
             _manifestByTicketId
               ..clear()
               ..addEntries(tickets.map((t) => MapEntry(t.id, t)));
-            final total = tickets.length;
-            final scanned = tickets.where((t) => t.isScanned).length;
+            final active = tickets.where((t) => !t.isCancelled).toList();
+            final total = active.length;
+            final scanned = active.where((t) => t.isScanned).length;
             return [scanned, total];
           });
 
+    final l10n = AppL10n.of(context);
     return Scaffold(
       backgroundColor: AppDesign.obsidian,
       appBar: AppBar(
-        title: const Text('Boarding Verification', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(l10n.boardingVerificationTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: LanguageSwitchButton(onDarkSurface: true, compact: true),
+          ),
+        ],
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,
@@ -250,7 +267,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'બોર્ડિંગ થયેલ પેસેન્જર: $scannedCount/$totalBooked',
+                          l10n.boardedCountTally(scannedCount, totalBooked),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
@@ -312,13 +329,13 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                             if (_isSuccess! && _passengerName != null) ...[
                               const SizedBox(height: 16),
                               Text(
-                                'Passenger: $_passengerName',
+                                l10n.passengerLabel(_passengerName ?? ''),
                                 style: const TextStyle(color: Colors.white70, fontSize: 15),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Seat Number: $_seatNumber',
+                                l10n.seatNumberLabel(_seatNumber ?? ''),
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -364,7 +381,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                         const Icon(Icons.qr_code_scanner, color: Colors.white70, size: 20),
                       const SizedBox(width: 12),
                       Text(
-                        _isProcessing ? 'Validating ticket...' : 'Ready to verify tickets',
+                        _isProcessing ? l10n.validatingTicket : l10n.readyToVerifyTickets,
                         style: const TextStyle(color: Colors.white, fontSize: 13),
                       ),
                     ],
@@ -378,6 +395,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
   }
 
   Widget _buildScannerView() {
+    final l10n = AppL10n.of(context);
     if (_isTesting) {
       return Container(
         color: Colors.grey.shade900,
@@ -386,9 +404,9 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
           children: [
             const Icon(Icons.qr_code_scanner, color: Colors.white24, size: 64),
             const SizedBox(height: 16),
-            const Text(
-              'Driver Validation Scanner (Test Mode)',
-              style: TextStyle(color: Colors.white70, fontSize: 16),
+            Text(
+              l10n.driverScannerTestMode,
+              style: const TextStyle(color: Colors.white70, fontSize: 16),
             ),
             const SizedBox(height: 24),
             Wrap(
@@ -399,7 +417,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                   icon: const Icon(Icons.check, color: Colors.white),
-                  label: const Text('Simulate Valid Scan', style: TextStyle(color: Colors.white)),
+                  label: Text(l10n.simulateValidScan, style: const TextStyle(color: Colors.white)),
                   onPressed: () {
                     _handleScannedData(
                       '{"ticketId": "mock-tck-valid", "tripId": "${widget.tripId}"}'
@@ -409,7 +427,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
                   icon: const Icon(Icons.warning, color: Colors.white),
-                  label: const Text('Simulate Wrong Trip', style: TextStyle(color: Colors.white)),
+                  label: Text(l10n.simulateWrongTrip, style: const TextStyle(color: Colors.white)),
                   onPressed: () {
                     _handleScannedData(
                       '{"ticketId": "mock-tck-wrong-trip", "tripId": "${widget.tripId}"}'
@@ -419,7 +437,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
                   icon: const Icon(Icons.repeat, color: Colors.white),
-                  label: const Text('Simulate Recheck', style: TextStyle(color: Colors.white)),
+                  label: Text(l10n.simulateRecheck, style: const TextStyle(color: Colors.white)),
                   onPressed: () {
                     _handleScannedData(
                       '{"ticketId": "mock-tck-already-scanned", "tripId": "${widget.tripId}"}'
@@ -429,7 +447,7 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                   icon: const Icon(Icons.error, color: Colors.white),
-                  label: const Text('Simulate Invalid', style: TextStyle(color: Colors.white)),
+                  label: Text(l10n.simulateInvalid, style: const TextStyle(color: Colors.white)),
                   onPressed: () {
                     _handleScannedData(
                       '{"ticketId": "mock-tck-not-found", "tripId": "${widget.tripId}"}'

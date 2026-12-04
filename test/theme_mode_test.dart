@@ -87,7 +87,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(Theme.of(tester.element(find.text('Bus SaaS Hub'))).brightness, Brightness.light);
+    expect(Theme.of(tester.element(find.text('Yatra Pulse'))).brightness, Brightness.light);
     expect(find.byType(ThemeModeButton), findsOneWidget);
 
     await tester.tap(find.byType(ThemeModeButton));
@@ -96,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(themeBloc.state.themeMode, ThemeMode.dark);
-    expect(Theme.of(tester.element(find.text('Bus SaaS Hub'))).brightness, Brightness.dark);
+    expect(Theme.of(tester.element(find.text('Yatra Pulse'))).brightness, Brightness.dark);
 
     await tester.pumpWidget(
       BlocProvider<ThemeBloc>.value(

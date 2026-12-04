@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/services/bus_image_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
@@ -77,10 +78,10 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
       final projectedKb = _totalKb - previousSlotKb + incomingKb;
 
       if (projectedKb > _maxTotalPhotoKb) {
+        final l10n = AppL10n.read(context);
         setState(() {
           _busy = false;
-          _error =
-              'ફોટો સાઇઝ મર્યાદા ($_maxTotalPhotoKb KB) કરતાં વધી રહી છે — જૂનો ફોટો હટાવી ફરી પ્રયત્ન કરો.';
+          _error = l10n.photoSizeLimitError(_maxTotalPhotoKb);
         });
         return;
       }
@@ -94,7 +95,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'ફોટો પ્રોસેસ કરવામાં ભૂલ: ${e.toString()}';
+          _error = AppL10n.read(context).photoProcessError(e);
         });
       }
     }
@@ -105,24 +106,25 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
     required String initialValue,
     required ValueChanged<String> onApply,
   }) async {
+    final l10n = AppL10n.read(context);
     final ctrl = TextEditingController(
       text: BusImageService.isDataImageUrl(initialValue) ? '' : initialValue,
     );
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => PremiumFormDialog(
-        title: '$title URL',
-        subtitle: 'ડાયરેક્ટ HTTPS ઈમેજ લિંક પેસ્ટ કરો',
+        title: l10n.photoUrlDialogTitle(title),
+        subtitle: l10n.pasteHttpsImageSub,
         icon: Icons.link_rounded,
         accentColor: widget.primaryColor,
-        submitLabel: 'Apply URL',
+        submitLabel: l10n.applyUrlBtn,
         maxWidth: 400,
         onSubmit: () => Navigator.pop(ctx, ctrl.text.trim()),
         child: TextField(
           controller: ctrl,
           decoration: premiumInputDecoration(
             ctx,
-            label: 'Image URL (https://...)',
+            label: l10n.imageUrlHttpsLabel,
             hint: 'https://example.com/bus.jpg',
             prefixIcon: Icons.link_rounded,
             accent: widget.primaryColor,
@@ -142,6 +144,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
     required String currentUrl,
     required ValueChanged<String> onChanged,
   }) {
+    final l10n = AppL10n.of(context);
     final hasPhoto = currentUrl.trim().isNotEmpty;
     final stats = _slotStats[slotKey];
 
@@ -172,7 +175,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                     Text(
                       stats ??
                           (hasPhoto && BusImageService.isDataImageUrl(currentUrl)
-                              ? 'HD Compressed (~${(currentUrl.length * 0.75 / 1024).round()} KB)'
+                              ? l10n.hdCompressedSize((currentUrl.length * 0.75 / 1024).round())
                               : subtitle),
                       style: TextStyle(
                         fontSize: 11,
@@ -185,7 +188,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
               ),
               if (hasPhoto)
                 IconButton(
-                  tooltip: 'Remove photo',
+                  tooltip: l10n.removePhotoTooltip,
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.delete_outline, color: Colors.redAccent, size: 19),
                   onPressed: _busy
@@ -228,7 +231,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                           ),
                   icon: const Icon(Icons.photo_library_outlined, size: 15),
                   label: Text(
-                    hasPhoto ? 'Change' : 'Gallery',
+                    hasPhoto ? l10n.changeBtn : l10n.galleryBtn,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                   ),
@@ -252,10 +255,10 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                               onPicked: (res) => onChanged(res.dataUrl),
                             ),
                     icon: const Icon(Icons.photo_camera_outlined, size: 15),
-                    label: const Text(
-                      'Camera',
+                    label: Text(
+                      l10n.cameraBtn,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                      style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -278,9 +281,9 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                           },
                         ),
                 icon: const Icon(Icons.link_rounded, size: 15),
-                label: const Text(
-                  'URL',
-                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                label: Text(
+                  l10n.urlBtn,
+                  style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -292,6 +295,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final totalKb = _totalKb;
     final budgetRatio = (totalKb / _maxTotalPhotoKb).clamp(0.0, 1.0);
 
@@ -304,7 +308,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Bus HD Photos (Auto-Compressed)',
+                l10n.busHdPhotosHeader,
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 13.5,
@@ -340,7 +344,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
               ),
               const SizedBox(width: 8),
               Text(
-                'HD ઈમેજ કોમ્પ્રેસ થઈ રહી છે...',
+                l10n.compressingHdImage,
                 style: TextStyle(fontSize: 11.5, color: AppDesign.inkMutedOf(context)),
               ),
             ],
@@ -353,16 +357,16 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
         const SizedBox(height: 10),
         _buildSingleSlot(
           slotKey: 'exterior',
-          title: 'Exterior Photo (બસનો બહારનો ફોટો)',
-          subtitle: 'Auto-scaled to 1280px HD JPEG',
+          title: l10n.exteriorPhotoTitle,
+          subtitle: l10n.autoScaled1280Sub,
           currentUrl: widget.exteriorUrl,
           onChanged: widget.onExteriorChanged,
         ),
         const SizedBox(height: 10),
         _buildSingleSlot(
           slotKey: 'interior',
-          title: 'Interior / Seats Photo (અંદરનો ફોટો)',
-          subtitle: 'Auto-scaled to 1280px HD JPEG',
+          title: l10n.interiorSeatsPhotoTitle,
+          subtitle: l10n.autoScaled1280Sub,
           currentUrl: widget.interiorUrl,
           onChanged: widget.onInteriorChanged,
         ),
@@ -382,7 +386,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Berth / Sleeper Photos (Optional, max 2)',
+                      l10n.berthSleeperPhotosOptional,
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 12.5,
@@ -407,13 +411,13 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                                 ]),
                               ),
                       icon: const Icon(Icons.add_photo_alternate_outlined, size: 16),
-                      label: const Text('Add'),
+                      label: Text(l10n.addBtn),
                     ),
                 ],
               ),
               if (widget.berthUrls.isEmpty)
                 Text(
-                  'બર્થ / પડદા / ચાર્જિંગ પોઈન્ટનો ફોટો ઉમેરી શકો છો.',
+                  l10n.berthCurtainChargingHint,
                   style: TextStyle(fontSize: 11, color: AppDesign.inkMutedOf(context)),
                 )
               else

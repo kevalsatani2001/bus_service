@@ -81,7 +81,7 @@ void main() {
     await tester.tap(find.text('Open Gallery'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Bus Gallery (બસ ફોટો)'), findsOneWidget);
+    expect(find.textContaining('Bus Gallery'), findsOneWidget);
     expect(find.textContaining('Exterior'), findsOneWidget);
     expect(find.textContaining('Interior'), findsOneWidget);
   });

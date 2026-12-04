@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 
 /// Compact Light / Dark / System switcher that fails gracefully in widget tests
 /// even when mounted outside a [ThemeBloc] provider.
@@ -37,33 +38,34 @@ class ThemeModeButton extends StatelessWidget {
         isDark ? Icons.nightlight_round : Icons.wb_sunny_outlined,
     };
 
+    final l10n = AppL10n.of(context);
     final label = switch (currentMode) {
-      ThemeMode.dark => 'Dark',
-      ThemeMode.light => 'Light',
-      ThemeMode.system => 'Auto',
+      ThemeMode.dark => l10n.themeDarkShort,
+      ThemeMode.light => l10n.themeLightShort,
+      ThemeMode.system => l10n.themeAutoShort,
     };
 
     return PopupMenuButton<ThemeMode>(
-      tooltip: 'Switch Light / Dark Mode',
+      tooltip: l10n.switchThemeTooltip,
       initialValue: currentMode,
       onSelected: (mode) => bloc?.add(ThemeModeChanged(mode)),
       itemBuilder: (_) => [
         _item(
           ThemeMode.system,
           Icons.brightness_auto_rounded,
-          'System (Auto)',
+          l10n.systemAuto,
           currentMode,
         ),
         _item(
           ThemeMode.light,
           Icons.light_mode_rounded,
-          'Light Mode',
+          l10n.lightMode,
           currentMode,
         ),
         _item(
           ThemeMode.dark,
           Icons.dark_mode_rounded,
-          'Dark Mode',
+          l10n.darkMode,
           currentMode,
         ),
       ],

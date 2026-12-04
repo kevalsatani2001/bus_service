@@ -1,16 +1,17 @@
 <!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#3F51B5" id="metaThemeColor" />
-  <title>Live Bus Tracking — ટિકિટ ટ્રેકિંગ</title>
-  <link rel="icon" type="image/png" href="favicon.png" />
+  <title>Yatra Pulse — Live Bus Tracking</title>
+  <link rel="shortcut icon" type="image/png" href="favicon.png?v=20261204" />
+  <link rel="icon" type="image/png" href="favicon.png?v=20261204" />
 
-  <!-- Fonts: Plus Jakarta Sans + Noto Sans Gujarati -->
+  <!-- Fonts: Plus Jakarta Sans + Noto Sans Gujarati + Noto Sans Devanagari -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Leaflet Map (OpenStreetMap - Zero Billing) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
@@ -49,7 +50,7 @@
 
     html, body {
       height: 100%;
-      font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
       overflow-x: hidden;
@@ -132,6 +133,41 @@
       font-size: 11px;
       opacity: 0.85;
       font-weight: 500;
+    }
+
+    .brand-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      backdrop-filter: blur(8px);
+    }
+
+    .lang-btn {
+      border: none;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.85);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .lang-btn.active {
+      background: #ffffff;
+      color: var(--brand);
     }
 
     /* Live Status Pill */
@@ -994,20 +1030,23 @@
         <div class="brand-row">
           <div class="brand-left">
             <div class="brand-logo" id="brandLogo">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M8 6v6" /><path d="M15 6v6" /><path d="M2 12h19.6" />
-                <path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3" />
-                <circle cx="7" cy="18" r="2" /><path d="M9 18h5" /><circle cx="16" cy="18" r="2" />
-              </svg>
+              <img src="icons/Icon-192.png?v=20261204" alt="Yatra Pulse" />
             </div>
             <div class="brand-title-wrap">
-              <div class="brand-name" id="agencyName">Bus Live Tracking</div>
-              <div class="brand-sub" id="tripSubtitle">લાઇવ બસ લોકેશન ટ્રેકર</div>
+              <div class="brand-name" id="agencyName">Yatra Pulse Live</div>
+              <div class="brand-sub" id="tripSubtitle">Live Bus Location Tracker</div>
             </div>
           </div>
-          <div class="status-pill" id="statusPill">
-            <span class="pulse-dot"></span>
-            <span id="statusText">READY</span>
+          <div class="brand-right">
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button type="button" class="lang-btn active" data-lang="en">EN</button>
+              <button type="button" class="lang-btn" data-lang="gu">ગુ</button>
+              <button type="button" class="lang-btn" data-lang="hi">हि</button>
+            </div>
+            <div class="status-pill" id="statusPill">
+              <span class="pulse-dot"></span>
+              <span id="statusText">READY</span>
+            </div>
           </div>
         </div>
 
@@ -1022,12 +1061,12 @@
             type="text"
             id="ticketInput"
             class="search-input"
-            placeholder="ટિકિટ નંબર નાખો (દા.ત. TICK-1042)"
+            placeholder="Enter Ticket Number (e.g. TICK-1042)"
             aria-label="Ticket Number"
           />
           <button type="button" id="clearBtn" class="clear-btn" title="Clear">&times;</button>
           <button type="submit" id="trackBtn" class="track-btn">
-            <span>Track</span>
+            <span id="trackBtnLabel">Track</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
             </svg>
@@ -1072,9 +1111,9 @@
               <path d="M12 3h.01" /><path d="M12 16v.01" /><path d="M16 12h1" /><path d="M21 12v.01" /><path d="M12 21v-1" />
             </svg>
           </div>
-          <div class="state-title">તમારી બસ લાઇવ ટ્રેક કરો</div>
-          <div class="state-desc">
-            ઉપર બોક્સમાં તમારો <strong>Ticket Number</strong> (દા.ત. <code>TICK-1042</code>) નાખીને <strong>Track</strong> દબાવો.
+          <div class="state-title" id="promptTitle">Track Your Bus Live</div>
+          <div class="state-desc" id="promptDesc">
+            Enter your <strong>Ticket Number</strong> (e.g. <code>TICK-1042</code>) above and tap <strong>Track</strong>.
           </div>
         </div>
 
@@ -1092,12 +1131,30 @@
               <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
           </div>
-          <div class="state-title" id="errorTitle">ટિકિટ મળી નથી</div>
-          <div class="state-desc" id="errorDesc">કૃપા કરીને તમારો ટિકિટ નંબર ચકાસો અને ફરી પ્રયાસ કરો.</div>
+          <div class="state-title" id="errorTitle">Ticket not found</div>
+          <div class="state-desc" id="errorDesc">Please check your ticket number and try again.</div>
         </div>
 
         <!-- Active Tracking Cards -->
         <div id="trackingContent" class="tracking-stack hidden">
+          <!-- Cancelled Ticket Alert Banner -->
+          <div class="lifecycle-card hidden" id="cancelledBanner" style="background: rgba(244,63,94,0.12); border-color: rgba(244,63,94,0.38); color: #BE123C;">
+            <div class="lifecycle-icon">❌</div>
+            <div>
+              <div class="lifecycle-title" id="cancelledTitle">Ticket Cancelled</div>
+              <div class="lifecycle-desc" id="cancelledDesc"></div>
+            </div>
+          </div>
+
+          <!-- Latest Passenger Modification/Cancel Request Badge -->
+          <div class="lifecycle-card hidden" id="requestStatusBanner" style="background: rgba(245,158,11,0.12); border-color: rgba(245,158,11,0.38); color: #92400E;">
+            <div class="lifecycle-icon">📋</div>
+            <div>
+              <div class="lifecycle-title" id="requestStatusTitle">Request Status</div>
+              <div class="lifecycle-desc" id="requestStatusDesc"></div>
+            </div>
+          </div>
+
           <!-- Trip Lifecycle Status Banner (Future / At Parking / Completed) -->
           <div class="lifecycle-card hidden" id="lifecycleBanner">
             <div class="lifecycle-icon" id="lifecycleIcon">🚌</div>
@@ -1111,17 +1168,17 @@
           <div class="card">
             <div class="eta-hero">
               <div>
-                <div class="eta-label">ESTIMATED ARRIVAL (ETA)</div>
+                <div class="eta-label" id="etaLabel">ESTIMATED ARRIVAL (ETA)</div>
                 <div class="eta-value" id="etaText">Calculating...</div>
                 <div class="eta-drop" id="etaDropText">Drop point</div>
               </div>
               <div class="badges-right">
                 <div class="metric-box" id="speedBox">
-                  <div class="metric-kicker">SPEED</div>
+                  <div class="metric-kicker" id="speedKicker">SPEED</div>
                   <div class="metric-val" id="speedText">0 km/h</div>
                 </div>
                 <div class="metric-box solid">
-                  <div class="metric-kicker">SEAT</div>
+                  <div class="metric-kicker" id="seatKicker">SEAT</div>
                   <div class="metric-val" id="seatText">—</div>
                 </div>
               </div>
@@ -1129,14 +1186,14 @@
 
             <div class="journey-strip">
               <div class="stop-endpoint">
-                <div class="endpoint-tag">Boarding</div>
+                <div class="endpoint-tag" id="boardingTag">Boarding</div>
                 <div class="endpoint-name" id="boardingText">—</div>
               </div>
               <div class="route-arrow">
                 <span>&rarr;</span>
               </div>
               <div class="stop-endpoint right">
-                <div class="endpoint-tag">Drop</div>
+                <div class="endpoint-tag" id="dropTag">Drop</div>
                 <div class="endpoint-name" id="dropText">—</div>
               </div>
             </div>
@@ -1151,7 +1208,7 @@
           <!-- Route Timeline Card -->
           <div class="card">
             <div class="section-title">
-              <span>Route Timeline (રૂટ સ્ટોપ્સ)</span>
+              <span id="routeTimelineTitle">Route Timeline</span>
               <span class="section-sub" id="routeNameText"></span>
             </div>
             <div class="timeline-scroll" id="timelineScroll"></div>
@@ -1160,7 +1217,7 @@
           <!-- Crew & Quick Actions Card -->
           <div class="card">
             <div class="section-title">
-              <span>Crew & Quick Actions</span>
+              <span id="crewActionsTitle">Crew & Quick Actions</span>
               <span class="section-sub" id="ticketBadgeText"></span>
             </div>
 
@@ -1168,7 +1225,7 @@
               <div class="crew-card">
                 <div class="crew-info">
                   <div class="crew-name" id="driverName">Driver</div>
-                  <div class="crew-role">Driver</div>
+                  <div class="crew-role" id="driverRoleLabel">Driver</div>
                 </div>
                 <a class="call-btn disabled" id="driverCallBtn" href="#" title="Call Driver">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1179,7 +1236,7 @@
               <div class="crew-card">
                 <div class="crew-info">
                   <div class="crew-name" id="conductorName">Conductor</div>
-                  <div class="crew-role">Conductor</div>
+                  <div class="crew-role" id="conductorRoleLabel">Conductor</div>
                 </div>
                 <a class="call-btn disabled" id="conductorCallBtn" href="#" title="Call Conductor">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1195,15 +1252,20 @@
                   <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
                   <circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                 </svg>
-                <span>Bus Photos</span>
+                <span id="btnBusPhotosLabel">Bus Photos</span>
               </button>
               <a class="action-btn whatsapp" id="btnShareWa" href="#" target="_blank" rel="noopener noreferrer">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
                   <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                 </svg>
-                <span>Share Live Link</span>
+                <span id="btnShareWaLabel">Share Live Link</span>
               </a>
+            </div>
+            <div style="margin-top: 10px;">
+              <button type="button" class="action-btn hidden" id="btnModifyCancel" style="width: 100%; border-color: rgba(244,63,94,0.40); color: #E11D48;">
+                <span id="btnModifyCancelLabel">Modify / Cancel Ticket</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1215,16 +1277,40 @@
   <div class="modal-backdrop" id="galleryModal">
     <div class="modal-sheet">
       <div class="modal-head">
-        <strong style="font-size: 16px;">Bus Gallery (બસ ફોટો)</strong>
+        <strong style="font-size: 16px;" id="galleryTitle">Bus Gallery</strong>
         <button type="button" class="modal-close" id="closeGallery">&times;</button>
       </div>
       <div id="galleryBody"></div>
     </div>
   </div>
 
+  <!-- Passenger Modify / Cancel Request Modal -->
+  <div class="modal-backdrop" id="modifyModal">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <strong style="font-size: 16px;" id="modifyModalTitle">Modify or Cancel Ticket</strong>
+        <button type="button" class="modal-close" id="closeModify">&times;</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; padding-top:4px;">
+        <div id="policyEstimateBox" style="padding:10px 12px; border-radius:12px; background:rgba(244,63,94,0.08); border:1px solid rgba(244,63,94,0.22); font-size:12.5px; color:#9F1239; font-weight:600;"></div>
+        <label style="font-size:12px; font-weight:700; color:#475569;" id="reqTypeLabel">Request Type</label>
+        <select id="reqTypeSelect" style="padding:10px 12px; border-radius:10px; border:1px solid #CBD5E1; font-size:13.5px; font-weight:600;">
+          <option value="cancel" id="optCancel">Cancel Ticket</option>
+          <option value="seatChange" id="optSeatChange">Change Seat</option>
+          <option value="reschedule" id="optReschedule">Change Date / Bus</option>
+        </select>
+        <input type="text" id="reqPreferredInput" style="display:none; padding:10px 12px; border-radius:10px; border:1px solid #CBD5E1; font-size:13.5px;" />
+        <textarea id="reqReasonInput" rows="2" style="padding:10px 12px; border-radius:10px; border:1px solid #CBD5E1; font-size:13.5px; resize:vertical;"></textarea>
+        <button type="button" class="track-btn" id="submitModifyBtn" style="width:100%; justify-content:center; padding:12px; border-radius:12px;">
+          <span id="submitModifyLabel">Submit Request to Agency</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import { getDatabase, ref, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
@@ -1308,6 +1394,7 @@
       input: document.getElementById("ticketInput"),
       clearBtn: document.getElementById("clearBtn"),
       trackBtn: document.getElementById("trackBtn"),
+      trackBtnLabel: document.getElementById("trackBtnLabel"),
       agencyName: document.getElementById("agencyName"),
       tripSubtitle: document.getElementById("tripSubtitle"),
       brandLogo: document.getElementById("brandLogo"),
@@ -1318,6 +1405,8 @@
       btnFollowBus: document.getElementById("btnFollowBus"),
       btnFitRoute: document.getElementById("btnFitRoute"),
       statePrompt: document.getElementById("statePrompt"),
+      promptTitle: document.getElementById("promptTitle"),
+      promptDesc: document.getElementById("promptDesc"),
       stateLoading: document.getElementById("stateLoading"),
       stateError: document.getElementById("stateError"),
       errorTitle: document.getElementById("errorTitle"),
@@ -1327,29 +1416,449 @@
       lifecycleIcon: document.getElementById("lifecycleIcon"),
       lifecycleTitle: document.getElementById("lifecycleTitle"),
       lifecycleDesc: document.getElementById("lifecycleDesc"),
+      etaLabel: document.getElementById("etaLabel"),
       etaText: document.getElementById("etaText"),
       etaDropText: document.getElementById("etaDropText"),
+      speedKicker: document.getElementById("speedKicker"),
       speedText: document.getElementById("speedText"),
+      seatKicker: document.getElementById("seatKicker"),
       seatText: document.getElementById("seatText"),
+      boardingTag: document.getElementById("boardingTag"),
       boardingText: document.getElementById("boardingText"),
+      dropTag: document.getElementById("dropTag"),
       dropText: document.getElementById("dropText"),
       passengerChip: document.getElementById("passengerChip"),
       busChip: document.getElementById("busChip"),
       gpsTimeChip: document.getElementById("gpsTimeChip"),
+      routeTimelineTitle: document.getElementById("routeTimelineTitle"),
       routeNameText: document.getElementById("routeNameText"),
       timelineScroll: document.getElementById("timelineScroll"),
+      crewActionsTitle: document.getElementById("crewActionsTitle"),
       ticketBadgeText: document.getElementById("ticketBadgeText"),
       driverName: document.getElementById("driverName"),
+      driverRoleLabel: document.getElementById("driverRoleLabel"),
       conductorName: document.getElementById("conductorName"),
+      conductorRoleLabel: document.getElementById("conductorRoleLabel"),
       driverCallBtn: document.getElementById("driverCallBtn"),
       conductorCallBtn: document.getElementById("conductorCallBtn"),
       btnBusPhotos: document.getElementById("btnBusPhotos"),
+      btnBusPhotosLabel: document.getElementById("btnBusPhotosLabel"),
       btnShareWa: document.getElementById("btnShareWa"),
+      btnShareWaLabel: document.getElementById("btnShareWaLabel"),
       galleryModal: document.getElementById("galleryModal"),
+      galleryTitle: document.getElementById("galleryTitle"),
       closeGallery: document.getElementById("closeGallery"),
       galleryBody: document.getElementById("galleryBody"),
+      cancelledBanner: document.getElementById("cancelledBanner"),
+      cancelledTitle: document.getElementById("cancelledTitle"),
+      cancelledDesc: document.getElementById("cancelledDesc"),
+      requestStatusBanner: document.getElementById("requestStatusBanner"),
+      requestStatusTitle: document.getElementById("requestStatusTitle"),
+      requestStatusDesc: document.getElementById("requestStatusDesc"),
+      btnModifyCancel: document.getElementById("btnModifyCancel"),
+      btnModifyCancelLabel: document.getElementById("btnModifyCancelLabel"),
+      modifyModal: document.getElementById("modifyModal"),
+      modifyModalTitle: document.getElementById("modifyModalTitle"),
+      closeModify: document.getElementById("closeModify"),
+      policyEstimateBox: document.getElementById("policyEstimateBox"),
+      reqTypeLabel: document.getElementById("reqTypeLabel"),
+      reqTypeSelect: document.getElementById("reqTypeSelect"),
+      optCancel: document.getElementById("optCancel"),
+      optSeatChange: document.getElementById("optSeatChange"),
+      optReschedule: document.getElementById("optReschedule"),
+      reqPreferredInput: document.getElementById("reqPreferredInput"),
+      reqReasonInput: document.getElementById("reqReasonInput"),
+      submitModifyBtn: document.getElementById("submitModifyBtn"),
+      submitModifyLabel: document.getElementById("submitModifyLabel"),
       metaThemeColor: document.getElementById("metaThemeColor")
     };
+
+    // 3b. Trilingual I18N (EN / ગુ / हि)
+    const I18N = {
+      en: {
+        pageTitle: "Yatra Pulse — Live Bus Tracking",
+        brandDefault: "Yatra Pulse Live",
+        brandSubDefault: "Live Bus Location Tracker",
+        tripSubtitle: (id, routeName) => `Trip ${id} • ${routeName || "Live Route"}`,
+        placeholder: "Enter Ticket Number (e.g. TICK-1042)",
+        ticketAria: "Ticket Number",
+        clearTitle: "Clear",
+        trackBtn: "Track",
+        centerBusTitle: "Center on Bus",
+        fitRouteTitle: "Fit Full Route",
+        promptTitle: "Track Your Bus Live",
+        promptDescHtml: 'Enter your <strong>Ticket Number</strong> (e.g. <code>TICK-1042</code>) above and tap <strong>Track</strong>.',
+        etaLabel: "ESTIMATED ARRIVAL (ETA)",
+        calculating: "Calculating...",
+        dropPoint: "Drop point",
+        boardingTag: "Boarding",
+        dropTag: "Drop",
+        speedKicker: "SPEED",
+        seatKicker: "SEAT",
+        routeTimelineTitle: "Route Timeline",
+        crewActionsTitle: "Crew & Quick Actions",
+        driverFallback: "Driver",
+        conductorFallback: "Conductor",
+        callDriverTitle: "Call Driver",
+        callConductorTitle: "Call Conductor",
+        passengerFallback: "Passenger",
+        busFallback: "Bus",
+        busPhotosBtn: "Bus Photos",
+        shareWaBtn: "Share Live Link",
+        galleryTitle: "Bus Gallery",
+        extPhoto: "Exterior",
+        intPhoto: "Interior / Cleanliness",
+        berthPhoto: (n) => `Sleeper Berth ${n}`,
+        noPhotos: "Photos are not available for this bus.",
+        statusEnter: "ENTER TICKET",
+        statusLoading: "LOADING",
+        statusReady: "READY",
+        statusLive: "LIVE",
+        statusUpcoming: "UPCOMING",
+        statusAtParking: "AT PARKING",
+        statusCompleted: "COMPLETED",
+        statusGpsLost: "GPS LOST",
+        statusOffline: "OFFLINE",
+        statusNotFound: "NOT FOUND",
+        errNotFoundTitle: "Ticket Not Found",
+        errNotFoundDesc: (id) => `No ticket matching "${id}" was found. Please check the ticket number and try again.`,
+        errLoadTitle: "Error Loading Tracking Data",
+        errPermDenied: "Firestore public read is disabled for this document (permission-denied).",
+        errGeneric: (code) => `Please check your internet connection or Firebase permissions.${code ? ` (${code})` : ""}`,
+        arrivedWord: "Arrived",
+        passedWord: "Passed",
+        completedWord: "Completed",
+        scheduledWord: "Scheduled",
+        waitingGpsWord: "Waiting GPS",
+        minsShort: (m) => `${m} mins`,
+        hrOnly: (h) => `${h} hr`,
+        hrMins: (h, m) => `${h} hr ${m} mins`,
+        soon: "Soon",
+        cdDaysHours: (d, h) => `${d}d ${h}h`,
+        cdHoursMins: (h, m) => `${h}h ${m}m`,
+        cdMins: (m) => `${m} mins`,
+        justNow: "Just now",
+        secAgo: (s) => `${s}s ago`,
+        minAgo: (m) => `${m}m ago`,
+        hrAgo: (h) => `${h}h ago`,
+        gpsChipDone: "🕒 Trip Completed",
+        gpsChipUpcoming: "🕒 Upcoming Trip",
+        gpsChipParking: "🕒 GPS: Waiting for departure",
+        gpsChipUpdated: (t) => `🕒 Updated ${t}`,
+        futureTitle: "This trip is scheduled for a future date",
+        futureDesc: (start, cd) =>
+          `Your bus will depart on ${start || "the scheduled time"}${cd ? ` (remaining: ${cd})` : ""}. ` +
+          "Live tracking will start automatically once the bus departs on trip day.",
+        parkingTitle: "Bus has not departed from parking yet",
+        parkingDesc: (start) =>
+          "The bus is currently at parking. Live location and stop-by-stop ETAs will appear once the driver starts the trip." +
+          (start ? ` (Scheduled: ${start})` : ""),
+        doneTitle: "This trip has been completed",
+        doneDesc: (comp) =>
+          `Your journey has ended${comp ? ` (${comp})` : ""}. You can contact the driver or conductor below for assistance.`,
+        mapDone: "✅ This trip has been completed",
+        mapUpcoming: (start) => `📅 Trip departs on ${start}`,
+        mapParking: "🅿️ Bus is at parking — waiting for departure",
+        mapGpsLost: "⚠️ GPS signal lost — showing last known location",
+        mapOffline: "Unable to connect to live location stream",
+        etaCompletedDesc: "Trip has finished",
+        etaExpectedAt: (stop) => `Expected at ${stop}`,
+        etaEstimatedDefault: "Estimated arrival time",
+        etaPassedDesc: (stop) => `${stop} has been passed`,
+        etaArrivedDesc: (stop) => `Bus is currently at ${stop}`,
+        etaDistEst: (km, stop, clock) => `${km} km to ${stop}${clock ? ` • Est. ${clock}` : ""}`,
+        etaWaitDrop: (stop, clock) => `to ${stop}${clock ? ` • Est. ~${clock}` : ""}`,
+        etaWaitDriver: "Driver will start GPS soon",
+        stopPassed: "Passed",
+        stopHere: "Here Now",
+        yourStop: "Your Stop",
+        shareMsg: (id, drop, eta, url) =>
+          `🚌 My Live Bus Tracking:\nTicket: ${id}\nDrop Point: ${drop || "Destination"}\nStatus / ETA: ${eta}\nTrack Live: ${url}`,
+        modifyCancelBtn: "Modify / Cancel Ticket",
+        cancelledTitle: "Ticket Cancelled",
+        cancelledDesc: (fee, refund, st) => `This ticket was cancelled (${st} • Fee ₹${fee}, Refund ₹${refund}).`,
+        refundPendingWord: "REFUND PENDING",
+        refundPaidWord: (m) => `REFUNDED${m ? ` (${m})` : ""}`,
+        reqModalTitle: "Modify or Cancel Ticket",
+        reqTypeLabel: "What would you like to do?",
+        optCancel: "Cancel Ticket",
+        optSeatChange: "Change Seat / Stop",
+        optReschedule: "Change Date / Bus",
+        prefSeatHint: "Preferred seat / boarding stop (e.g. U2 or Kamrej)",
+        prefDateHint: "Preferred new date / timing (e.g. Tomorrow 8 PM)",
+        reasonHint: "Reason or note for travel agency",
+        submitReqBtn: "Submit Request to Agency",
+        reqSentAlert: "Your request has been sent to the travel agency!",
+        reqStatusTitle: (tp, st) => `Request (${tp}) • ${st}`,
+        policyLine: (hrs, pct, fare, fee, ref) =>
+          fare > 0
+            ? `Indian Slab Policy (${hrs}h before departure): ${pct}% fee (₹${fee}) → Refund ₹${ref}`
+            : `Indian Slab Policy (${hrs}h before departure): ${pct}% cancellation fee`
+      },
+      gu: {
+        pageTitle: "Yatra Pulse — લાઇવ બસ ટ્રેકિંગ",
+        brandDefault: "Yatra Pulse લાઇવ",
+        brandSubDefault: "લાઇવ બસ લોકેશન ટ્રેકર",
+        tripSubtitle: (id, routeName) => `ટ્રિપ ${id} • ${routeName || "લાઇવ રૂટ"}`,
+        placeholder: "ટિકિટ નંબર નાખો (દા.ત. TICK-1042)",
+        ticketAria: "ટિકિટ નંબર",
+        clearTitle: "સાફ કરો",
+        trackBtn: "ટ્રેક કરો",
+        centerBusTitle: "બસ પર કેન્દ્રિત કરો",
+        fitRouteTitle: "પૂરો રૂટ જુઓ",
+        promptTitle: "તમારી બસ લાઇવ ટ્રેક કરો",
+        promptDescHtml: 'ઉપર બોક્સમાં તમારો <strong>ટિકિટ નંબર</strong> (દા.ત. <code>TICK-1042</code>) નાખીને <strong>ટ્રેક કરો</strong> દબાવો.',
+        etaLabel: "અંદાજિત પહોંચવાનો સમય (ETA)",
+        calculating: "ગણતરી ચાલુ...",
+        dropPoint: "ઉતરવાનું સ્ટોપ",
+        boardingTag: "બેસવાનું",
+        dropTag: "ઉતરવાનું",
+        speedKicker: "ઝડપ",
+        seatKicker: "સીટ",
+        routeTimelineTitle: "રૂટ ટાઇમલાઇન",
+        crewActionsTitle: "ક્રૂ અને ઝડપી વિકલ્પો",
+        driverFallback: "ડ્રાઇવર",
+        conductorFallback: "કંડક્ટર",
+        callDriverTitle: "ડ્રાઇવરને કૉલ કરો",
+        callConductorTitle: "કંડક્ટરને કૉલ કરો",
+        passengerFallback: "પેસેન્જર",
+        busFallback: "બસ",
+        busPhotosBtn: "બસ ફોટા",
+        shareWaBtn: "લાઇવ લિંક શેર કરો",
+        galleryTitle: "બસ ગેલેરી",
+        extPhoto: "બહારનો ફોટો",
+        intPhoto: "અંદરની સુવિધા / સ્વચ્છતા",
+        berthPhoto: (n) => `સ્લીપર બર્થ ${n}`,
+        noPhotos: "આ બસ માટે ફોટા ઉપલબ્ધ નથી.",
+        statusEnter: "ટિકિટ નાખો",
+        statusLoading: "લોડ થાય છે",
+        statusReady: "તૈયાર",
+        statusLive: "લાઇવ",
+        statusUpcoming: "આગામી",
+        statusAtParking: "પાર્કિંગમાં",
+        statusCompleted: "પૂર્ણ",
+        statusGpsLost: "GPS બંધ",
+        statusOffline: "ઓફલાઇન",
+        statusNotFound: "નથી મળ્યું",
+        errNotFoundTitle: "ટિકિટ મળી નથી",
+        errNotFoundDesc: (id) => `"${id}" નંબરની ટિકિટ સિસ્ટમમાં મળી નથી. ટિકિટ નંબર ફરી તપાસો.`,
+        errLoadTitle: "ડેટા લોડ કરવામાં ભૂલ આવી",
+        errPermDenied: "Firebase Firestore નિયમોમાં પબ્લિક રીડની મંજૂરી નથી (permission-denied).",
+        errGeneric: (code) => `કૃપા કરીને ઇન્ટરનેટ કનેક્શન અથવા permissions તપાસો.${code ? ` (${code})` : ""}`,
+        arrivedWord: "પહોંચી ગઈ",
+        passedWord: "પસાર",
+        completedWord: "પૂર્ણ",
+        scheduledWord: "નિર્ધારિત",
+        waitingGpsWord: "GPS ની રાહ",
+        minsShort: (m) => `${m} મિનિટ`,
+        hrOnly: (h) => `${h} કલાક`,
+        hrMins: (h, m) => `${h} કલાક ${m} મિનિટ`,
+        soon: "ટૂંક સમયમાં",
+        cdDaysHours: (d, h) => `${d} દિવસ ${h} કલાક`,
+        cdHoursMins: (h, m) => `${h} કલાક ${m} મિનિટ`,
+        cdMins: (m) => `${m} મિનિટ`,
+        justNow: "હમણાં જ",
+        secAgo: (s) => `${s} સેકન્ડ પહેલાં`,
+        minAgo: (m) => `${m} મિનિટ પહેલાં`,
+        hrAgo: (h) => `${h} કલાક પહેલાં`,
+        gpsChipDone: "🕒 ટ્રિપ પૂર્ણ થઈ",
+        gpsChipUpcoming: "🕒 આગામી ટ્રિપ",
+        gpsChipParking: "🕒 GPS: ઉપડવાની રાહમાં",
+        gpsChipUpdated: (t) => `🕒 અપડેટ: ${t}`,
+        futureTitle: "આ ટ્રિપ ભવિષ્યની તારીખ માટે છે",
+        futureDesc: (start, cd) =>
+          `તમારી બસ ${start || "નિર્ધારિત સમયે"} ઉપડવાની છે${cd ? ` (બાકી સમય: ${cd})` : ""}. ` +
+          "ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે અહીં લાઇવ ટ્રેકિંગ ચાલુ થઈ જશે.",
+        parkingTitle: "બસ હજી પાર્કિંગમાંથી ઉપડી નથી",
+        parkingDesc: (start) =>
+          "બસ હાલ પાર્કિંગમાં છે. ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે અહીં લાઇવ લોકેશન અને દરેક સ્ટોપનો અંદાજિત સમય દેખાશે." +
+          (start ? ` (નિર્ધારિત સમય: ${start})` : ""),
+        doneTitle: "આ ટ્રિપ પૂર્ણ થઈ ગઈ છે",
+        doneDesc: (comp) =>
+          `તમારી મુસાફરી પૂરી થઈ ચૂકી છે${comp ? ` (${comp})` : ""}. વધુ મદદ માટે નીચે આપેલ ડ્રાઇવર/કંડક્ટર નંબર પર સંપર્ક કરી શકો છો.`,
+        mapDone: "✅ આ ટ્રિપ પૂર્ણ થઈ ગઈ છે",
+        mapUpcoming: (start) => `📅 ટ્રિપ ${start} એ ઉપડશે`,
+        mapParking: "🅿️ બસ હજી પાર્કિંગમાં છે — ઉપડવાની રાહ જોવાઈ રહી છે",
+        mapGpsLost: "⚠️ GPS સિગ્નલ ખોવાયું છે — છેલ્લું લોકેશન દેખાય છે",
+        mapOffline: "લાઇવ લોકેશન કનેક્શનમાં સમસ્યા છે",
+        etaCompletedDesc: "ટ્રિપ પૂર્ણ થઈ ગઈ છે",
+        etaExpectedAt: (stop) => `${stop} પર અંદાજિત સમય`,
+        etaEstimatedDefault: "અંદાજિત પહોંચવાનો સમય",
+        etaPassedDesc: (stop) => `${stop} પસાર થઈ ગયું છે`,
+        etaArrivedDesc: (stop) => `બસ હાલ ${stop} પર છે`,
+        etaDistEst: (km, stop, clock) => `${stop} સુધી ${km} km${clock ? ` • અંદાજિત ${clock}` : ""}`,
+        etaWaitDrop: (stop, clock) => `${stop} સુધી${clock ? ` • અંદાજિત ~${clock}` : ""}`,
+        etaWaitDriver: "ડ્રાઇવર ટૂંક સમયમાં GPS શરૂ કરશે",
+        stopPassed: "પસાર",
+        stopHere: "હાલ અહીં",
+        yourStop: "તમારું સ્ટોપ",
+        shareMsg: (id, drop, eta, url) =>
+          `🚌 મારી બસ ટ્રેકિંગ વિગત:\nટિકિટ: ${id}\nઉતરવાનું: ${drop || "Destination"}\nસ્થિતિ / ETA: ${eta}\nલાઇવ જોવા: ${url}`,
+        modifyCancelBtn: "ફેરફાર / કેન્સલ વિનંતી",
+        cancelledTitle: "આ ટિકિટ રદ થયેલી છે",
+        cancelledDesc: (fee, refund, st) => `ટિકિટ કેન્સલ થઈ ગઈ છે (${st} • કપાત ₹${fee}, રિફંડ ₹${refund}).`,
+        refundPendingWord: "રિફંડ બાકી",
+        refundPaidWord: (m) => `રિફંડ ચૂકવાયું${m ? ` (${m})` : ""}`,
+        reqModalTitle: "ટિકિટ ફેરફાર / કેન્સલ વિનંતી",
+        reqTypeLabel: "તમે શું કરવા માંગો છો?",
+        optCancel: "ટિકિટ રદ કરવી છે",
+        optSeatChange: "સીટ / સ્ટોપ બદલવા છે",
+        optReschedule: "તારીખ / બસ બદલવી છે",
+        prefSeatHint: "પસંદગીની સીટ / સ્ટોપ (દા.ત. U2 કે કામરેજ)",
+        prefDateHint: "નવી તારીખ / સમય (દા.ત. આવતીકાલે ૮ વાગ્યે)",
+        reasonHint: "ટ્રાવેલ્સ માટે કારણ / નોંધ",
+        submitReqBtn: "એજન્સીને વિનંતી મોકલો",
+        reqSentAlert: "તમારી વિનંતી ટ્રાવેલ એજન્સીને મોકલાઈ ગઈ છે!",
+        reqStatusTitle: (tp, st) => `વિનંતી (${tp}) • ${st}`,
+        policyLine: (hrs, pct, fare, fee, ref) =>
+          fare > 0
+            ? `ભારતીય સ્લેબ નિયમ (ઉપડવાના ${hrs} કલાક પહેલાં): ${pct}% કપાત (₹${fee}) → રિફંડ ₹${ref}`
+            : `ભારતીય સ્લેબ નિયમ (ઉપડવાના ${hrs} કલાક પહેલાં): ${pct}% કેન્સલેશન ચાર્જ`
+      },
+      hi: {
+        pageTitle: "Yatra Pulse — लाइव बस ट्रैकिंग",
+        brandDefault: "Yatra Pulse लाइव",
+        brandSubDefault: "लाइव बस लोकेशन ट्रैकर",
+        tripSubtitle: (id, routeName) => `ट्रिप ${id} • ${routeName || "लाइव रूट"}`,
+        placeholder: "टिकट नंबर दर्ज करें (उदा. TICK-1042)",
+        ticketAria: "टिकट नंबर",
+        clearTitle: "साफ़ करें",
+        trackBtn: "ट्रैक करें",
+        centerBusTitle: "बस पर केंद्रित करें",
+        fitRouteTitle: "पूरा रूट देखें",
+        promptTitle: "अपनी बस लाइव ट्रैक करें",
+        promptDescHtml: 'ऊपर बॉक्स में अपना <strong>टिकट नंबर</strong> (उदा. <code>TICK-1042</code>) दर्ज करें और <strong>ट्रैक करें</strong> दबाएं।',
+        etaLabel: "अनुमानित आगमन (ETA)",
+        calculating: "गणना हो रही है...",
+        dropPoint: "उतरने का स्टॉप",
+        boardingTag: "बोर्डिंग",
+        dropTag: "ड्रॉप",
+        speedKicker: "गति",
+        seatKicker: "सीट",
+        routeTimelineTitle: "रूट टाइमलाइन",
+        crewActionsTitle: "क्रू और त्वरित विकल्प",
+        driverFallback: "ड्राइवर",
+        conductorFallback: "कंडक्टर",
+        callDriverTitle: "ड्राइवर को कॉल करें",
+        callConductorTitle: "कंडक्टर को कॉल करें",
+        passengerFallback: "यात्री",
+        busFallback: "बस",
+        busPhotosBtn: "बस फोटो",
+        shareWaBtn: "लाइव लिंक शेयर करें",
+        galleryTitle: "बस गैलरी",
+        extPhoto: "बाहरी फोटो",
+        intPhoto: "अंदरूनी सुविधा / स्वच्छता",
+        berthPhoto: (n) => `स्लीपर बर्थ ${n}`,
+        noPhotos: "इस बस के लिए फोटो उपलब्ध नहीं हैं।",
+        statusEnter: "टिकट दर्ज करें",
+        statusLoading: "लोड हो रहा है",
+        statusReady: "तैयार",
+        statusLive: "लाइव",
+        statusUpcoming: "आगामी",
+        statusAtParking: "पार्किंग में",
+        statusCompleted: "पूर्ण",
+        statusGpsLost: "GPS बंद",
+        statusOffline: "ऑफ़लाइन",
+        statusNotFound: "नहीं मिला",
+        errNotFoundTitle: "टिकट नहीं मिला",
+        errNotFoundDesc: (id) => `"${id}" नंबर का टिकट सिस्टम में नहीं मिला। कृपया टिकट नंबर जाँचें।`,
+        errLoadTitle: "डेटा लोड करने में त्रुटि",
+        errPermDenied: "Firestore नियमों में पब्लिक रीड की अनुमति नहीं है (permission-denied)।",
+        errGeneric: (code) => `कृपया इंटरनेट कनेक्शन या अनुमतियाँ जाँचें।${code ? ` (${code})` : ""}`,
+        arrivedWord: "पहुँच गई",
+        passedWord: "पार",
+        completedWord: "पूर्ण",
+        scheduledWord: "निर्धारित",
+        waitingGpsWord: "GPS की प्रतीक्षा",
+        minsShort: (m) => `${m} मिनट`,
+        hrOnly: (h) => `${h} घंटे`,
+        hrMins: (h, m) => `${h} घं ${m} मि`,
+        soon: "जल्द ही",
+        cdDaysHours: (d, h) => `${d} दिन ${h} घं`,
+        cdHoursMins: (h, m) => `${h} घं ${m} मि`,
+        cdMins: (m) => `${m} मिनट`,
+        justNow: "अभी-अभी",
+        secAgo: (s) => `${s} सेकंड पहले`,
+        minAgo: (m) => `${m} मिनट पहले`,
+        hrAgo: (h) => `${h} घंटे पहले`,
+        gpsChipDone: "🕒 ट्रिप पूर्ण हुई",
+        gpsChipUpcoming: "🕒 आगामी ट्रिप",
+        gpsChipParking: "🕒 GPS: प्रस्थान की प्रतीक्षा",
+        gpsChipUpdated: (t) => `🕒 अपडेट: ${t}`,
+        futureTitle: "यह ट्रिप भविष्य की तारीख के लिए है",
+        futureDesc: (start, cd) =>
+          `आपकी बस ${start || "निर्धारित समय"} पर रवाना होगी${cd ? ` (शेष समय: ${cd})` : ""}। ` +
+          "ट्रिप के दिन बस पार्किंग से निकलते ही लाइव ट्रैकिंग शुरू हो जाएगी।",
+        parkingTitle: "बस अभी पार्किंग से नहीं निकली है",
+        parkingDesc: (start) =>
+          "बस अभी पार्किंग में है। ड्राइवर के ट्रिप शुरू करते ही लाइव लोकेशन और हर स्टॉप का ETA दिखेगा।" +
+          (start ? ` (निर्धारित: ${start})` : ""),
+        doneTitle: "यह ट्रिप पूरी हो चुकी है",
+        doneDesc: (comp) =>
+          `आपकी यात्रा समाप्त हो चुकी है${comp ? ` (${comp})` : ""}। सहायता के लिए नीचे ड्राइवर या कंडक्टर से संपर्क करें।`,
+        mapDone: "✅ यह ट्रिप पूरी हो चुकी है",
+        mapUpcoming: (start) => `📅 ट्रिप ${start} को रवाना होगी`,
+        mapParking: "🅿️ बस पार्किंग में है — प्रस्थान की प्रतीक्षा",
+        mapGpsLost: "⚠️ GPS सिग्नल खो गया — अंतिम लोकेशन दिख रही है",
+        mapOffline: "लाइव लोकेशन कनेक्शन में समस्या है",
+        etaCompletedDesc: "यात्रा समाप्त हुई",
+        etaExpectedAt: (stop) => `${stop} पर अनुमानित आगमन`,
+        etaEstimatedDefault: "अनुमानित आगमन समय",
+        etaPassedDesc: (stop) => `${stop} पार हो चुका है`,
+        etaArrivedDesc: (stop) => `बस अभी ${stop} पर है`,
+        etaDistEst: (km, stop, clock) => `${stop} तक ${km} km${clock ? ` • अनुमानित ${clock}` : ""}`,
+        etaWaitDrop: (stop, clock) => `${stop} तक${clock ? ` • अनुमानित ~${clock}` : ""}`,
+        etaWaitDriver: "ड्राइवर जल्द ही GPS शुरू करेंगे",
+        stopPassed: "पार",
+        stopHere: "अभी यहाँ",
+        yourStop: "आपका स्टॉप",
+        shareMsg: (id, drop, eta, url) =>
+          `🚌 मेरी लाइव बस ट्रैकिंग:\nटिकट: ${id}\nउतरने का स्टॉप: ${drop || "Destination"}\nस्थिति / ETA: ${eta}\nलाइव देखें: ${url}`,
+        modifyCancelBtn: "टिकट बदलाव / रद्द अनुरोध",
+        cancelledTitle: "यह टिकट रद्द कर दिया गया है",
+        cancelledDesc: (fee, refund, st) => `टिकट रद्द हो चुका है (${st} • शुल्क ₹${fee}, रिफंड ₹${refund})।`,
+        refundPendingWord: "रिफंड लंबित",
+        refundPaidWord: (m) => `रिफंड हो गया${m ? ` (${m})` : ""}`,
+        reqModalTitle: "टिकट बदलाव / रद्दीकरण अनुरोध",
+        reqTypeLabel: "आप क्या करना चाहते हैं?",
+        optCancel: "टिकट रद्द करें",
+        optSeatChange: "सीट / स्टॉप बदलें",
+        optReschedule: "तारीख / बस बदलें",
+        prefSeatHint: "पसंदीदा सीट / स्टॉप (जैसे U2 या कामरेज)",
+        prefDateHint: "नई तारीख / समय (जैसे कल रात 8 बजे)",
+        reasonHint: "ट्रैवल एजेंसी के लिए कारण / नोट",
+        submitReqBtn: "एजेंसी को अनुरोध भेजें",
+        reqSentAlert: "आपका अनुरोध ट्रैवल एजेंसी को भेज दिया गया है!",
+        reqStatusTitle: (tp, st) => `अनुरोध (${tp}) • ${st}`,
+        policyLine: (hrs, pct, fare, fee, ref) =>
+          fare > 0
+            ? `भारतीय नीति (प्रस्थान से ${hrs} घंटे पहले): ${pct}% शुल्क (₹${fee}) → रिफंड ₹${ref}`
+            : `भारतीय नीति (प्रस्थान से ${hrs} घंटे पहले): ${pct}% रद्दीकरण शुल्क`
+      }
+    };
+
+    function detectInitialLang() {
+      const qLang = new URLSearchParams(window.location.search).get("lang");
+      if (qLang && I18N[qLang]) return qLang;
+      try {
+        const direct = localStorage.getItem("app_language");
+        if (direct && I18N[direct]) return direct;
+        const flutterPref = (localStorage.getItem("flutter.app_language") || "").replace(/"/g, "");
+        if (flutterPref && I18N[flutterPref]) return flutterPref;
+      } catch (_) {}
+      return "en";
+    }
+
+    let currentLang = detectInitialLang();
+    function t() {
+      return I18N[currentLang] || I18N.en;
+    }
+
+    function stopDisplayName(stop) {
+      if (!stop) return "";
+      if (currentLang === "gu") return stop.nameGuj || stop.name || "";
+      return stop.name || stop.nameGuj || "";
+    }
 
     // 4. App State
     let map = null;
@@ -1363,16 +1872,135 @@
 
     let currentTicket = null;
     let currentTrip = null;
+    let currentAgency = null;
     let currentRoute = null;
     let currentBus = null;
+    let currentDriver = null;
+    let currentConductor = null;
+    let currentRequest = null;
     let currentPos = null;
     let prevPos = null;
     let currentSpeedKmh = 0;
     let liveRtdbStatus = null;
     let liveDepartedAt = null;
     let liveCompletedAt = null;
+    let liveLastUpdatedIso = null;
     let isGpsLost = false;
-    let currentEtaStr = "Calculating...";
+    let rtdbConnectionError = false;
+    let currentEtaStr = "";
+    let lastErrorState = null;
+
+    function syncLangButtons() {
+      document.documentElement.lang = currentLang;
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.lang === currentLang);
+      });
+    }
+
+    function applyStaticTranslations() {
+      const tr = t();
+      syncLangButtons();
+      document.title = tr.pageTitle;
+      el.input.placeholder = tr.placeholder;
+      el.input.setAttribute("aria-label", tr.ticketAria);
+      el.clearBtn.title = tr.clearTitle;
+      el.trackBtnLabel.textContent = tr.trackBtn;
+      el.btnFollowBus.title = tr.centerBusTitle;
+      el.btnFitRoute.title = tr.fitRouteTitle;
+      el.promptTitle.textContent = tr.promptTitle;
+      el.promptDesc.innerHTML = tr.promptDescHtml;
+      el.etaLabel.textContent = tr.etaLabel;
+      el.speedKicker.textContent = tr.speedKicker;
+      el.seatKicker.textContent = tr.seatKicker;
+      el.boardingTag.textContent = tr.boardingTag;
+      el.dropTag.textContent = tr.dropTag;
+      el.routeTimelineTitle.textContent = tr.routeTimelineTitle;
+      el.crewActionsTitle.textContent = tr.crewActionsTitle;
+      el.driverRoleLabel.textContent = tr.driverFallback;
+      el.conductorRoleLabel.textContent = tr.conductorFallback;
+      el.driverCallBtn.title = tr.callDriverTitle;
+      el.conductorCallBtn.title = tr.callConductorTitle;
+      el.btnBusPhotosLabel.textContent = tr.busPhotosBtn;
+      el.btnShareWaLabel.textContent = tr.shareWaBtn;
+      el.btnModifyCancelLabel.textContent = tr.modifyCancelBtn;
+      el.modifyModalTitle.textContent = tr.reqModalTitle;
+      el.reqTypeLabel.textContent = tr.reqTypeLabel;
+      el.optCancel.textContent = tr.optCancel;
+      el.optSeatChange.textContent = tr.optSeatChange;
+      el.optReschedule.textContent = tr.optReschedule;
+      el.reqReasonInput.placeholder = tr.reasonHint;
+      el.submitModifyLabel.textContent = tr.submitReqBtn;
+      el.galleryTitle.textContent = tr.galleryTitle;
+
+      if (!currentTicket) {
+        el.agencyName.textContent = tr.brandDefault;
+        el.tripSubtitle.textContent = tr.brandSubDefault;
+        if (lastErrorState) {
+          renderErrorState();
+        } else {
+          setStatus("", tr.statusEnter);
+        }
+      } else {
+        renderLoadedTicketMeta();
+        if (currentRoute) drawRouteOnMap(currentRoute);
+        updateEtaAndTimeline();
+      }
+    }
+
+    function renderLoadedTicketMeta() {
+      const tr = t();
+      if (!currentTicket) return;
+      el.agencyName.textContent = currentAgency?.name || tr.brandDefault;
+      el.tripSubtitle.textContent = tr.tripSubtitle(currentTrip?.id || "", currentRoute?.name || "");
+      el.boardingText.textContent = currentTicket.boardingPoint || tr.boardingTag;
+      el.dropText.textContent = currentTicket.dropPoint || tr.dropPoint;
+      el.passengerChip.textContent = `👤 ${currentTicket.passengerName || tr.passengerFallback}`;
+      el.busChip.textContent = `🚌 ${currentBus?.busNumber || tr.busFallback}`;
+      el.driverName.textContent = currentDriver?.name || tr.driverFallback;
+      el.conductorName.textContent = currentConductor?.name || tr.conductorFallback;
+
+      const isCancelled = currentTicket.status === "cancelled";
+      el.cancelledBanner.classList.toggle("hidden", !isCancelled);
+      if (isCancelled) {
+        el.cancelledTitle.textContent = tr.cancelledTitle;
+        const stTxt = currentTicket.refundStatus === "refunded"
+          ? tr.refundPaidWord(currentTicket.refundMethod || "")
+          : tr.refundPendingWord;
+        el.cancelledDesc.textContent = tr.cancelledDesc(
+          Math.round(currentTicket.cancellationFee || 0),
+          Math.round(currentTicket.refundAmount || 0),
+          stTxt
+        );
+      }
+
+      const allowReq = currentAgency?.cancellationPolicy?.allowPassengerRequests !== false;
+      el.btnModifyCancel.classList.toggle("hidden", isCancelled || !allowReq);
+
+      el.requestStatusBanner.classList.toggle("hidden", isCancelled || !currentRequest);
+      if (!isCancelled && currentRequest) {
+        el.requestStatusTitle.textContent = tr.reqStatusTitle(
+          currentRequest.type || "cancel",
+          (currentRequest.status || "pending").toUpperCase()
+        );
+        el.requestStatusDesc.textContent = currentRequest.resolutionNote || currentRequest.reason || "";
+      }
+    }
+
+    function renderErrorState() {
+      const tr = t();
+      if (!lastErrorState) return;
+      if (lastErrorState.kind === "not_found") {
+        el.errorTitle.textContent = tr.errNotFoundTitle;
+        el.errorDesc.textContent = tr.errNotFoundDesc(lastErrorState.id || "");
+        setStatus("lost", tr.statusNotFound);
+      } else {
+        el.errorTitle.textContent = tr.errLoadTitle;
+        el.errorDesc.textContent = lastErrorState.code === "permission-denied"
+          ? tr.errPermDenied
+          : tr.errGeneric(lastErrorState.code || "");
+        setStatus("lost", tr.statusNotFound);
+      }
+    }
 
     // 5. Utilities
     function escapeHtml(str) {
@@ -1430,10 +2058,9 @@
       el.trackingContent.classList.toggle("hidden", view !== "tracking");
     }
 
-    function showError(title, desc) {
-      el.errorTitle.textContent = title;
-      el.errorDesc.textContent = desc;
-      setStatus("lost", "NOT FOUND");
+    function showErrorState(errObj) {
+      lastErrorState = errObj;
+      renderErrorState();
       showView("error");
     }
 
@@ -1450,11 +2077,12 @@
     }
 
     function formatEta(minutes) {
-      if (minutes <= 0) return "Arrived";
-      if (minutes < 60) return `${minutes} mins`;
+      const tr = t();
+      if (minutes <= 0) return tr.arrivedWord;
+      if (minutes < 60) return tr.minsShort(minutes);
       const h = Math.floor(minutes / 60);
       const m = minutes % 60;
-      return m > 0 ? `${h} hr ${m} mins` : `${h} hr`;
+      return m > 0 ? tr.hrMins(h, m) : tr.hrOnly(h);
     }
 
     function formatClockTime(dateObj) {
@@ -1473,15 +2101,16 @@
     }
 
     function formatCountdown(targetDate, nowDate) {
+      const tr = t();
       const diffMs = targetDate.getTime() - nowDate.getTime();
-      if (diffMs <= 0) return "ટૂંક સમયમાં";
+      if (diffMs <= 0) return tr.soon;
       const totalMins = Math.floor(diffMs / 60000);
       const days = Math.floor(totalMins / (60 * 24));
       const hours = Math.floor((totalMins % (60 * 24)) / 60);
       const mins = totalMins % 60;
-      if (days > 0) return `${days} દિવસ ${hours} કલાક`;
-      if (hours > 0) return `${hours} કલાક ${mins} મિનિટ`;
-      return `${mins} મિનિટ`;
+      if (days > 0) return tr.cdDaysHours(days, hours);
+      if (hours > 0) return tr.cdHoursMins(hours, mins);
+      return tr.cdMins(mins);
     }
 
     const BASELINE_SPEED_KMH = 45.0;
@@ -1651,15 +2280,16 @@
     }
 
     function formatTimeAgo(iso) {
-      if (!iso) return "Just now";
-      const t = new Date(iso).getTime();
-      if (Number.isNaN(t)) return "Live";
-      const diffSec = Math.max(0, Math.floor((Date.now() - t) / 1000));
-      if (diffSec < 15) return "Just now";
-      if (diffSec < 60) return `${diffSec}s ago`;
+      const tr = t();
+      if (!iso) return tr.justNow;
+      const tMs = new Date(iso).getTime();
+      if (Number.isNaN(tMs)) return tr.statusLive;
+      const diffSec = Math.max(0, Math.floor((Date.now() - tMs) / 1000));
+      if (diffSec < 15) return tr.justNow;
+      if (diffSec < 60) return tr.secAgo(diffSec);
       const mins = Math.floor(diffSec / 60);
-      if (mins < 60) return `${mins}m ago`;
-      return `${Math.floor(mins / 60)}h ago`;
+      if (mins < 60) return tr.minAgo(mins);
+      return tr.hrAgo(Math.floor(mins / 60));
     }
 
     // 6. Map Initialization & Rendering
@@ -1738,9 +2368,12 @@
           fillOpacity: 1
         }).addTo(stopsLayer);
 
-        marker.bindPopup(
-          `<strong>${escapeHtml(s.nameGuj || s.name)}</strong><br><span style="color:#64748B;font-size:11px;">${escapeHtml(s.name)}</span>`
-        );
+        const primaryLabel = stopDisplayName(s);
+        const altLabel = currentLang === "gu" ? s.name : (s.nameGuj || "");
+        const subHtml = altLabel && altLabel !== primaryLabel
+          ? `<br><span style="color:#64748B;font-size:11px;">${escapeHtml(altLabel)}</span>`
+          : "";
+        marker.bindPopup(`<strong>${escapeHtml(primaryLabel)}</strong>${subHtml}`);
       });
 
       if (!currentPos) {
@@ -1794,6 +2427,7 @@
 
     // 7. Lifecycle Banner, Timeline & Dynamic ETA Updates
     function renderLifecycleBanner(phase) {
+      const tr = t();
       el.lifecycleBanner.className = "lifecycle-card hidden";
       if (phase === "live") return;
 
@@ -1804,30 +2438,26 @@
         const countdown = start ? formatCountdown(start, new Date()) : "";
         el.lifecycleBanner.className = "lifecycle-card future";
         el.lifecycleIcon.textContent = "📅";
-        el.lifecycleTitle.textContent = "આ ટ્રિપ ભવિષ્યની તારીખ માટે છે";
-        el.lifecycleDesc.textContent =
-          `તમારી બસ ${startStr || "નિર્ધારિત સમયે"} ઉપડવાની છે${countdown ? ` (બાકી સમય: ${countdown})` : ""}. ` +
-          "ટ્રિપના દિવસે બસ પાર્કિંગમાંથી ઉપડે એટલે અહીં લાઇવ ટ્રેકિંગ ચાલુ થઈ જશે.";
+        el.lifecycleTitle.textContent = tr.futureTitle;
+        el.lifecycleDesc.textContent = tr.futureDesc(startStr, countdown);
       } else if (phase === "atParking") {
         el.lifecycleBanner.className = "lifecycle-card parking";
         el.lifecycleIcon.textContent = "🅿️";
-        el.lifecycleTitle.textContent = "બસ હજી પાર્કિંગમાંથી ઉપડી નથી";
-        el.lifecycleDesc.textContent =
-          "બસ હાલ પાર્કિંગમાં છે. ડ્રાઇવર બસ ઉપાડીને ટ્રિપ LIVE કરશે એટલે અહીં લાઇવ લોકેશન અને દરેક સ્ટોપનો અંદાજિત સમય દેખાશે." +
-          (startStr ? ` (નિર્ધારિત સમય: ${startStr})` : "");
+        el.lifecycleTitle.textContent = tr.parkingTitle;
+        el.lifecycleDesc.textContent = tr.parkingDesc(startStr);
       } else if (phase === "completed") {
         const compStr = liveCompletedAt
           ? formatDateTime(new Date(liveCompletedAt))
           : (currentTrip?.completedAt ? formatDateTime(new Date(currentTrip.completedAt)) : "");
         el.lifecycleBanner.className = "lifecycle-card completed";
         el.lifecycleIcon.textContent = "✅";
-        el.lifecycleTitle.textContent = "આ ટ્રિપ પૂર્ણ થઈ ગઈ છે";
-        el.lifecycleDesc.textContent =
-          `તમારી મુસાફરી પૂરી થઈ ચૂકી છે${compStr ? ` (${compStr})` : ""}. વધુ મદદ માટે નીચે આપેલ ડ્રાઇવર/કંડક્ટર નંબર પર સંપર્ક કરી શકો છો.`;
+        el.lifecycleTitle.textContent = tr.doneTitle;
+        el.lifecycleDesc.textContent = tr.doneDesc(compStr);
       }
     }
 
     function updateEtaAndTimeline() {
+      const tr = t();
       const phase = getTripTrackingPhase();
       renderLifecycleBanner(phase);
 
@@ -1848,48 +2478,66 @@
         predictions[predictions.length - 1];
 
       if (phase === "completed") {
-        currentEtaStr = "Completed";
-        el.etaText.textContent = "Completed";
-        el.etaDropText.textContent = "ટ્રિપ પૂર્ણ થઈ ગઈ છે";
-        setStatus("lost", "COMPLETED");
+        currentEtaStr = tr.completedWord;
+        el.etaText.textContent = tr.completedWord;
+        el.etaDropText.textContent = tr.etaCompletedDesc;
+        setStatus("lost", tr.statusCompleted);
         el.mapBanner.classList.remove("hidden");
-        el.mapBannerText.textContent = "✅ આ ટ્રિપ પૂર્ણ થઈ ગઈ છે";
+        el.mapBannerText.textContent = tr.mapDone;
+        el.gpsTimeChip.textContent = tr.gpsChipDone;
       } else if (phase === "futureScheduled" || phase === "atParking") {
-        const expectedClock = dropPred?.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "Scheduled";
+        const expectedClock = dropPred?.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : tr.scheduledWord;
         currentEtaStr = expectedClock;
         el.etaText.textContent = expectedClock;
         el.etaDropText.textContent = dropName
-          ? `Expected at ${dropName}`
-          : "અંદાજિત પહોંચવાનો સમય";
-        setStatus("waiting", phase === "futureScheduled" ? "UPCOMING" : "AT PARKING");
+          ? tr.etaExpectedAt(dropName)
+          : tr.etaEstimatedDefault;
+        setStatus("waiting", phase === "futureScheduled" ? tr.statusUpcoming : tr.statusAtParking);
         el.mapBanner.classList.remove("hidden");
         el.mapBannerText.textContent = phase === "futureScheduled"
-          ? `📅 ટ્રિપ ${formatDateTime(refStart)} એ ઉપડશે`
-          : "🅿️ બસ હજી પાર્કિંગમાં છે — ઉપડવાની રાહ જોવાઈ રહી છે";
+          ? tr.mapUpcoming(formatDateTime(refStart))
+          : tr.mapParking;
+        el.gpsTimeChip.textContent = phase === "futureScheduled" ? tr.gpsChipUpcoming : tr.gpsChipParking;
       } else if (currentPos && dropPred) {
+        const dropLabel = dropName || stopDisplayName(dropPred.stop);
         if (dropPred.status === "passed") {
-          currentEtaStr = "Passed";
-          el.etaText.textContent = "Passed";
-          el.etaDropText.textContent = `${dropName || dropPred.stop.nameGuj} પસાર થઈ ગયું છે`;
+          currentEtaStr = tr.passedWord;
+          el.etaText.textContent = tr.passedWord;
+          el.etaDropText.textContent = tr.etaPassedDesc(dropLabel);
         } else if (dropPred.status === "current") {
-          currentEtaStr = "Arrived";
-          el.etaText.textContent = "Arrived";
-          el.etaDropText.textContent = `બસ હાલ ${dropName || dropPred.stop.nameGuj} પર છે`;
+          currentEtaStr = tr.arrivedWord;
+          el.etaText.textContent = tr.arrivedWord;
+          el.etaDropText.textContent = tr.etaArrivedDesc(dropLabel);
         } else {
           currentEtaStr = formatEta(dropPred.etaMinutes);
           const clock = dropPred.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "";
           el.etaText.textContent = currentEtaStr;
-          el.etaDropText.textContent =
-            `${dropPred.distanceKm.toFixed(1)} km to ${dropName || dropPred.stop.nameGuj || dropPred.stop.name}` +
-            (clock ? ` • Est. ${clock}` : "");
+          el.etaDropText.textContent = tr.etaDistEst(dropPred.distanceKm.toFixed(1), dropLabel, clock);
         }
+        el.gpsTimeChip.textContent = tr.gpsChipUpdated(formatTimeAgo(liveLastUpdatedIso));
       } else {
         const fallbackClock = dropPred?.estimatedArrival ? formatClockTime(dropPred.estimatedArrival) : "";
-        currentEtaStr = "Waiting GPS";
-        el.etaText.textContent = "Waiting GPS";
+        currentEtaStr = tr.waitingGpsWord;
+        el.etaText.textContent = tr.waitingGpsWord;
         el.etaDropText.textContent = dropName
-          ? `to ${dropName}${fallbackClock ? ` • Est. ~${fallbackClock}` : ""}`
-          : "Driver will start GPS soon";
+          ? tr.etaWaitDrop(dropName, fallbackClock)
+          : tr.etaWaitDriver;
+        el.gpsTimeChip.textContent = tr.gpsChipParking;
+      }
+
+      if (phase === "live" && rtdbConnectionError) {
+        setStatus("lost", tr.statusOffline);
+        el.mapBanner.classList.remove("hidden");
+        el.mapBannerText.textContent = tr.mapOffline;
+      } else if (phase === "live" && currentPos) {
+        if (isGpsLost) {
+          setStatus("lost", tr.statusGpsLost);
+          el.mapBanner.classList.remove("hidden");
+          el.mapBannerText.textContent = tr.mapGpsLost;
+        } else {
+          setStatus("live", tr.statusLive);
+          el.mapBanner.classList.add("hidden");
+        }
       }
 
       // Render Timeline with dynamic stop-by-stop predicted times
@@ -1905,17 +2553,17 @@
 
         const iconChar = status === "passed" ? "✓" : status === "current" ? "●" : (stop.orderIndex + 1);
         const etaLabel = status === "passed"
-          ? "પસાર"
+          ? tr.stopPassed
           : status === "current"
-            ? "હાલ અહીં"
+            ? tr.stopHere
             : (pred.estimatedArrival ? formatClockTime(pred.estimatedArrival) : "—");
         const tagHtml = isUserDrop
-          ? `<span class="stop-tag">તમારું સ્ટોપ</span>`
+          ? `<span class="stop-tag">${escapeHtml(tr.yourStop)}</span>`
           : "";
 
         node.innerHTML = `
           <div class="stop-dot-wrap">${escapeHtml(iconChar)}</div>
-          <div class="stop-name-guj">${escapeHtml(stop.nameGuj || stop.name)}</div>
+          <div class="stop-name-guj">${escapeHtml(stopDisplayName(stop))}</div>
           <span class="stop-eta-time">${escapeHtml(etaLabel)}</span>
           ${tagHtml}
         `;
@@ -1930,13 +2578,8 @@
       });
 
       // Update WhatsApp Share Link
-      const shareUrl = `${window.location.origin}${window.location.pathname}?ticket=${encodeURIComponent(currentTicket?.id || "")}`;
-      const msg =
-        `🚌 મારી બસ ટ્રેકિંગ વિગત:\n` +
-        `ટિકિટ: ${currentTicket?.id || ""}\n` +
-        `ઉતરવાનું: ${dropName || "Destination"}\n` +
-        `સ્થિતિ / ETA: ${currentEtaStr}\n` +
-        `લાઇવ જોવા: ${shareUrl}`;
+      const shareUrl = `${window.location.origin}${window.location.pathname}?ticket=${encodeURIComponent(currentTicket?.id || "")}&lang=${encodeURIComponent(currentLang)}`;
+      const msg = tr.shareMsg(currentTicket?.id || "", dropName, currentEtaStr, shareUrl);
       el.btnShareWa.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
     }
 
@@ -1960,7 +2603,9 @@
       liveRtdbStatus = null;
       liveDepartedAt = null;
       liveCompletedAt = null;
+      liveLastUpdatedIso = null;
       isGpsLost = false;
+      rtdbConnectionError = false;
     }
 
     function attachLiveListener(tripId) {
@@ -1973,6 +2618,7 @@
       activeRtdbUnsubscribe = onValue(
         activeRtdbRef,
         (snapshot) => {
+          rtdbConnectionError = false;
           const data = snapshot.val();
           if (data) {
             if (data.status) liveRtdbStatus = String(data.status);
@@ -1987,9 +2633,6 @@
               busMarker = null;
               currentPos = null;
             }
-            el.gpsTimeChip.textContent = phase === "completed"
-              ? "🕒 Trip Completed"
-              : (phase === "futureScheduled" ? "🕒 Upcoming Trip" : "🕒 GPS: Waiting for departure");
             updateEtaAndTimeline();
             return;
           }
@@ -2000,29 +2643,20 @@
           const speed = Number(data.speed ?? loc.speedKmh ?? 0);
           currentSpeedKmh = Number.isFinite(speed) ? speed : 0;
           isGpsLost = Boolean(data.isGpsLost);
+          liveLastUpdatedIso = loc.lastUpdated || null;
 
           if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
           el.speedText.textContent = `${currentSpeedKmh.toFixed(1)} km/h`;
-          el.gpsTimeChip.textContent = `🕒 Updated ${formatTimeAgo(loc.lastUpdated)}`;
-
-          if (isGpsLost) {
-            setStatus("lost", "GPS LOST");
-            el.mapBanner.classList.remove("hidden");
-            el.mapBannerText.textContent = "⚠️ GPS સિગ્નલ ખોવાયું છે — છેલ્લું લોકેશન દેખાય છે";
-          } else {
-            setStatus("live", "LIVE");
-            el.mapBanner.classList.add("hidden");
-          }
-
           animateBusMarker(lat, lng);
           updateEtaAndTimeline();
         },
         (err) => {
           console.error("RTDB listener error:", err);
-          setStatus("lost", "OFFLINE");
+          rtdbConnectionError = true;
+          setStatus("lost", t().statusOffline);
           el.mapBanner.classList.remove("hidden");
-          el.mapBannerText.textContent = "લાઇવ લોકેશન કનેક્શનમાં સમસ્યા છે (RTDB Rules check કરો)";
+          el.mapBannerText.textContent = t().mapOffline;
         }
       );
     }
@@ -2031,16 +2665,20 @@
     async function loadTicketTracking(rawTicketId) {
       const cleaned = rawTicketId.trim();
       if (!cleaned) {
+        currentTicket = null;
+        lastErrorState = null;
         showView("prompt");
+        setStatus("", t().statusEnter);
         return;
       }
 
       // Update URL cleanly without page reload
-      const nextUrl = `${window.location.pathname}?ticket=${encodeURIComponent(cleaned)}`;
+      const nextUrl = `${window.location.pathname}?ticket=${encodeURIComponent(cleaned)}&lang=${encodeURIComponent(currentLang)}`;
       window.history.replaceState(null, "", nextUrl);
 
       el.trackBtn.disabled = true;
-      setStatus("waiting", "LOADING");
+      lastErrorState = null;
+      setStatus("waiting", t().statusLoading);
       showView("loading");
       stopLiveListener();
 
@@ -2057,23 +2695,23 @@
         }
 
         if (!ticketSnap.exists()) {
-          showError(
-            "ટિકિટ નંબર મળ્યો નથી",
-            `"${cleaned}" નંબરની ટિકિટ સિસ્ટમમાં મળી નથી. ટિકિટ નંબર ફરી તપાસો.`
-          );
+          currentTicket = null;
+          showErrorState({ kind: "not_found", id: cleaned });
           return;
         }
 
         currentTicket = { id: ticketSnap.id, ...ticketSnap.data() };
         const tripId = currentTicket.tripId || "TR001";
 
-        // Fetch Trip, Agency in parallel (2 single doc reads)
-        const [tripSnap, agencySnap] = await Promise.all([
+        // Fetch Trip, Agency & existing request in parallel
+        const [tripSnap, agencySnap, reqSnap] = await Promise.all([
           getDoc(doc(db, "trips", tripId)).catch(() => null),
           currentTicket.tenantId
             ? getDoc(doc(db, "agencies", currentTicket.tenantId)).catch(() => null)
-            : Promise.resolve(null)
+            : Promise.resolve(null),
+          getDoc(doc(db, "ticketRequests", `REQ_${currentTicket.id}`)).catch(() => null)
         ]);
+        currentRequest = reqSnap && reqSnap.exists() ? { id: reqSnap.id, ...reqSnap.data() } : null;
 
         currentTrip = tripSnap && tripSnap.exists()
           ? { id: tripSnap.id, ...tripSnap.data() }
@@ -2081,16 +2719,15 @@
 
         // Apply Agency Branding
         if (agencySnap && agencySnap.exists()) {
-          const agency = agencySnap.data();
-          el.agencyName.textContent = agency.name || "Bus Live Tracking";
-          const color = agency.themeColorHex || agency.themeColor || "#3F51B5";
+          currentAgency = agencySnap.data();
+          const color = currentAgency.themeColorHex || currentAgency.themeColor || "#3F51B5";
           applyBrandColor(color);
-          const safeLogo = safeHttpUrl(agency.logoUrl);
+          const safeLogo = safeHttpUrl(currentAgency.logoUrl);
           if (safeLogo) {
             el.brandLogo.innerHTML = `<img src="${escapeHtml(safeLogo)}" alt="Agency Logo" />`;
           }
         } else {
-          el.agencyName.textContent = "Bus Live Tracking";
+          currentAgency = null;
         }
 
         // Fetch Route, Bus, Driver, Conductor (4 single doc reads in parallel)
@@ -2110,21 +2747,16 @@
           ? { id: busSnap.id, ...busSnap.data() }
           : FALLBACK_BUS;
 
-        const driver = driverSnap && driverSnap.exists() ? driverSnap.data() : { name: "Driver", phone: "" };
-        const conductor = conductorSnap && conductorSnap.exists() ? conductorSnap.data() : { name: "Conductor", phone: "" };
+        currentDriver = driverSnap && driverSnap.exists() ? driverSnap.data() : { name: "", phone: "" };
+        currentConductor = conductorSnap && conductorSnap.exists() ? conductorSnap.data() : { name: "", phone: "" };
 
         // Populate UI
-        el.tripSubtitle.textContent = `Trip ${tripId} • ${currentRoute.name || "Live Route"}`;
+        renderLoadedTicketMeta();
         el.seatText.textContent = currentTicket.seatNumber || "—";
-        el.boardingText.textContent = currentTicket.boardingPoint || "Boarding Point";
-        el.dropText.textContent = currentTicket.dropPoint || "Drop Point";
-        el.passengerChip.textContent = `👤 ${currentTicket.passengerName || "Passenger"}`;
-        el.busChip.textContent = `🚌 ${currentBus.busNumber || "Bus"}`;
         el.routeNameText.textContent = currentRoute.name || "";
         el.ticketBadgeText.textContent = currentTicket.id;
 
-        el.driverName.textContent = driver.name || "Driver";
-        const dTel = safeTelUrl(driver.phone);
+        const dTel = safeTelUrl(currentDriver.phone);
         if (dTel) {
           el.driverCallBtn.href = dTel;
           el.driverCallBtn.classList.remove("disabled");
@@ -2133,8 +2765,7 @@
           el.driverCallBtn.classList.add("disabled");
         }
 
-        el.conductorName.textContent = conductor.name || "Conductor";
-        const cTel = safeTelUrl(conductor.phone);
+        const cTel = safeTelUrl(currentConductor.phone);
         if (cTel) {
           el.conductorCallBtn.href = cTel;
           el.conductorCallBtn.classList.remove("disabled");
@@ -2155,11 +2786,8 @@
         attachLiveListener(tripId);
       } catch (err) {
         console.error("Tracking load error:", err);
-        const code = err?.code || "";
-        const detail = code === "permission-denied"
-          ? "Firebase Firestore 'bus-service' rules ma public read (allow get: if true) allow nathi (Error: permission-denied)."
-          : `કૃપા કરીને ઇન્ટરનેટ કનેક્શન અથવા Firebase permissions તપાસો.${code ? ` (${code})` : ""}`;
-        showError("ડેટા લોડ કરવામાં ભૂલ આવી", detail);
+        currentTicket = null;
+        showErrorState({ kind: "load_error", code: err?.code || "" });
       } finally {
         el.trackBtn.disabled = false;
       }
@@ -2201,19 +2829,35 @@
       }
     });
 
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextLang = btn.dataset.lang;
+        if (!I18N[nextLang] || nextLang === currentLang) return;
+        currentLang = nextLang;
+        try {
+          localStorage.setItem("app_language", nextLang);
+        } catch (_) {}
+        const url = new URL(window.location.href);
+        url.searchParams.set("lang", nextLang);
+        window.history.replaceState(null, "", url.toString());
+        applyStaticTranslations();
+      });
+    });
+
     el.btnBusPhotos.addEventListener("click", () => {
+      const tr = t();
       const photos = [];
       const ext = safeHttpUrl(currentBus?.exteriorPhotoUrl);
       const intr = safeHttpUrl(currentBus?.interiorPhotoUrl);
-      if (ext) photos.push({ label: "Exterior", url: ext });
-      if (intr) photos.push({ label: "Interior / Cleanliness", url: intr });
+      if (ext) photos.push({ label: tr.extPhoto, url: ext });
+      if (intr) photos.push({ label: tr.intPhoto, url: intr });
       (currentBus?.berthPhotoUrls || []).forEach((u, i) => {
         const safe = safeHttpUrl(u);
-        if (safe) photos.push({ label: `Sleeper Berth ${i + 1}`, url: safe });
+        if (safe) photos.push({ label: tr.berthPhoto(i + 1), url: safe });
       });
 
       if (!photos.length) {
-        el.galleryBody.innerHTML = `<p style="color:#64748B;font-size:13px;">આ બસ માટે ફોટા ઉપલબ્ધ નથી.</p>`;
+        el.galleryBody.innerHTML = `<p style="color:#64748B;font-size:13px;">${escapeHtml(tr.noPhotos)}</p>`;
       } else {
         el.galleryBody.innerHTML = photos
           .map(
@@ -2231,6 +2875,83 @@
     el.closeGallery.addEventListener("click", () => el.galleryModal.classList.remove("open"));
     el.galleryModal.addEventListener("click", (e) => {
       if (e.target === el.galleryModal) el.galleryModal.classList.remove("open");
+    });
+
+    function computePolicyEstimate() {
+      const tr = t();
+      const p = currentAgency?.cancellationPolicy || {};
+      const depIso = currentTrip?.startDateTime;
+      const depDate = depIso ? new Date(depIso) : new Date(Date.now() + 24 * 3600000);
+      const hrs = Math.max(0, Math.round((depDate.getTime() - Date.now()) / 3600000));
+      let pct = p.under4HoursFeePct ?? 100;
+      if (hrs >= 24) pct = p.hours24PlusFeePct ?? 10;
+      else if (hrs >= 12) pct = p.hours12To24FeePct ?? 25;
+      else if (hrs >= 4) pct = p.hours4To12FeePct ?? 50;
+      const fare = Number(currentTicket?.fareAmount || 0);
+      const fee = Math.round(fare * (pct / 100));
+      const refund = Math.max(0, Math.round(fare - fee));
+      el.policyEstimateBox.textContent = tr.policyLine(hrs, pct, fare, fee, refund);
+      return { fee, refund };
+    }
+
+    function syncModifyFields() {
+      const tr = t();
+      const v = el.reqTypeSelect.value;
+      if (v === "seatChange") {
+        el.reqPreferredInput.style.display = "block";
+        el.reqPreferredInput.placeholder = tr.prefSeatHint;
+      } else if (v === "reschedule") {
+        el.reqPreferredInput.style.display = "block";
+        el.reqPreferredInput.placeholder = tr.prefDateHint;
+      } else {
+        el.reqPreferredInput.style.display = "none";
+      }
+    }
+
+    el.reqTypeSelect.addEventListener("change", syncModifyFields);
+    el.btnModifyCancel.addEventListener("click", () => {
+      computePolicyEstimate();
+      syncModifyFields();
+      el.modifyModal.classList.add("open");
+    });
+    el.closeModify.addEventListener("click", () => el.modifyModal.classList.remove("open"));
+    el.modifyModal.addEventListener("click", (e) => {
+      if (e.target === el.modifyModal) el.modifyModal.classList.remove("open");
+    });
+    el.submitModifyBtn.addEventListener("click", async () => {
+      if (!currentTicket) return;
+      const tr = t();
+      const est = computePolicyEstimate();
+      const tp = el.reqTypeSelect.value;
+      const payload = {
+        id: `REQ_${currentTicket.id}`,
+        ticketId: currentTicket.id,
+        tenantId: currentTicket.tenantId || "T1",
+        tripId: currentTicket.tripId || "",
+        type: tp,
+        status: "pending",
+        passengerName: currentTicket.passengerName || "",
+        passengerPhone: currentTicket.passengerPhone || "",
+        currentSeat: currentTicket.seatNumber || "",
+        requestedSeats: tp === "seatChange" ? el.reqPreferredInput.value.trim() : "",
+        requestedDateOrTrip: tp === "reschedule" ? el.reqPreferredInput.value.trim() : "",
+        reason: el.reqReasonInput.value.trim(),
+        estimatedFee: est.fee,
+        estimatedRefund: est.refund,
+        createdAt: new Date().toISOString()
+      };
+      el.submitModifyBtn.disabled = true;
+      try {
+        await setDoc(doc(db, "ticketRequests", payload.id), payload);
+        currentRequest = payload;
+        renderLoadedTicketMeta();
+        el.modifyModal.classList.remove("open");
+        alert(tr.reqSentAlert);
+      } catch (err) {
+        console.error("Failed to submit request:", err);
+      } finally {
+        el.submitModifyBtn.disabled = false;
+      }
     });
 
     window.addEventListener("pagehide", stopLiveListener);
@@ -2254,6 +2975,7 @@
     }
 
     // Boot
+    applyStaticTranslations();
     initMap();
     const initialTicket = extractInitialTicketId();
     if (initialTicket) {
@@ -2261,7 +2983,7 @@
       syncClearBtn();
       loadTicketTracking(initialTicket);
     } else {
-      setStatus("", "ENTER TICKET");
+      setStatus("", t().statusEnter);
       showView("prompt");
     }
   </script>

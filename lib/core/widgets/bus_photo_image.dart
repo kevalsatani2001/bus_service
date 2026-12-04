@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/bus.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
@@ -101,13 +102,14 @@ class _BusPhotoImageState extends State<BusPhotoImage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
     final trimmed = widget.imageUrl.trim();
     Widget child;
 
     if (trimmed.isEmpty) {
-      child = _placeholder(Icons.directions_bus_outlined, 'No photo');
+      child = _placeholder(Icons.directions_bus_outlined, l10n.noPhoto);
     } else if (_decodeFailed) {
-      child = _placeholder(Icons.broken_image_outlined, 'Invalid image');
+      child = _placeholder(Icons.broken_image_outlined, l10n.invalidImage);
     } else if (_decodedBytes != null) {
       child = Image.memory(
         _decodedBytes!,
@@ -116,10 +118,10 @@ class _BusPhotoImageState extends State<BusPhotoImage> {
         fit: widget.fit,
         gaplessPlayback: true,
         errorBuilder: (_, __, ___) =>
-            _placeholder(Icons.broken_image_outlined, 'Load error'),
+            _placeholder(Icons.broken_image_outlined, l10n.loadError),
       );
     } else if (!kIsWeb && Platform.environment.containsKey('FLUTTER_TEST')) {
-      child = _placeholder(Icons.directions_bus_rounded, 'Bus Photo');
+      child = _placeholder(Icons.directions_bus_rounded, l10n.busPhoto);
     } else {
       child = Image.network(
         trimmed,
@@ -142,7 +144,7 @@ class _BusPhotoImageState extends State<BusPhotoImage> {
           );
         },
         errorBuilder: (_, __, ___) =>
-            _placeholder(Icons.broken_image_outlined, 'Unable to load'),
+            _placeholder(Icons.broken_image_outlined, l10n.unableToLoad),
       );
     }
 
@@ -159,6 +161,7 @@ class _BusPhotoImageState extends State<BusPhotoImage> {
 /// Opens a shared HD Bus Gallery sheet for passengers & agency operators
 /// with tap-to-zoom InteractiveViewer support.
 void showBusPhotoGallerySheet(BuildContext context, Bus bus) {
+  final l10n = AppL10n.read(context);
   final hasAny = bus.exteriorPhotoUrl.isNotEmpty ||
       bus.interiorPhotoUrl.isNotEmpty ||
       bus.berthPhotoUrls.isNotEmpty;
@@ -182,7 +185,7 @@ void showBusPhotoGallerySheet(BuildContext context, Bus bus) {
             children: [
               Expanded(
                 child: Text(
-                  '${bus.busNumber} • Bus Gallery (બસ ફોટો)',
+                  l10n.busGalleryTitle(bus.busNumber),
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -194,26 +197,26 @@ void showBusPhotoGallerySheet(BuildContext context, Bus bus) {
           ),
           const SizedBox(height: 12),
           if (!hasAny)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
-                child: Text('No photos uploaded for this coach yet.'),
+                child: Text(l10n.noBusPhotosUploaded),
               ),
             ),
           if (bus.exteriorPhotoUrl.isNotEmpty) ...[
-            const Text('Exterior (બહારનો ફોટો)', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(l10n.exteriorPhoto, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             _zoomablePhoto(context, bus.exteriorPhotoUrl, height: 190),
             const SizedBox(height: 16),
           ],
           if (bus.interiorPhotoUrl.isNotEmpty) ...[
-            const Text('Interior / Cleanliness (અંદરનો ફોટો)', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(l10n.interiorPhoto, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             _zoomablePhoto(context, bus.interiorPhotoUrl, height: 190),
             const SizedBox(height: 16),
           ],
           if (bus.berthPhotoUrls.isNotEmpty) ...[
-            const Text('Sleeper Berths / Coach Details', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(l10n.sleeperBerthsPhotos, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             for (final url in bus.berthPhotoUrls)
               Padding(

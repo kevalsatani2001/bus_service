@@ -6,6 +6,7 @@ import 'dart:io' show Platform;
 import 'package:url_launcher/url_launcher.dart';
 import 'printer.dart';
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
@@ -37,6 +38,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _whatsappPhoneController = TextEditingController();
+  final _seatFareController = TextEditingController(text: '700');
   bool _hasSeparateWhatsapp = false;
 
   String? _selectedTripId;
@@ -71,6 +73,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     _nameController.dispose();
     _phoneController.dispose();
     _whatsappPhoneController.dispose();
+    _seatFareController.dispose();
     super.dispose();
   }
 
@@ -231,7 +234,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     return _dedupeStops(stops.where((s) => s.isDropPoint).toList());
   }
 
-  String _tripLabel(Trip trip) {
+  String _tripLabel(Trip trip, AppL10n l10n) {
     final matchedRoute = _routes.where((r) => r.id == trip.routeId).firstOrNull;
     final matchedBus = _buses.where((b) => b.id == trip.busId).firstOrNull;
     final routeName = matchedRoute?.name ??
@@ -241,12 +244,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           _ => trip.routeId,
         };
     final busTag = matchedBus?.busNumber ?? trip.busId;
-    final status = trip.status == TripStatus.live ? 'Live' : trip.status.name;
+    final status = switch (trip.status) {
+      TripStatus.live => l10n.statusLiveChip,
+      TripStatus.scheduled => l10n.statusScheduledChip,
+      TripStatus.completed => l10n.statusDoneChip,
+    };
     final effDt = trip.effectiveDepartureTime();
     final delayMin = trip.effectiveDelayMinutes();
     final dateStr =
         '${effDt.day.toString().padLeft(2, '0')}/${effDt.month.toString().padLeft(2, '0')} ${_formatClockTime(effDt)}';
-    final delayTag = delayMin > 0 ? ' • +${delayMin}m Late' : '';
+    final delayTag = delayMin > 0 ? ' • ${l10n.lateMinsChip(delayMin)}' : '';
     return '$busTag • $routeName ($dateStr • $status$delayTag)';
   }
 
@@ -292,9 +299,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         autofocus: true,
                         onChanged: (v) =>
                             setModalState(() => query = v.trim().toLowerCase()),
-                        decoration: const InputDecoration(
-                          hintText: 'Search village / stop name...',
-                          prefixIcon: Icon(Icons.search, size: 18),
+                        decoration: InputDecoration(
+                          hintText: ctx.l10n.searchStopHint,
+                          prefixIcon: const Icon(Icons.search, size: 18),
                           isDense: true,
                         ),
                       ),
@@ -304,7 +311,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 const Divider(height: 1),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const Center(child: Text('No matching stop on this route'))
+                      ? Center(child: Text(ctx.l10n.noMatchingStopRoute))
                       : ListView.separated(
                           controller: scrollCtrl,
                           itemCount: filtered.length,
@@ -344,23 +351,24 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   }
 
   Future<void> _submitForm() async {
+    final l10n = context.l10n;
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedTripId == null) {
-      _showSnack('Please select a trip');
+      _showSnack(l10n.pleaseSelectTripSnack);
       return;
     }
     if (_selectedSeats.isEmpty) {
-      _showSnack('Please select at least one sleeper seat');
+      _showSnack(l10n.pleaseSelectSeatSnack);
       return;
     }
     if (_selectedBoarding == null) {
-      _showSnack('Please select boarding point');
+      _showSnack(l10n.pleaseSelectBoardingSnack);
       return;
     }
     if (_selectedDrop == null) {
-      _showSnack('Please select drop point');
+      _showSnack(l10n.pleaseSelectDropSnack);
       return;
     }
 
@@ -379,7 +387,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             _selectedSeats.removeAll(conflict);
             _isSubmitting = false;
           });
-          _showSnack('Seat(s) ${conflict.join(', ')} already booked — please pick another berth.');
+          _showSnack(l10n.seatsAlreadyBookedSnack(conflict.join(', ')));
           return;
         }
       }
@@ -408,6 +416,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           ? _formatClockTime(depDt.add(Duration(minutes: boardingStop!.estimatedMinutesFromOrigin!)))
           : depLabel;
 
+      final perSeatFare = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
+      final totalFare = perSeatFare > 0 ? perSeatFare * chosenList.length : 0.0;
+      final now = DateTime.now();
+
       final ticket = Ticket(
         id: ticketId,
         tenantId: widget.tenantId,
@@ -421,7 +433,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         qrHash: ticketId,
         trackingUrl: trackingUrl,
         isScanned: false,
-        bookedAt: DateTime.now(),
+        bookedAt: now,
+        fareAmount: totalFare,
+        modificationHistory: [
+          TicketChangeLog(
+            timestamp: now,
+            action: 'booked',
+            summary:
+                'Booked $bookedSeatLabel${totalFare > 0 ? " (₹${totalFare.toStringAsFixed(0)})" : ""}',
+          ),
+        ],
       );
 
       if (!_isTesting) {
@@ -466,7 +487,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        _showSnack('Failed to book ticket: $e');
+        _showSnack(l10n.failedBookTicketSnack(e));
       }
     }
   }
@@ -490,6 +511,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     String departureTimeLabel = '',
     String boardingTimeLabel = '',
   }) {
+    final l10n = context.l10n;
     final basePrintData = TicketPrintData(
       ticketId: ticketId,
       passengerName: passengerName,
@@ -501,7 +523,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       dropPoint: drop,
       trackingUrl: trackingUrl,
       qrData: trackingUrl,
-      agencyName: widget.agencyName ?? 'Travel Agency',
+      agencyName: widget.agencyName ?? l10n.travelAgencyFallback,
       busNumber: busNumber,
       routeName: routeName,
       departureTimeLabel: departureTimeLabel,
@@ -556,13 +578,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           radius: 18,
                         ),
                         const SizedBox(height: 14),
-                        const Text(
-                          'Ticket Booked Successfully!',
-                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19.5, color: AppDesign.ink, letterSpacing: -0.3),
+                        Text(
+                          l10n.ticketBookedSuccessTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19.5, color: AppDesign.ink, letterSpacing: -0.3),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 4),
-                        AppDesign.statusBadge(label: '$ticketId • E-Pass & PDF Ready', color: _primaryColor),
+                        AppDesign.statusBadge(label: l10n.ticketPassReadyBadge(ticketId), color: _primaryColor),
                         const SizedBox(height: 16),
                         Container(
                           padding: const EdgeInsets.all(14),
@@ -596,12 +618,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           ),
                           child: Column(
                             children: [
-                              _detailRow('Seat', seatNo),
-                              if (busNumber.isNotEmpty) _detailRow('Bus No', busNumber),
-                              if (departureTimeLabel.isNotEmpty) _detailRow('Departure', departureTimeLabel),
-                              _detailRow('Trip', tripId),
-                              _detailRow('Boarding', boardingTimeLabel.isNotEmpty ? '$boarding ($boardingTimeLabel)' : boarding),
-                              _detailRow('Drop', drop),
+                              _detailRow(l10n.seatDetailKey, seatNo),
+                              if (busNumber.isNotEmpty) _detailRow(l10n.busNoDetailKey, busNumber),
+                              if (departureTimeLabel.isNotEmpty) _detailRow(l10n.departureDetailKey, departureTimeLabel),
+                              _detailRow(l10n.tripDetailKey, tripId),
+                              _detailRow(l10n.boardingTabLabel, boardingTimeLabel.isNotEmpty ? '$boarding ($boardingTimeLabel)' : boarding),
+                              _detailRow(l10n.dropTabLabel, drop),
                             ],
                           ),
                         ),
@@ -619,10 +641,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                             children: [
                               Row(
                                 children: [
-                                  const Expanded(
+                                  Expanded(
                                     child: Text(
-                                      'WhatsApp Send Number (મોબાઈલ / અલગ WA)',
-                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF166534)),
+                                      l10n.whatsappSendNumberLabel,
+                                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF166534)),
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
@@ -630,9 +652,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                     const SizedBox(width: 8),
                                     InkWell(
                                       onTap: () => setDialogState(() => waController.text = passengerPhone),
-                                      child: const Text(
-                                        'Reset',
-                                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
+                                      child: Text(
+                                        l10n.resetBtn,
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF15803D)),
                                       ),
                                     ),
                                   ],
@@ -648,7 +670,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                   isDense: true,
                                   filled: true,
                                   fillColor: Colors.white,
-                                  hintText: 'Enter WhatsApp number (if different)',
+                                  hintText: l10n.enterDiffWhatsappHint,
                                   prefixIcon: const Icon(Icons.phone_android_rounded, size: 17, color: Color(0xFF16A34A)),
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
@@ -663,7 +685,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-                                label: const Text('Download / Share PDF', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                                label: Text(l10n.downloadSharePdfBtn, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
                                 onPressed: () => shareTicketPdf(currentPrintData),
                               ),
                             ),
@@ -671,7 +693,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.print_outlined, size: 17),
-                                label: const Text('Print Ticket', style: TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
+                                label: Text(l10n.printTicketBtn, style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
                                 onPressed: () => printTicket(currentPrintData),
                               ),
                             ),
@@ -688,7 +710,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             ),
                             icon: const Icon(Icons.share_rounded, size: 18),
-                            label: const Text('Share to WA', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+                            label: Text(l10n.shareToWaBtn, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
                             onPressed: () => _shareWhatsApp(
                               printData: currentPrintData,
                               phone: waController.text.trim().isNotEmpty
@@ -700,7 +722,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         const SizedBox(height: 8),
                         TextButton(
                           onPressed: () => Navigator.of(dialogCtx).pop(),
-                          child: const Text('Dismiss', style: TextStyle(fontWeight: FontWeight.w800)),
+                          child: Text(l10n.dismiss, style: const TextStyle(fontWeight: FontWeight.w800)),
                         ),
                       ],
                     ),
@@ -739,6 +761,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     required TicketPrintData printData,
     required String phone,
   }) async {
+    final l10n = context.l10n;
     var digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.startsWith('0') && digits.length == 11) {
       digits = digits.substring(1);
@@ -746,19 +769,24 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     if (digits.length == 10) {
       digits = '91$digits';
     }
-    final busInfo = printData.busNumber.isNotEmpty ? '\nબસ નંબર: ${printData.busNumber}' : '';
+    final busInfo = printData.busNumber.isNotEmpty
+        ? '\n${l10n.busNoDetailKey}: ${printData.busNumber}'
+        : '';
     final timeInfo = printData.boardingTimeLabel.isNotEmpty
-        ? '\nબસ આવવાનો સમય: ${printData.boardingTimeLabel}'
+        ? '\n${l10n.departureDetailKey}: ${printData.boardingTimeLabel}'
         : (printData.departureTimeLabel.isNotEmpty
-            ? '\nઉપડવાનો સમય: ${printData.departureTimeLabel}'
+            ? '\n${l10n.departureDetailKey}: ${printData.departureTimeLabel}'
             : '');
-    final message =
-        'નમસ્કાર! તમારો ડિજિટલ ટિકિટ મેમો તૈયાર છે.\n'
-        'ટિકિટ ID: ${printData.ticketId}$busInfo\n'
-        'સીટ નંબર: ${printData.seatNumber} | ટ્રિપ: ${printData.tripId}\n'
-        'બેસવાનું: ${printData.boardingPoint}$timeInfo\n'
-        'ઉતરવાનું: ${printData.dropPoint}\n'
-        'લાઇવ બસ ટ્રેક કરવા અહીં ક્લિક કરો: ${printData.trackingUrl}';
+    final message = l10n.whatsappTicketMemoMsg(
+      ticketId: printData.ticketId,
+      busInfo: busInfo,
+      seatNo: printData.seatNumber,
+      tripId: printData.tripId,
+      boarding: printData.boardingPoint,
+      timeInfo: timeInfo,
+      drop: printData.dropPoint,
+      trackingUrl: printData.trackingUrl,
+    );
 
     final handledDirectPdf = await sharePdfToWhatsApp(
       printData,
@@ -780,14 +808,15 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
     if (!mounted) return;
     if (launched) {
-      _showSnack('Ticket PDF download થઈ ગઈ છે — ખુલેલી WhatsApp ચેટમાં PDF attach કરો.');
+      _showSnack(l10n.pdfDownloadedAttachWaSnack);
     } else {
-      _showSnack('WhatsApp ખોલી શકાયું નહીં — "Download / Share PDF" બટન વાપરી PDF શેર કરો.');
+      _showSnack(l10n.couldNotOpenWaPdfSnack);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final activeTrip = _selectedTrip;
     final hasRoute = _selectedTripId != null && _activeRoute != null;
     final boardingStops = hasRoute ? _computeBoardingStops(_activeRoute) : const <RouteStop>[];
@@ -812,14 +841,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             menuMaxHeight: 360,
             decoration: premiumInputDecoration(
               context,
-              label: 'Select Scheduled Trip Route',
+              label: l10n.selectScheduledTripRouteLabel,
               prefixIcon: Icons.route_outlined,
               accent: _primaryColor,
             ),
             items: _trips
                 .map((t) => DropdownMenuItem(
                       value: t.id,
-                      child: Text(_tripLabel(t), overflow: TextOverflow.ellipsis),
+                      child: Text(_tripLabel(t, l10n), overflow: TextOverflow.ellipsis),
                     ))
                 .toList(),
             onChanged: (value) {
@@ -837,7 +866,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         SizedBox(
           height: 54,
           child: IconButton(
-            tooltip: 'Refresh Trips & Routes',
+            tooltip: l10n.refreshTripsRoutesTooltip,
             style: IconButton.styleFrom(
               backgroundColor: _primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -857,12 +886,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           isExpanded: true,
           menuMaxHeight: 360,
           hint: Text(
-            hasRoute ? 'Choose boarding stop' : 'Select trip route above first',
+            hasRoute
+                ? l10n.chooseBoardingStopHint
+                : l10n.selectTripRouteAboveFirstHint,
             overflow: TextOverflow.ellipsis,
           ),
           decoration: premiumInputDecoration(
             context,
-            label: 'Boarding Point (બેસવાનું)',
+            label: l10n.boardingPointLabel,
             prefixIcon: Icons.location_on_outlined,
             accent: _primaryColor,
           ),
@@ -894,10 +925,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             child: TextButton.icon(
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               icon: const Icon(Icons.search, size: 15),
-              label: Text('Search (${boardingStops.length} stops)',
+              label: Text(l10n.searchStopsCountBtn(boardingStops.length),
                   style: const TextStyle(fontSize: 11.5)),
               onPressed: () => _openStopSearchModal(
-                title: 'Search Boarding Stop (બેસવાનું)',
+                title: l10n.searchBoardingStopTitle,
                 stops: boardingStops,
                 trip: activeTrip,
                 onSelected: (v) {
@@ -925,15 +956,15 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           menuMaxHeight: 360,
           hint: Text(
             !hasRoute
-                ? 'Select trip route above first'
+                ? l10n.selectTripRouteAboveFirstHint
                 : (safeBoarding == null
-                    ? 'Choose drop stop'
-                    : 'Stops after $safeBoarding'),
+                    ? l10n.chooseDropStopHint
+                    : l10n.stopsAfterHint(safeBoarding)),
             overflow: TextOverflow.ellipsis,
           ),
           decoration: premiumInputDecoration(
             context,
-            label: 'Drop Point (ઉતરવાનું ગામ)',
+            label: l10n.dropPointLabel,
             prefixIcon: Icons.flag_outlined,
             accent: _primaryColor,
           ),
@@ -954,10 +985,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             child: TextButton.icon(
               style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
               icon: const Icon(Icons.search, size: 15),
-              label: Text('Search (${dropStops.length} stops)',
+              label: Text(l10n.searchStopsCountBtn(dropStops.length),
                   style: const TextStyle(fontSize: 11.5)),
               onPressed: () => _openStopSearchModal(
-                title: 'Search Drop Stop (ઉતરવાનું ગામ)',
+                title: l10n.searchDropStopTitle,
                 stops: dropStops,
                 trip: activeTrip,
                 onSelected: (v) => setState(() => _selectedDrop = v),
@@ -971,11 +1002,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       controller: _nameController,
       decoration: premiumInputDecoration(
         context,
-        label: 'Passenger Name (પેસેન્જર નામ)',
+        label: l10n.passengerNameLabel,
         prefixIcon: Icons.person_outline,
         accent: _primaryColor,
       ),
-      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter passenger name' : null,
+      validator: (v) =>
+          (v == null || v.trim().isEmpty) ? l10n.enterPassengerNameError : null,
     );
 
     final phoneField = TextFormField(
@@ -983,13 +1015,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       keyboardType: TextInputType.phone,
       decoration: premiumInputDecoration(
         context,
-        label: 'Phone Number (મોબાઇલ)',
+        label: l10n.phoneNumberLabel,
         prefixIcon: Icons.phone_outlined,
         accent: _primaryColor,
       ),
       validator: (v) {
-        if (v == null || v.trim().isEmpty) return 'Please enter phone number';
-        if (v.trim().length < 8) return 'Enter a valid phone number';
+        if (v == null || v.trim().isEmpty) return l10n.enterPhoneNumberError;
+        if (v.trim().length < 8) return l10n.enterValidPhoneError;
         return null;
       },
     );
@@ -1001,7 +1033,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         final isCompact = isTwoColumnStudio || constraints.maxWidth < 560;
 
         final submitBtn = AppDesign.primaryButton(
-          label: 'Confirm Seat & Book Ticket',
+          label: l10n.confirmSeatBookTicketBtn,
           color: _primaryColor,
           icon: Icons.confirmation_number_rounded,
           loading: _isSubmitting,
@@ -1018,11 +1050,17 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                   final isSeater = matchedBus?.layoutType == BusLayoutType.seater;
                   final deckCapacity =
                       (matchedBus != null && matchedBus.totalSeats > 0)
-                          ? (matchedBus.totalSeats ~/ 2).clamp(12, 24)
-                          : 15;
+                          ? (matchedBus.totalSeats ~/ 2).clamp(
+                              Bus.minSleeperSeats ~/ 2,
+                              Bus.maxSleeperSeats ~/ 2,
+                            )
+                          : 18;
                   final seaterTotal =
                       (matchedBus != null && matchedBus.totalSeats > 0)
-                          ? matchedBus.totalSeats.clamp(16, 60)
+                          ? matchedBus.totalSeats.clamp(
+                              Bus.minSeaterSeats,
+                              Bus.maxSeaterSeats,
+                            )
                           : 40;
                   final orderedSelected = _sortedSelectedSeats();
                   final totalCapacity = isSeater ? seaterTotal : deckCapacity * 2;
@@ -1035,8 +1073,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     children: [
                       Text(
                         isSeater
-                            ? 'Select Seat from 2x2 Seater Coach'
-                            : 'Select Seat from Layout Berth (2x1 Sleeper)',
+                            ? l10n.selectSeatFrom2x2Seater
+                            : l10n.selectSeatFrom2x1Sleeper,
                         style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -1058,9 +1096,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    matchedBus != null
-                                        ? '${matchedBus.busNumber} • $remainingSeats/$totalCapacity Seats Free'
-                                        : '$remainingSeats/$totalCapacity Seats Free',
+                                    l10n.seatsFreeBanner(
+                                      matchedBus?.busNumber,
+                                      remainingSeats,
+                                      totalCapacity,
+                                    ),
                                     style: TextStyle(
                                         color: AppDesign.inkMutedOf(context),
                                         fontSize: 13,
@@ -1085,8 +1125,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                   ),
                                   child: Text(
                                     orderedSelected.isEmpty
-                                        ? 'None Selected'
-                                        : '${orderedSelected.length} Seat${orderedSelected.length > 1 ? "s" : ""}: ${orderedSelected.join(", ")}',
+                                        ? l10n.noneSelected
+                                        : l10n.selectedSeatsCount(
+                                            orderedSelected.length,
+                                            orderedSelected.join(', '),
+                                          ),
                                     style: TextStyle(
                                       color: orderedSelected.isNotEmpty
                                           ? _primaryColor
@@ -1122,8 +1165,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                       ),
                                       onPressed: () =>
                                           setState(() => _selectedSeats.clear()),
-                                      child: const Text('Clear all',
-                                          style: TextStyle(fontSize: 11.5)),
+                                      child: Text(l10n.clearAllBtn,
+                                          style: const TextStyle(fontSize: 11.5)),
                                     ),
                                 ],
                               ),
@@ -1139,6 +1182,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                   matchedBus?.layoutType ?? BusLayoutType.sleeper,
                               totalSeaterSeats: seaterTotal,
                               multiSelect: true,
+                              showBothDecksOnWide: true,
                               themeColor: _primaryColor,
                               onSeatSelected: (seatLabel) {
                                 setState(() {
@@ -1163,7 +1207,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           children: [
               // Step 1: Select Bus & Scheduled Trip Route FIRST
               PremiumFormSection(
-                title: 'Trip & Route',
+                title: l10n.tripAndRouteSection,
                 icon: Icons.route_rounded,
                 accent: _primaryColor,
                 children: [
@@ -1193,7 +1237,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'પહેલા ઉપરથી Bus & Scheduled Trip Route પસંદ કરો — તે રૂટ મુજબ જ Boarding અને Drop સ્ટોપ ખુલશે.',
+                              l10n.selectRouteAboveInfo,
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -1234,9 +1278,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                             ],
                           ),
                           Text(
-                            '• ${boardingStops.length} Boarding / ${dropStops.length} Drop stops'
-                            '${_activeRoute!.totalDistanceKm != null ? ' • ${_activeRoute!.totalDistanceKm!.toStringAsFixed(0)} km' : ''}'
-                            '${_activeRoute!.estimatedDurationMinutes != null ? ' • ~${RouteDiscoveryService.formatDuration(_activeRoute!.estimatedDurationMinutes!)}' : ''}',
+                            l10n.stopsKmSummary(
+                              boardingStops.length,
+                              dropStops.length,
+                              _activeRoute!.totalDistanceKm != null
+                                  ? ' • ${_activeRoute!.totalDistanceKm!.toStringAsFixed(0)} km'
+                                  : '',
+                              _activeRoute!.estimatedDurationMinutes != null
+                                  ? ' • ~${RouteDiscoveryService.formatDuration(_activeRoute!.estimatedDurationMinutes!)}'
+                                  : '',
+                            ),
                             style: TextStyle(
                               fontSize: 11.5,
                               color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
@@ -1267,7 +1318,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'બસ +${activeTrip.effectiveDelayMinutes()} min મોડી છે (Scheduled: ${_formatClockTime(activeTrip.startDateTime)} → Actual: ${_formatClockTime(activeTrip.effectiveDepartureTime())}) — બધા સ્ટોપનો સમય અપડેટ કરેલ છે.',
+                              l10n.busLateBookingBanner(
+                                activeTrip.effectiveDelayMinutes(),
+                                _formatClockTime(activeTrip.startDateTime),
+                                _formatClockTime(activeTrip.effectiveDepartureTime()),
+                              ),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w600,
@@ -1308,9 +1363,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     border: Border.all(color: Colors.green.shade200),
                   ),
                   child: Text(
-                    'Journey: ${selectedBoardingStop.name} → ${selectedDropStop.name}'
-                    '${(selectedBoardingStop.distanceFromOriginKm != null && selectedDropStop.distanceFromOriginKm != null) ? ' (${(selectedDropStop.distanceFromOriginKm! - selectedBoardingStop.distanceFromOriginKm!).abs().toStringAsFixed(0)} km)' : ''}'
-                    '${(selectedBoardingStop.estimatedMinutesFromOrigin != null && selectedDropStop.estimatedMinutesFromOrigin != null) ? ' • ~${RouteDiscoveryService.formatDuration((selectedDropStop.estimatedMinutesFromOrigin! - selectedBoardingStop.estimatedMinutesFromOrigin!).abs())}' : ''}',
+                    l10n.journeyDistanceSummary(
+                      selectedBoardingStop.name,
+                      selectedDropStop.name,
+                      (selectedBoardingStop.distanceFromOriginKm != null && selectedDropStop.distanceFromOriginKm != null)
+                          ? ' (${(selectedBoardingStop.distanceFromOriginKm! - selectedBoardingStop.distanceFromOriginKm!).abs().toStringAsFixed(0)} km)'
+                          : '',
+                      (selectedBoardingStop.estimatedMinutesFromOrigin != null && selectedDropStop.estimatedMinutesFromOrigin != null)
+                          ? ' • ~${RouteDiscoveryService.formatDuration((selectedDropStop.estimatedMinutesFromOrigin! - selectedBoardingStop.estimatedMinutesFromOrigin!).abs())}'
+                          : '',
+                    ),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1335,6 +1397,49 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     Expanded(child: phoneField),
                   ],
                 ),
+              const SizedBox(height: 12),
+              Builder(builder: (context) {
+                final perSeat =
+                    double.tryParse(_seatFareController.text.trim()) ?? 0;
+                final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
+                final computedTotal = perSeat * count;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _seatFareController,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.perSeatFareLabel,
+                          prefixIcon: Icons.currency_rupee_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: _primaryColor.withValues(alpha: 0.25)),
+                      ),
+                      child: Text(
+                        l10n.totalFarePill(computedTotal),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          color: _primaryColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }),
               const SizedBox(height: 10),
               InkWell(
                 borderRadius: BorderRadius.circular(10),
@@ -1350,7 +1455,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     ),
                     Flexible(
                       child: Text(
-                        'Different WhatsApp Number? (કોલિંગ નંબર WhatsApp માં ન હોય તો અલગ નંબર નાખો)',
+                        l10n.differentWhatsappQuestion,
                         style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMuted),
                       ),
                     ),
@@ -1364,14 +1469,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                   keyboardType: TextInputType.phone,
                   decoration: premiumInputDecoration(
                     context,
-                    label: 'Alternate WhatsApp Number (અલગ WhatsApp નંબર)',
+                    label: l10n.alternateWhatsappLabel,
                     prefixIcon: Icons.chat_outlined,
                     accent: const Color(0xFF16A34A),
                   ),
                   validator: (v) {
                     if (!_hasSeparateWhatsapp) return null;
-                    if (v == null || v.trim().isEmpty) return 'Enter alternate WhatsApp number';
-                    if (v.trim().length < 8) return 'Enter a valid WhatsApp number';
+                    if (v == null || v.trim().isEmpty) return l10n.enterAlternateWhatsappError;
+                    if (v.trim().length < 8) return l10n.enterValidWhatsappError;
                     return null;
                   },
                 ),
@@ -1398,7 +1503,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     ),
                     const SizedBox(width: 24),
                     Expanded(
-                      flex: 5,
+                      flex: constraints.maxWidth >= 1060 ? 7 : 5,
                       child: seatSelectorSection!,
                     ),
                   ],

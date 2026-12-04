@@ -5,6 +5,7 @@ import 'package:bus_service/web_panels/agency_dashboard/widgets/agency_overview_
 import 'package:bus_service/web_panels/agency_dashboard/widgets/bus_photo_uploader.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/core/models/models.dart';
@@ -12,9 +13,9 @@ import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/premium_form_dialog.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
-import 'package:bus_service/web_panels/agency_dashboard/widgets/bus_photo_uploader.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/live_fleet_tab.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/morning_memo_tab.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/route_builder_sheet.dart';
@@ -51,6 +52,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   final _profilePhoneCtrl = TextEditingController();
   final _profileLicenseCtrl = TextEditingController();
   final _profileLogoUrlCtrl = TextEditingController();
+  final _policy24PlusCtrl = TextEditingController();
+  final _policy12To24Ctrl = TextEditingController();
+  final _policy4To12Ctrl = TextEditingController();
+  final _policyUnder4Ctrl = TextEditingController();
+  final _policyReschedFeeCtrl = TextEditingController();
+  final _policyMinHoursCtrl = TextEditingController();
+  bool _allowPassengerRequests = true;
   String _profileColorHex = '#3F51B5';
   bool _profileInitialized = false;
 
@@ -69,17 +77,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     return widget.themeColor ?? Colors.indigo;
   }
 
-  final List<Map<String, dynamic>> _navItems = [
-    {'title': 'Overview/Stats', 'icon': Icons.analytics_outlined},
-    {'title': 'Live GPS Fleet', 'icon': Icons.radar_rounded},
-    {'title': 'Buses', 'icon': Icons.directions_bus_outlined},
-    {'title': 'Routes', 'icon': Icons.alt_route_outlined},
-    {'title': 'Trips', 'icon': Icons.route_outlined},
-    {'title': 'Book Ticket / Generate QR', 'icon': Icons.qr_code_outlined},
-    {'title': 'Trip Memo / Bookings', 'icon': Icons.fact_check_outlined},
-    {'title': 'Drivers', 'icon': Icons.people_outline},
-    {'title': 'Agency Profile', 'icon': Icons.settings_outlined},
-  ];
+  List<Map<String, dynamic>> _navItems(AppL10n l10n) => [
+        {'title': l10n.navOverviewStats, 'icon': Icons.analytics_outlined},
+        {'title': l10n.navLiveGpsFleet, 'icon': Icons.radar_rounded},
+        {'title': l10n.navBuses, 'icon': Icons.directions_bus_outlined},
+        {'title': l10n.navRoutes, 'icon': Icons.alt_route_outlined},
+        {'title': l10n.navTrips, 'icon': Icons.route_outlined},
+        {'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
+        {'title': l10n.navTripMemoBookings, 'icon': Icons.fact_check_outlined},
+        {'title': l10n.driversTab, 'icon': Icons.people_outline},
+        {'title': l10n.navAgencyProfile, 'icon': Icons.settings_outlined},
+      ];
 
   @override
   void initState() {
@@ -95,6 +103,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _profilePhoneCtrl.dispose();
     _profileLicenseCtrl.dispose();
     _profileLogoUrlCtrl.dispose();
+    _policy24PlusCtrl.dispose();
+    _policy12To24Ctrl.dispose();
+    _policy4To12Ctrl.dispose();
+    _policyUnder4Ctrl.dispose();
+    _policyReschedFeeCtrl.dispose();
+    _policyMinHoursCtrl.dispose();
     super.dispose();
   }
 
@@ -141,6 +155,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _profileLicenseCtrl.text = _agencyTenant!.businessLicenseNo ?? '';
     _profileLogoUrlCtrl.text = _agencyTenant!.logoUrl ?? '';
     _profileColorHex = _agencyTenant!.themeColorHex;
+    final p = _agencyTenant!.cancellationPolicy;
+    _policy24PlusCtrl.text = '${p.hours24PlusFeePct}';
+    _policy12To24Ctrl.text = '${p.hours12To24FeePct}';
+    _policy4To12Ctrl.text = '${p.hours4To12FeePct}';
+    _policyUnder4Ctrl.text = '${p.under4HoursFeePct}';
+    _policyReschedFeeCtrl.text = p.rescheduleFee.toStringAsFixed(0);
+    _policyMinHoursCtrl.text = '${p.minRescheduleHours}';
+    _allowPassengerRequests = p.allowPassengerRequests;
     _profileInitialized = true;
   }
 
@@ -163,6 +185,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final navItems = _navItems(l10n);
     final bool isMobileOrTablet = MediaQuery.of(context).size.width < 900;
 
     return Scaffold(
@@ -175,20 +199,21 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 ),
               ),
               title: Text(
-                '${_navItems[_activeTabIndex]['title']}',
+                '${navItems[_activeTabIndex]['title']}',
                 overflow: TextOverflow.ellipsis,
               ),
               backgroundColor: AppDesign.obsidian,
               foregroundColor: Colors.white,
               elevation: 0,
               actions: [
+                const LanguageSwitchButton(onDarkSurface: true, compact: true),
                 const ThemeModeButton(onDarkSurface: true, compact: true),
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded),
                   onPressed: () => _loadData(forceRefresh: true),
-                  tooltip: 'Refresh',
+                  tooltip: l10n.refresh,
                 ),
-                IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: 'Logout'),
+                IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: l10n.logout),
               ],
             )
           : null,
@@ -199,49 +224,49 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               children: [
                 if (!isMobileOrTablet) _buildSidebar(),
                 Expanded(
-                  child: Container(
-                    color: AppDesign.canvasOf(context),
-                    padding: EdgeInsets.all(isMobileOrTablet ? 14.0 : 24.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!isMobileOrTablet) ...[
-                          _buildDesktopHeader(),
-                          const SizedBox(height: 24),
-                        ],
-                        Expanded(
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: _activeTabIndex == 1
-                                    ? 1400
-                                    : (_activeTabIndex == 8 ? 820 : 1240),
-                              ),
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 260),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
-                                transitionBuilder: (child, anim) => FadeTransition(
-                                  opacity: anim,
-                                  child: SlideTransition(
-                                    position: Tween<Offset>(
-                                      begin: const Offset(0, 0.025),
-                                      end: Offset.zero,
-                                    ).animate(anim),
-                                    child: child,
+                  child: AppDesign.ambientBackdrop(
+                    context,
+                    accent: _primaryColor,
+                    child: Padding(
+                      padding: EdgeInsets.all(isMobileOrTablet ? 14.0 : 24.0),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1600),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (!isMobileOrTablet) ...[
+                                _buildDesktopHeader(),
+                                const SizedBox(height: 20),
+                              ],
+                              Expanded(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 260),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, anim) => FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.025),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                                  child: KeyedSubtree(
+                                    key: ValueKey('agency_tab_$_activeTabIndex'),
+                                    child: _buildActiveTabContent(),
                                   ),
                                 ),
-                                child: KeyedSubtree(
-                                  key: ValueKey('agency_tab_$_activeTabIndex'),
-                                  child: _buildActiveTabContent(),
-                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                ),
                 ),
               ],
             ),
@@ -249,7 +274,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildDesktopHeader() {
-    String userName = 'Agency User';
+    final l10n = context.l10n;
+    final navItems = _navItems(l10n);
+    String userName = l10n.agencyUserFallback;
     try {
       final name = context.watch<AuthBloc>().state.userName;
       if (name != null) userName = name;
@@ -265,7 +292,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _navItems[_activeTabIndex]['title'] as String,
+                  navItems[_activeTabIndex]['title'] as String,
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
@@ -275,7 +302,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Welcome back! Here is a summary of your agency metrics.',
+                  l10n.agencyWelcomeSummary,
                   style: TextStyle(fontSize: 13, color: AppDesign.inkMutedOf(context)),
                 ),
               ],
@@ -284,6 +311,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              const LanguageSwitchButton(),
+              const SizedBox(width: 8),
               const ThemeModeButton(),
               const SizedBox(width: 10),
               AppDesign.statusBadge(
@@ -295,9 +324,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               IconButton(
                 icon: const Icon(Icons.refresh),
                 onPressed: () => _loadData(forceRefresh: true),
-                tooltip: 'Refresh',
+                tooltip: l10n.refresh,
               ),
-              IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: 'Logout'),
+              IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: l10n.logout),
             ],
           ),
         ],
@@ -306,31 +335,31 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildSidebar() {
+    final l10n = context.l10n;
+    final navItems = _navItems(l10n);
+    final compactDesktop = MediaQuery.sizeOf(context).width < 1140;
     return Material(
       color: AppDesign.sidebarDark,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        width: _isSidebarCollapsed ? 80 : 254,
+        width: _isSidebarCollapsed ? 80 : (compactDesktop ? 222 : 254),
         child: Column(
           children: [
             Container(
               padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      gradient: AppDesign.heroGradient(_primaryColor),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.directions_bus, color: Colors.white, size: 22),
+                  AppDesign.brandLogoBadge(
+                    size: 40,
+                    radius: 12,
+                    accent: _primaryColor,
                   ),
                   if (!_isSidebarCollapsed) ...[
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'AgencyPortal',
-                        style: TextStyle(
+                        l10n.agencyPortalTitle,
+                        style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 17,
                           color: Colors.white,
@@ -346,9 +375,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             Expanded(
               child: ListView.builder(
                 padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-                itemCount: _navItems.length,
+                itemCount: navItems.length,
                 itemBuilder: (context, index) {
-                  final item = _navItems[index];
+                  final item = navItems[index];
                   final isSelected = _activeTabIndex == index;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
@@ -397,7 +426,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               leading: Icon(_isSidebarCollapsed ? Icons.keyboard_double_arrow_right : Icons.keyboard_double_arrow_left),
               title: _isSidebarCollapsed
                   ? null
-                  : const Text('Collapse Sidebar', style: TextStyle(fontSize: 13)),
+                  : Text(l10n.collapseSidebar, style: const TextStyle(fontSize: 13)),
               onTap: () => setState(() => _isSidebarCollapsed = !_isSidebarCollapsed),
             ),
           ],
@@ -407,6 +436,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildDrawer() {
+    final l10n = context.l10n;
+    final navItems = _navItems(l10n);
     return Drawer(
       child: Column(
         children: [
@@ -420,23 +451,21 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppDesign.glowingIconBox(
-                  icon: Icons.directions_bus_rounded,
-                  color: _primaryColor,
-                  size: 46,
-                  iconSize: 24,
+                AppDesign.brandLogoBadge(
+                  size: 48,
                   radius: 14,
+                  accent: _primaryColor,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  _agencyTenant?.name ?? 'AgencyPortal',
+                  _agencyTenant?.name ?? l10n.agencyPortalTitle,
                   style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19, letterSpacing: -0.3),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Booking & Fleet Management',
+                  l10n.bookingAndFleetMgmt,
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
                 ),
               ],
@@ -445,9 +474,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-              itemCount: _navItems.length,
+              itemCount: navItems.length,
               itemBuilder: (context, index) {
-                final item = _navItems[index];
+                final item = navItems[index];
                 return ListTile(
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   selected: _activeTabIndex == index,
@@ -493,13 +522,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       case 6:
         return MorningMemoTab(
           tenantId: _tenantId,
-          agencyName: _agencyTenant?.name ?? 'Travel Agency',
+          agencyName: _agencyTenant?.name ?? context.l10n.travelAgencyFallback,
           trips: _trips,
           buses: _buses,
           routes: _routes,
           staff: _staff,
           primaryColor: _primaryColor,
           initialTripId: _focusedMemoTripId,
+          policy: _agencyTenant?.cancellationPolicy ?? const CancellationPolicy(),
           onBookingsChanged: () => _loadData(forceRefresh: true),
         );
       case 7:
@@ -513,7 +543,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildOverviewTab() {
     return AgencyOverviewTab(
-      agencyName: _agencyTenant?.name ?? 'Travel Agency',
+      agencyName: _agencyTenant?.name ?? context.l10n.travelAgencyFallback,
       primaryColor: _primaryColor,
       buses: _buses,
       trips: _trips,
@@ -525,26 +555,30 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildBusesTab() {
+    final l10n = context.l10n;
     final sleeperCount = _buses.where((b) => b.layoutType == BusLayoutType.sleeper).length;
     final seaterCount = _buses.length - sleeperCount;
 
     return Container(
+      width: double.infinity,
       decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Bus Fleet Management',
+                    l10n.busFleetManagement,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 20,
@@ -557,9 +591,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      AppDesign.statusBadge(label: '${_buses.length} Total Coaches', color: _primaryColor),
-                      AppDesign.statusBadge(label: '$sleeperCount Sleeper', color: AppDesign.inkMutedOf(context)),
-                      AppDesign.statusBadge(label: '$seaterCount Seater', color: AppDesign.inkMutedOf(context)),
+                      AppDesign.statusBadge(label: l10n.totalCoachesBadge(_buses.length), color: _primaryColor),
+                      AppDesign.statusBadge(label: l10n.sleeperCountBadge(sleeperCount), color: AppDesign.inkMutedOf(context)),
+                      AppDesign.statusBadge(label: l10n.seaterCountBadge(seaterCount), color: AppDesign.inkMutedOf(context)),
                     ],
                   ),
                 ],
@@ -570,10 +604,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   foregroundColor: Colors.white,
                 ),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Add New Bus'),
+                label: Text(l10n.addNewBus),
                 onPressed: _showAddBusDialog,
               ),
             ],
+          ),
           ),
           const SizedBox(height: 18),
           Expanded(
@@ -584,15 +619,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.directions_bus_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        const Text('No buses added yet', style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(l10n.noBusesAddedYet, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
                       ],
                     ),
                   )
                 : LayoutBuilder(
                     builder: (context, constraints) {
-                      final cols = constraints.maxWidth >= 900
+                      final cols = constraints.maxWidth >= 1100
                           ? 3
-                          : (constraints.maxWidth >= 560 ? 2 : 1);
+                          : (constraints.maxWidth >= 680 ? 2 : 1);
                       final spacing = 14.0;
                       final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
                       return SingleChildScrollView(
@@ -656,12 +691,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               AppDesign.statusBadge(
-                                                label: 'READY',
+                                                label: l10n.readyBadge,
                                                 color: AppDesign.emerald,
                                                 showDot: true,
                                               ),
                                               IconButton(
-                                                tooltip: 'Edit Bus',
+                                                tooltip: l10n.editBusTooltip,
                                                 visualDensity: VisualDensity.compact,
                                                 constraints: const BoxConstraints(),
                                                 padding: const EdgeInsets.all(6),
@@ -669,7 +704,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 onPressed: () => _showAddBusDialog(initialBus: bus),
                                               ),
                                               IconButton(
-                                                tooltip: 'Delete Bus',
+                                                tooltip: l10n.deleteBusTooltip,
                                                 visualDensity: VisualDensity.compact,
                                                 constraints: const BoxConstraints(),
                                                 padding: const EdgeInsets.all(6),
@@ -678,14 +713,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 final confirm = await showDialog<bool>(
                                                   context: context,
                                                   builder: (ctx) => AlertDialog(
-                                                    title: const Text('Delete Bus?'),
-                                                    content: Text('Delete ${bus.busNumber} from fleet?'),
+                                                    title: Text(l10n.deleteBusTitle),
+                                                    content: Text(l10n.deleteBusBody(bus.busNumber)),
                                                     actions: [
-                                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
                                                       ElevatedButton(
                                                         style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
                                                         onPressed: () => Navigator.pop(ctx, true),
-                                                        child: const Text('Delete'),
+                                                        child: Text(l10n.delete),
                                                       ),
                                                     ],
                                                   ),
@@ -710,7 +745,70 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                           ...bus.berthPhotoUrls.where((u) => u.isNotEmpty),
                                         ];
                                         if (allPhotos.isEmpty) {
-                                          return const SizedBox.shrink();
+                                          return Padding(
+                                            padding: const EdgeInsets.only(bottom: 12),
+                                            child: InkWell(
+                                              borderRadius: BorderRadius.circular(14),
+                                              onTap: () => _showAddBusDialog(initialBus: bus),
+                                              child: ClipRRect(
+                                                borderRadius: BorderRadius.circular(14),
+                                                child: SizedBox(
+                                                  height: 108,
+                                                  width: double.infinity,
+                                                  child: Stack(
+                                                    fit: StackFit.expand,
+                                                    children: [
+                                                      Image.asset(
+                                                        AppDesign.coachArtworkPath(context),
+                                                        fit: BoxFit.cover,
+                                                        errorBuilder: (_, __, ___) => Container(
+                                                          color: AppDesign.obsidian,
+                                                        ),
+                                                      ),
+                                                      DecoratedBox(
+                                                        decoration: BoxDecoration(
+                                                          gradient: LinearGradient(
+                                                            begin: Alignment.bottomCenter,
+                                                            end: Alignment.topCenter,
+                                                            colors: [
+                                                              AppDesign.obsidian.withValues(alpha: 0.78),
+                                                              Colors.transparent,
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      Positioned(
+                                                        right: 8,
+                                                        bottom: 8,
+                                                        child: Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                          decoration: BoxDecoration(
+                                                            color: AppDesign.obsidian.withValues(alpha: 0.80),
+                                                            borderRadius: BorderRadius.circular(8),
+                                                          ),
+                                                          child: Row(
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              const Icon(Icons.add_a_photo_outlined, size: 12, color: Colors.white),
+                                                              const SizedBox(width: 4),
+                                                              Text(
+                                                                l10n.addHdPhotosBtn,
+                                                                style: const TextStyle(
+                                                                  color: Colors.white,
+                                                                  fontSize: 10.5,
+                                                                  fontWeight: FontWeight.w700,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          );
                                         }
                                         return Padding(
                                           padding: const EdgeInsets.only(bottom: 12),
@@ -740,7 +838,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                         const Icon(Icons.photo_library_outlined, size: 12, color: Colors.white),
                                                         const SizedBox(width: 4),
                                                         Text(
-                                                          '${allPhotos.length} HD Photo${allPhotos.length > 1 ? "s" : ""}',
+                                                          l10n.hdPhotosCountBadge(allPhotos.length),
                                                           style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
                                                         ),
                                                       ],
@@ -775,7 +873,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  isSleeper ? 'Sleeper (2x1)' : 'Seater (2x2)',
+                                                  isSleeper ? l10n.sleeper2x1 : l10n.seater2x2,
                                                   style: TextStyle(
                                                     fontWeight: FontWeight.w800,
                                                     fontSize: 14,
@@ -784,7 +882,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 ),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                  '${bus.totalSeats} seats • Verified Coach',
+                                                  l10n.seatsVerifiedCoach(bus.totalSeats),
                                                   style: TextStyle(
                                                     color: AppDesign.inkMutedOf(context),
                                                     fontSize: 11.5,
@@ -803,7 +901,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                       children: [
                                         Flexible(
                                           child: Text(
-                                            'Fleet ID: ${bus.id}',
+                                            l10n.fleetIdLabel(bus.id),
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: AppDesign.inkMutedOf(context),
@@ -817,7 +915,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                           borderRadius: BorderRadius.circular(8),
                                           onTap: () => setState(() => _activeTabIndex = 5),
                                           child: Text(
-                                            'Book Seat →',
+                                            l10n.bookSeatArrow,
                                             style: TextStyle(
                                               color: _primaryColor,
                                               fontSize: 12,
@@ -843,36 +941,41 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildRoutesTab() {
+    final l10n = context.l10n;
     return Container(
+      width: double.infinity,
       decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(
-                'Bus Routes & Auto-Detected Stops',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: AppDesign.inkOf(context)),
-              ),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _primaryColor,
-                  foregroundColor: Colors.white,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  l10n.busRoutesAutoStops,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: AppDesign.inkOf(context)),
                 ),
-                icon: const Icon(Icons.add_road_rounded),
-                label: const Text('Create Route with Map'),
-                onPressed: () => _openRouteBuilder(),
-              ),
-            ],
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.add_road_rounded),
+                  label: Text(l10n.createRouteWithMap),
+                  onPressed: () => _openRouteBuilder(),
+                ),
+              ],
+            ),
           ),
             const SizedBox(height: 6),
             Text(
-              'Define routes for your buses (e.g. Surat → Dhari). Stops, highway path & stop-by-stop travel timings auto-detect from OpenStreetMap.',
+              l10n.routesTabDesc,
               style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
             ),
             const SizedBox(height: 16),
@@ -880,33 +983,40 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               child: _routes.isEmpty
                   ? Center(
                       child: Text(
-                        'No routes defined yet. Tap "Create Route with Map" to add one.',
+                        l10n.noRoutesDefinedYet,
                         style: TextStyle(color: Colors.grey.shade500),
                       ),
                     )
-                  : ListView.separated(
-                      itemCount: _routes.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (context, idx) {
-                        final route = _routes[idx];
-                        final isSeed = route.id == 'RT001' ||
-                            route.id == 'SURAT_RIRAMPUR';
-                        final boardingCount =
-                            route.stops.where((s) => s.isBoardingPoint).length;
-                        final dropCount =
-                            route.stops.where((s) => s.isDropPoint).length;
-                        final dist = route.totalDistanceKm;
-                        final dur = route.estimatedDurationMinutes ??
-                            (route.stops.isNotEmpty
-                                ? route.stops.last.estimatedMinutesFromOrigin
-                                : null);
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final cols = constraints.maxWidth >= 820 ? 2 : 1;
+                        const spacing = 14.0;
+                        final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                        return SingleChildScrollView(
+                          child: Wrap(
+                            spacing: spacing,
+                            runSpacing: spacing,
+                            children: _routes.map((route) {
+                              final isSeed = route.id == 'RT001' ||
+                                  route.id == 'SURAT_RIRAMPUR';
+                              final boardingCount =
+                                  route.stops.where((s) => s.isBoardingPoint).length;
+                              final dropCount =
+                                  route.stops.where((s) => s.isDropPoint).length;
+                              final dist = route.totalDistanceKm;
+                              final dur = route.estimatedDurationMinutes ??
+                                  (route.stops.isNotEmpty
+                                      ? route.stops.last.estimatedMinutesFromOrigin
+                                      : null);
 
-                        return Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: AppDesign.cardDecorationOf(context, radius: 18, shadowColor: _primaryColor),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                              return SizedBox(
+                                width: cardWidth,
+                                child: Container(
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: AppDesign.cardDecorationOf(context, radius: 18, shadowColor: _primaryColor),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
                               Row(
                                 children: [
                                   AppDesign.iconBadge(
@@ -939,7 +1049,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               color: _primaryColor,
                                             ),
                                             AppDesign.statusBadge(
-                                              label: '${route.stops.length} stops ($boardingCount↑ $dropCount↓)',
+                                              label: l10n.stopsUpDownBadge(route.stops.length, boardingCount, dropCount),
                                               color: Colors.teal.shade700,
                                             ),
                                             if (dist != null)
@@ -958,7 +1068,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: 'Edit Route & Map Stops',
+                                    tooltip: l10n.editRouteMapTooltip,
                                     icon: Icon(Icons.edit_location_alt,
                                         color: _primaryColor),
                                     onPressed: () =>
@@ -966,7 +1076,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                   ),
                                   if (!isSeed)
                                     IconButton(
-                                      tooltip: 'Delete Route',
+                                      tooltip: l10n.deleteRouteTooltip,
                                       icon: const Icon(Icons.delete_outline,
                                           color: Colors.redAccent),
                                       onPressed: () async {
@@ -1000,7 +1110,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                   .withOpacity(0.3)),
                                         ),
                                         child: Text(
-                                          '+${route.stops.length - 8} more stops',
+                                          l10n.moreStopsCount(route.stops.length - 8),
                                           style: TextStyle(
                                             fontSize: 11,
                                             fontWeight: FontWeight.w700,
@@ -1014,6 +1124,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 ),
                               ],
                             ],
+                          ),
+                                ),
+                              );
+                            }).toList(),
                           ),
                         );
                       },
@@ -1076,13 +1190,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Route "${saved.name}" saved!')),
+          SnackBar(content: Text(context.l10n.routeSavedSnack(saved.name))),
         );
       }
     }
   }
 
   Widget _buildTripsTab() {
+    final l10n = context.l10n;
     final liveCount = _trips.where((t) => t.status == TripStatus.live).length;
     final schedCount = _trips.where((t) => t.status == TripStatus.scheduled).length;
 
@@ -1093,22 +1208,25 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     }
 
     return Container(
+      width: double.infinity,
       decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Trip Schedules & Crew Assignment',
+                    l10n.tripSchedulesCrewTitle,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 20,
@@ -1121,8 +1239,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      AppDesign.statusBadge(label: '$liveCount Live Now', color: AppDesign.emerald, showDot: liveCount > 0),
-                      AppDesign.statusBadge(label: '$schedCount Scheduled', color: _primaryColor),
+                      AppDesign.statusBadge(label: l10n.liveNowCountBadge(liveCount), color: AppDesign.emerald, showDot: liveCount > 0),
+                      AppDesign.statusBadge(label: l10n.scheduledCountBadge(schedCount), color: _primaryColor),
                     ],
                   ),
                 ],
@@ -1130,10 +1248,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('Schedule Trip'),
+                label: Text(l10n.scheduleTripBtn),
                 onPressed: _showScheduleTripDialog,
               ),
             ],
+          ),
           ),
           const SizedBox(height: 18),
           Expanded(
@@ -1144,7 +1263,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.route_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        const Text('No trips scheduled yet', style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(l10n.noTripsScheduledYet, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
                       ],
                     ),
                   )
@@ -1170,27 +1289,27 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  tooltip: 'Edit Trip',
+                                  tooltip: l10n.editTripTooltip,
                                   visualDensity: VisualDensity.compact,
                                   icon: Icon(Icons.edit_outlined, size: 18, color: _primaryColor),
                                   onPressed: () => _showScheduleTripDialog(initialTrip: trip),
                                 ),
                                 IconButton(
-                                  tooltip: 'Delete Trip',
+                                  tooltip: l10n.deleteTripTooltip,
                                   visualDensity: VisualDensity.compact,
                                   icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
                                   onPressed: () async {
                                     final confirm = await showDialog<bool>(
                                       context: context,
                                       builder: (ctx) => AlertDialog(
-                                        title: const Text('Delete Trip?'),
-                                        content: Text('Remove Trip ${trip.id} (${_busNumber(trip.busId)})?'),
+                                        title: Text(l10n.deleteTripTitle),
+                                        content: Text(l10n.removeTripBody(trip.id, _busNumber(trip.busId))),
                                         actions: [
-                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
                                           ElevatedButton(
                                             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
                                             onPressed: () => Navigator.pop(ctx, true),
-                                            child: const Text('Delete'),
+                                            child: Text(l10n.delete),
                                           ),
                                         ],
                                       ),
@@ -1202,7 +1321,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                   },
                                 ),
                                 PopupMenuButton<TripStatus>(
-                                  tooltip: 'Change Trip Status',
+                                  tooltip: l10n.changeTripStatusTooltip,
                                   onSelected: (newStatus) async {
                                     try {
                                       await FirestoreService.instance.updateTripStatus(
@@ -1215,7 +1334,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                     } catch (e) {
                                       if (mounted) {
                                         ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text('Failed to update status: $e')),
+                                          SnackBar(content: Text(l10n.failedUpdateStatus(e))),
                                         );
                                       }
                                     }
@@ -1223,7 +1342,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                   itemBuilder: (_) => TripStatus.values
                                       .map((s) => PopupMenuItem(
                                             value: s,
-                                            child: Text('Set ${s.name.toUpperCase()}'),
+                                            child: Text(l10n.setTripStatusItem(s.name)),
                                           ))
                                       .toList(),
                                   child: Container(
@@ -1294,7 +1413,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               ),
                                               const SizedBox(height: 3),
                                               Text(
-                                                '${_busNumber(trip.busId)} • Trip ${trip.id}',
+                                                l10n.busDotTripTitle(_busNumber(trip.busId), trip.id),
                                                 style: TextStyle(
                                                   color: AppDesign.inkMutedOf(context),
                                                   fontSize: 12,
@@ -1331,7 +1450,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                         children: [
                                           Expanded(
                                             child: PopupMenuButton<int>(
-                                              tooltip: 'Update Delay / Departure Time',
+                                              tooltip: l10n.updateDelayTooltip,
                                               onSelected: (delay) async {
                                                 try {
                                                   await FirestoreService.instance.updateTripScheduleDelay(
@@ -1342,23 +1461,23 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 } catch (e) {
                                                   if (mounted) {
                                                     ScaffoldMessenger.of(context).showSnackBar(
-                                                      SnackBar(content: Text('Failed to set delay: $e')),
+                                                      SnackBar(content: Text(l10n.failedSetDelay(e))),
                                                     );
                                                   }
                                                 }
                                               },
-                                              itemBuilder: (_) => const [
-                                                PopupMenuItem(value: 0, child: Text('On Time (Reset Delay)')),
-                                                PopupMenuItem(value: 15, child: Text('+15 mins Late')),
-                                                PopupMenuItem(value: 30, child: Text('+30 mins Late')),
-                                                PopupMenuItem(value: 45, child: Text('+45 mins Late')),
-                                                PopupMenuItem(value: 60, child: Text('+60 mins Late')),
+                                              itemBuilder: (_) => [
+                                                PopupMenuItem(value: 0, child: Text(l10n.onTimeResetDelay)),
+                                                PopupMenuItem(value: 15, child: Text(l10n.plusMinsLateOption(15))),
+                                                PopupMenuItem(value: 30, child: Text(l10n.plusMinsLateOption(30))),
+                                                PopupMenuItem(value: 45, child: Text(l10n.plusMinsLateOption(45))),
+                                                PopupMenuItem(value: 60, child: Text(l10n.plusMinsLateOption(60))),
                                               ],
                                               child: Column(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
                                                   Text(
-                                                    'DEPARTURE & DELAY',
+                                                    l10n.departureAndDelayUpper,
                                                     style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context), letterSpacing: 0.6),
                                                   ),
                                                   const SizedBox(height: 3),
@@ -1371,8 +1490,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                   const SizedBox(height: 2),
                                                   Text(
                                                     trip.departedAt != null
-                                                        ? (delayMin > 0 ? 'Departed +${delayMin}m late' : 'Departed on time')
-                                                        : (delayMin > 0 ? '+${delayMin}m Late (Tap to edit)' : 'On Schedule (Tap to delay)'),
+                                                        ? (delayMin > 0 ? l10n.departedLateLabel(delayMin) : l10n.departedOnTimeLabel)
+                                                        : (delayMin > 0 ? l10n.lateTapToEditLabel(delayMin) : l10n.onScheduleTapToDelayLabel),
                                                     style: TextStyle(
                                                       fontSize: 10.5,
                                                       fontWeight: FontWeight.w700,
@@ -1390,7 +1509,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                  'ASSIGNED DRIVER',
+                                                  l10n.assignedDriverUpper,
                                                   style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context), letterSpacing: 0.6),
                                                 ),
                                                 const SizedBox(height: 3),
@@ -1402,8 +1521,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 const SizedBox(height: 2),
                                                 Text(
                                                   trip.conductorId.isNotEmpty
-                                                      ? 'Conductor: ${_staffName(trip.conductorId)}'
-                                                      : 'No Conductor Assigned',
+                                                      ? l10n.conductorValue(_staffName(trip.conductorId))
+                                                      : l10n.noConductorAssigned,
                                                   style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppDesign.inkMutedOf(context)),
                                                   overflow: TextOverflow.ellipsis,
                                                 ),
@@ -1426,7 +1545,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                           ),
                                           icon: const Icon(Icons.fact_check_outlined, size: 16),
-                                          label: const Text('Trip Memo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                          label: Text(l10n.tripMemoBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                                           onPressed: () {
                                             setState(() {
                                               _focusedMemoTripId = trip.id;
@@ -1440,7 +1559,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                           ),
                                           icon: const Icon(Icons.radar_rounded, size: 16),
-                                          label: const Text('Track Live GPS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                          label: Text(l10n.trackLiveGpsBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                                           onPressed: () {
                                             setState(() {
                                               _focusedLiveTripId = trip.id;
@@ -1476,22 +1595,25 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         : allCrew.where((s) => s.role == _crewFilterRole).toList();
 
     return Container(
+      width: double.infinity,
       decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 10,
-            children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Agency Driver Management',
+                    context.l10n.agencyDriverManagement,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 20,
@@ -1505,17 +1627,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     runSpacing: 6,
                     children: [
                       ChoiceChip(
-                        label: Text('All Crew (${allCrew.length})'),
+                        label: Text(context.l10n.allCrewChip(allCrew.length)),
                         selected: _crewFilterRole == null,
                         onSelected: (_) => setState(() => _crewFilterRole = null),
                       ),
                       ChoiceChip(
-                        label: Text('Drivers ($driversCount)'),
+                        label: Text(context.l10n.driversChip(driversCount)),
                         selected: _crewFilterRole == UserRole.driver,
                         onSelected: (_) => setState(() => _crewFilterRole = UserRole.driver),
                       ),
                       ChoiceChip(
-                        label: Text('Conductors ($conductorsCount)'),
+                        label: Text(context.l10n.conductorsChip(conductorsCount)),
                         selected: _crewFilterRole == UserRole.conductor,
                         onSelected: (_) => setState(() => _crewFilterRole = UserRole.conductor),
                       ),
@@ -1526,10 +1648,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
                 icon: const Icon(Icons.person_add_rounded),
-                label: const Text('Add New Driver'),
+                label: Text(context.l10n.addNewDriverBtn),
                 onPressed: _showAddDriverDialog,
               ),
             ],
+          ),
           ),
           const SizedBox(height: 18),
           Expanded(
@@ -1540,15 +1663,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.people_outline_rounded, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        const Text('No drivers added yet for this agency', style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(context.l10n.noDriversAddedAgency, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
                       ],
                     ),
                   )
                 : LayoutBuilder(
                     builder: (context, constraints) {
-                      final cols = constraints.maxWidth >= 900
+                      final cols = constraints.maxWidth >= 1100
                           ? 3
-                          : (constraints.maxWidth >= 560 ? 2 : 1);
+                          : (constraints.maxWidth >= 680 ? 2 : 1);
                       const spacing = 14.0;
                       final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
                       return SingleChildScrollView(
@@ -1600,34 +1723,35 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               ),
                                               const SizedBox(height: 2),
                                               AppDesign.statusBadge(
-                                                label: driver.role == UserRole.conductor ? 'CONDUCTOR' : 'DRIVER',
+                                                label: driver.role == UserRole.conductor ? context.l10n.conductorUpper : context.l10n.driverUpper,
                                                 color: driver.role == UserRole.conductor ? Colors.indigo : AppDesign.emerald,
                                               ),
                                             ],
                                           ),
                                         ),
                                         IconButton(
-                                          tooltip: 'Edit Crew',
+                                          tooltip: context.l10n.editCrewTooltip,
                                           visualDensity: VisualDensity.compact,
                                           icon: Icon(Icons.edit_outlined, color: _primaryColor, size: 19),
                                           onPressed: () => _showAddDriverDialog(initialStaff: driver),
                                         ),
                                         IconButton(
-                                          tooltip: 'Remove Crew',
+                                          tooltip: context.l10n.removeCrewTooltip,
                                           visualDensity: VisualDensity.compact,
                                           icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
                                           onPressed: () async {
+                                            final l10n = context.l10n;
                                             final confirm = await showDialog<bool>(
                                               context: context,
                                               builder: (ctx) => AlertDialog(
-                                                title: const Text('Remove Driver?'),
-                                                content: const Text('Are you sure you want to remove this driver?'),
+                                                title: Text(l10n.removeDriverTitle),
+                                                content: Text(l10n.removeDriverConfirmBody),
                                                 actions: [
-                                                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                                                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
                                                   ElevatedButton(
                                                     style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
                                                     onPressed: () => Navigator.pop(ctx, true),
-                                                    child: const Text('Delete'),
+                                                    child: Text(l10n.delete),
                                                   ),
                                                 ],
                                               ),
@@ -1650,14 +1774,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                       ),
                                       child: Column(
                                         children: [
-                                          _driverMetaRow(Icons.phone_outlined, 'Mobile', driver.phone),
+                                          _driverMetaRow(Icons.phone_outlined, context.l10n.mobileFieldLabel, driver.phone),
                                           const SizedBox(height: 6),
-                                          _driverMetaRow(Icons.directions_bus_outlined, 'Vehicle', driver.vehicleDetails ?? 'N/A'),
+                                          _driverMetaRow(Icons.directions_bus_outlined, context.l10n.vehicleFieldLabel, driver.vehicleDetails ?? context.l10n.naLabel),
                                           const SizedBox(height: 6),
-                                          _driverMetaRow(Icons.badge_outlined, 'License', driver.licenseNumber ?? 'N/A'),
+                                          _driverMetaRow(Icons.badge_outlined, context.l10n.licenseFieldLabel, driver.licenseNumber ?? context.l10n.naLabel),
                                           if (driver.email != null && driver.email!.isNotEmpty) ...[
                                             const SizedBox(height: 6),
-                                            _driverMetaRow(Icons.email_outlined, 'Email', driver.email!),
+                                            _driverMetaRow(Icons.email_outlined, context.l10n.emailLabel, driver.email!),
                                           ],
                                         ],
                                       ),
@@ -1698,151 +1822,339 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildProfileTab() {
+    final l10n = context.l10n;
     _initProfileFields();
     if (_agencyTenant == null) {
       return const Center(child: CircularProgressIndicator());
     }
 
+    final previewAccent = TenantThemeLoader.hexToColor(_profileColorHex);
+
+    Future<void> saveProfile() async {
+      final nextPolicy = CancellationPolicy(
+        hours24PlusFeePct:
+            (int.tryParse(_policy24PlusCtrl.text.trim()) ?? 10).clamp(0, 100),
+        hours12To24FeePct:
+            (int.tryParse(_policy12To24Ctrl.text.trim()) ?? 25).clamp(0, 100),
+        hours4To12FeePct:
+            (int.tryParse(_policy4To12Ctrl.text.trim()) ?? 50).clamp(0, 100),
+        under4HoursFeePct:
+            (int.tryParse(_policyUnder4Ctrl.text.trim()) ?? 100).clamp(0, 100),
+        rescheduleFee:
+            (double.tryParse(_policyReschedFeeCtrl.text.trim()) ?? 50)
+                .clamp(0.0, 5000.0),
+        minRescheduleHours:
+            (int.tryParse(_policyMinHoursCtrl.text.trim()) ?? 4).clamp(0, 72),
+        allowPassengerRequests: _allowPassengerRequests,
+      );
+      final updated = _agencyTenant!.copyWith(
+        name: _profileNameCtrl.text.trim(),
+        ownerName: _profileOwnerCtrl.text.trim(),
+        email: _profileEmailCtrl.text.trim(),
+        phone: _profilePhoneCtrl.text.trim(),
+        businessLicenseNo: _profileLicenseCtrl.text.trim(),
+        logoUrl: _profileLogoUrlCtrl.text.trim().isEmpty
+            ? null
+            : _profileLogoUrlCtrl.text.trim(),
+        themeColorHex: _profileColorHex,
+        cancellationPolicy: nextPolicy,
+      );
+
+      await FirestoreService.instance.saveTenant(updated);
+
+      if (mounted) {
+        setState(() {
+          _agencyTenant = updated;
+        });
+
+        context.read<ThemeBloc>().add(ThemeLoadTenant(
+          color: previewAccent,
+          tenantName: updated.name,
+        ));
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.profileSavedSnack)),
+        );
+      }
+    }
+
+    final nameField = TextField(
+      controller: _profileNameCtrl,
+      onChanged: (_) => setState(() {}),
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.agencyNameLabel,
+        prefixIcon: Icons.storefront_outlined,
+        accent: _primaryColor,
+      ),
+    );
+    final ownerField = TextField(
+      controller: _profileOwnerCtrl,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.ownerNameLabel,
+        prefixIcon: Icons.person_outline_rounded,
+        accent: _primaryColor,
+      ),
+    );
+    final phoneField = TextField(
+      controller: _profilePhoneCtrl,
+      keyboardType: TextInputType.phone,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.contactPhoneLabel,
+        prefixIcon: Icons.phone_outlined,
+        accent: _primaryColor,
+      ),
+    );
+    final emailField = TextField(
+      controller: _profileEmailCtrl,
+      keyboardType: TextInputType.emailAddress,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.emailLabel,
+        prefixIcon: Icons.email_outlined,
+        accent: _primaryColor,
+      ),
+    );
+    final licenseField = TextField(
+      controller: _profileLicenseCtrl,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.businessLicenseLabel,
+        prefixIcon: Icons.verified_outlined,
+        accent: _primaryColor,
+      ),
+    );
+    final logoField = TextField(
+      controller: _profileLogoUrlCtrl,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.agencyLogoUrlOptLabel,
+        hint: 'https://...',
+        prefixIcon: Icons.image_outlined,
+        accent: _primaryColor,
+      ),
+    );
+
+    final saveBtn = AppDesign.primaryButton(
+      label: l10n.saveProfileThemeBtn,
+      color: _primaryColor,
+      icon: Icons.check_circle_outline_rounded,
+      onPressed: saveProfile,
+    );
+
     return SingleChildScrollView(
-      child: Center(
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: Column(
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(22),
-                decoration: AppDesign.obsidianHeroDecoration(
-                  accent: TenantThemeLoader.hexToColor(_profileColorHex),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  children: [
-                    AppDesign.glowingIconBox(
-                      icon: Icons.storefront_rounded,
-                      color: TenantThemeLoader.hexToColor(_profileColorHex),
-                      size: 54,
-                      iconSize: 26,
-                      radius: 16,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Manage Agency Profile',
-                            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Colors.white, letterSpacing: -0.3),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Update your agency details and customize the live passenger branding theme.',
-                            style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
-                padding: const EdgeInsets.all(22),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PremiumFormSection(
-                      title: 'Business Identity',
-                      icon: Icons.storefront_rounded,
-                      accent: _primaryColor,
+      child: SizedBox(
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 900;
+            final isPairedFields = constraints.maxWidth >= 560;
+
+            final identityCard = Container(
+              decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
+              padding: const EdgeInsets.all(22),
+              child: PremiumFormSection(
+                title: l10n.businessIdentitySection,
+                icon: Icons.storefront_rounded,
+                accent: _primaryColor,
+                children: [
+                  if (isPairedFields) ...[
+                    Row(
                       children: [
-                        TextField(
-                          controller: _profileNameCtrl,
+                        Expanded(child: nameField),
+                        const SizedBox(width: 14),
+                        Expanded(child: ownerField),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(child: phoneField),
+                        const SizedBox(width: 14),
+                        Expanded(child: emailField),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(child: licenseField),
+                        const SizedBox(width: 14),
+                        Expanded(child: logoField),
+                      ],
+                    ),
+                  ] else ...[
+                    nameField,
+                    const SizedBox(height: 12),
+                    ownerField,
+                    const SizedBox(height: 12),
+                    phoneField,
+                    const SizedBox(height: 12),
+                    emailField,
+                    const SizedBox(height: 12),
+                    licenseField,
+                    const SizedBox(height: 12),
+                    logoField,
+                  ],
+                  const SizedBox(height: 18),
+                  Text(
+                    l10n.cancellationPolicySectionTitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                      color: AppDesign.inkMutedOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _policy24PlusCtrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Agency Name',
-                            prefixIcon: Icons.storefront_outlined,
+                            label: l10n.tier24PlusFieldLabel,
+                            prefixIcon: Icons.percent_rounded,
                             accent: _primaryColor,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _profileOwnerCtrl,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _policy12To24Ctrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Owner Name',
-                            prefixIcon: Icons.person_outline_rounded,
+                            label: l10n.tier12To24FieldLabel,
+                            prefixIcon: Icons.percent_rounded,
                             accent: _primaryColor,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _profilePhoneCtrl,
-                          keyboardType: TextInputType.phone,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _policy4To12Ctrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Contact Phone Number',
-                            prefixIcon: Icons.phone_outlined,
+                            label: l10n.tier4To12FieldLabel,
+                            prefixIcon: Icons.percent_rounded,
                             accent: _primaryColor,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _profileEmailCtrl,
-                          keyboardType: TextInputType.emailAddress,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _policyUnder4Ctrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Email Address',
-                            prefixIcon: Icons.email_outlined,
+                            label: l10n.tierUnder4FieldLabel,
+                            prefixIcon: Icons.percent_rounded,
                             accent: _primaryColor,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _profileLicenseCtrl,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _policyReschedFeeCtrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Business License Number',
-                            prefixIcon: Icons.verified_outlined,
+                            label: l10n.policyRescheduleFeeLabel,
+                            prefixIcon: Icons.currency_rupee_rounded,
                             accent: _primaryColor,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _profileLogoUrlCtrl,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _policyMinHoursCtrl,
+                          keyboardType: TextInputType.number,
                           decoration: premiumInputDecoration(
                             context,
-                            label: 'Agency Logo URL (Optional)',
-                            hint: 'https://...',
-                            prefixIcon: Icons.image_outlined,
+                            label: l10n.policyMinHoursLabel,
+                            prefixIcon: Icons.schedule_rounded,
                             accent: _primaryColor,
                           ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(
+                      () => _allowPassengerRequests = !_allowPassengerRequests,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.allowPassengerRequestsToggle,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: _allowPassengerRequests,
+                          onChanged: (v) =>
+                              setState(() => _allowPassengerRequests = v),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
-                    PremiumFormSection(
-                      title: 'Branding & Theme Color',
-                      icon: Icons.palette_outlined,
-                      accent: _primaryColor,
-                      children: [
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
-                          children: const [
-                            ('#3F51B5', 'Indigo'),
-                            ('#009688', 'Teal'),
-                            ('#E91E63', 'Pink'),
-                            ('#FF5722', 'Orange'),
-                            ('#4CAF50', 'Green'),
-                            ('#2196F3', 'Blue'),
-                            ('#9C27B0', 'Purple'),
-                          ].map((entry) {
-                            final hex = entry.$1;
-                            final color = TenantThemeLoader.hexToColor(hex);
-                            final selected = _profileColorHex.toUpperCase() == hex;
-                            return GestureDetector(
+                  ),
+                ],
+              ),
+            );
+
+            final brandingAndPreviewCard = Container(
+              decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: previewAccent),
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PremiumFormSection(
+                    title: l10n.brandingThemeColorSection,
+                    icon: Icons.palette_outlined,
+                    accent: previewAccent,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: const [
+                          ('#3F51B5', 'Indigo'),
+                          ('#009688', 'Teal'),
+                          ('#E91E63', 'Pink'),
+                          ('#FF5722', 'Orange'),
+                          ('#4CAF50', 'Green'),
+                          ('#2196F3', 'Blue'),
+                          ('#9C27B0', 'Purple'),
+                        ].map((entry) {
+                          final hex = entry.$1;
+                          final color = TenantThemeLoader.hexToColor(hex);
+                          final selected = _profileColorHex.toUpperCase() == hex;
+                          return Tooltip(
+                            message: l10n.themeColorLabel(entry.$2),
+                            child: GestureDetector(
                               onTap: () => setState(() => _profileColorHex = hex),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 160),
@@ -1868,53 +2180,146 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                     ? const Icon(Icons.check, size: 18, color: Colors.white)
                                     : null,
                               ),
-                            );
-                          }).toList(),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppDesign.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: previewAccent.withValues(alpha: 0.30)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.livePassengerTicketPreviewUpper,
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.0,
+                            color: AppDesign.inkMutedOf(context),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            gradient: AppDesign.heroGradient(previewAccent),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _profileNameCtrl.text.trim().isEmpty
+                                      ? (_agencyTenant!.name)
+                                      : _profileNameCtrl.text.trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                              AppDesign.statusBadge(
+                                label: l10n.verifiedBadge,
+                                color: Colors.white,
+                                backgroundColor: Colors.white.withValues(alpha: 0.18),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 22),
-                    AppDesign.primaryButton(
-                      label: 'Save Profile & Theme Color',
-                      color: _primaryColor,
-                      icon: Icons.check_circle_outline_rounded,
-                      onPressed: () async {
-                        final updated = _agencyTenant!.copyWith(
-                          name: _profileNameCtrl.text.trim(),
-                          ownerName: _profileOwnerCtrl.text.trim(),
-                          email: _profileEmailCtrl.text.trim(),
-                          phone: _profilePhoneCtrl.text.trim(),
-                          businessLicenseNo: _profileLicenseCtrl.text.trim(),
-                          logoUrl: _profileLogoUrlCtrl.text.trim().isEmpty
-                              ? null
-                              : _profileLogoUrlCtrl.text.trim(),
-                          themeColorHex: _profileColorHex,
-                        );
-
-                        await FirestoreService.instance.saveTenant(updated);
-
-                        if (mounted) {
-                          setState(() {
-                            _agencyTenant = updated;
-                          });
-
-                          final color = TenantThemeLoader.hexToColor(_profileColorHex);
-                          context.read<ThemeBloc>().add(ThemeLoadTenant(
-                            color: color,
-                            tenantName: updated.name,
-                          ));
-
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Profile and Theme Color saved successfully!')),
-                          );
-                        }
-                      },
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 18),
+                  saveBtn,
+                ],
               ),
-            ],
-          ),
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(22),
+                  decoration: AppDesign.obsidianHeroDecoration(
+                    accent: previewAccent,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 14,
+                    runSpacing: 12,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppDesign.glowingIconBox(
+                            icon: Icons.storefront_rounded,
+                            color: previewAccent,
+                            size: 54,
+                            iconSize: 26,
+                            radius: 16,
+                          ),
+                          const SizedBox(width: 16),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.manageAgencyProfileTitle,
+                                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Colors.white, letterSpacing: -0.3),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.manageAgencyProfileSub,
+                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      AppDesign.statusBadge(
+                        label: l10n.portalStatusBadge(_agencyTenant!.status),
+                        color: Colors.white,
+                        backgroundColor: Colors.white.withValues(alpha: 0.14),
+                        icon: Icons.verified_rounded,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (isDesktop)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 6, child: identityCard),
+                      const SizedBox(width: 18),
+                      Expanded(flex: 4, child: brandingAndPreviewCard),
+                    ],
+                  )
+                else ...[
+                  identityCard,
+                  const SizedBox(height: 16),
+                  brandingAndPreviewCard,
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -1937,21 +2342,23 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     Navigator.of(context).push(
       AppDesign.slideFadeRoute(
         (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => PremiumFormScreen(
+          builder: (ctx, setDialogState) {
+            final l10n = ctx.l10n;
+            return PremiumFormScreen(
             title: isEdit
-                ? 'Edit Crew Member'
-                : 'Add New ${selectedRole == UserRole.conductor ? "Conductor" : "Driver"}',
+                ? l10n.editCrewMemberTitle
+                : l10n.addNewRoleTitle(selectedRole == UserRole.conductor),
             subtitle: isEdit
-                ? 'ક્રૂ મેમ્બરની વિગતો અપડેટ કરો'
-                : 'મોબાઈલ નંબર અને PIN થી સીધું ક્રૂ લોગિન થઈ શકશે',
-            badgeLabel: isEdit ? 'Edit Crew' : 'New Crew',
+                ? l10n.editCrewSubtitle
+                : l10n.addCrewSubtitle,
+            badgeLabel: isEdit ? l10n.editCrewBadge : l10n.newCrewBadge,
             icon: Icons.badge_rounded,
           accentColor: _primaryColor,
           submitLabel: isEdit
-              ? 'Save Changes'
+              ? l10n.saveChangesBtn
               : (selectedRole == UserRole.conductor
-                  ? 'Save Conductor'
-                  : 'Save Driver'),
+                  ? l10n.saveConductorBtn
+                  : l10n.saveDriverBtn),
           isSubmitting: saving,
           errorText: dialogError,
           onSubmit: () async {
@@ -1961,11 +2368,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 (driverFieldsRequired &&
                     (licenseCtrl.text.trim().isEmpty ||
                         vehicleCtrl.text.trim().isEmpty))) {
-              setDialogState(() => dialogError = 'Please fill all required (*) fields');
+              setDialogState(() => dialogError = l10n.requiredFieldsError);
               return;
             }
             if (!isEdit && passwordCtrl.text.trim().length < 6) {
-              setDialogState(() => dialogError = 'Password must be at least 6 characters');
+              setDialogState(() => dialogError = l10n.passwordMin6Error);
               return;
             }
 
@@ -2013,16 +2420,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PremiumFormSection(
-                title: 'Crew Role',
+                title: l10n.crewRoleSection,
                 icon: Icons.work_outline_rounded,
                 accent: _primaryColor,
                 children: [
                   PremiumSegmentedOption<UserRole>(
                     value: selectedRole,
                     accent: _primaryColor,
-                    options: const [
-                      (value: UserRole.driver, label: 'Driver', icon: Icons.drive_eta_rounded),
-                      (value: UserRole.conductor, label: 'Conductor', icon: Icons.confirmation_number_outlined),
+                    options: [
+                      (value: UserRole.driver, label: l10n.driverRole, icon: Icons.drive_eta_rounded),
+                      (value: UserRole.conductor, label: l10n.conductorRole, icon: Icons.confirmation_number_outlined),
                     ],
                     onChanged: (v) => setDialogState(() => selectedRole = v),
                   ),
@@ -2030,7 +2437,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ),
               const SizedBox(height: 14),
               PremiumFormSection(
-                title: 'Profile & Login Details',
+                title: l10n.profileLoginDetailsSection,
                 icon: Icons.person_outline_rounded,
                 accent: _primaryColor,
                 children: [
@@ -2038,7 +2445,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     controller: nameCtrl,
                     decoration: premiumInputDecoration(
                       ctx,
-                      label: selectedRole == UserRole.conductor ? 'Conductor Name *' : 'Driver Name *',
+                      label: selectedRole == UserRole.conductor ? l10n.conductorNameReq : l10n.driverNameReq,
                       prefixIcon: Icons.person_outline_rounded,
                       accent: _primaryColor,
                     ),
@@ -2049,7 +2456,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     keyboardType: TextInputType.phone,
                     decoration: premiumInputDecoration(
                       ctx,
-                      label: 'Mobile Number *',
+                      label: l10n.phoneReq,
                       prefixIcon: Icons.phone_outlined,
                       accent: _primaryColor,
                     ),
@@ -2060,7 +2467,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     keyboardType: TextInputType.emailAddress,
                     decoration: premiumInputDecoration(
                       ctx,
-                      label: 'Email Address (Optional)',
+                      label: l10n.emailOpt,
                       prefixIcon: Icons.email_outlined,
                       accent: _primaryColor,
                     ),
@@ -2071,8 +2478,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     decoration: premiumInputDecoration(
                       ctx,
                       label: selectedRole == UserRole.driver
-                          ? 'Driver License No. *'
-                          : 'Conductor Badge / ID (Optional)',
+                          ? l10n.driverLicenseShortReq
+                          : l10n.conductorBadgeIdOpt,
                       prefixIcon: Icons.badge_outlined,
                       accent: _primaryColor,
                     ),
@@ -2083,8 +2490,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     decoration: premiumInputDecoration(
                       ctx,
                       label: selectedRole == UserRole.driver
-                          ? 'Vehicle Details (GJ-05-AB-1234) *'
-                          : 'Assigned Bus / Route (Optional)',
+                          ? l10n.vehicleDetailsReqExample
+                          : l10n.assignedBusRouteOpt,
                       prefixIcon: Icons.directions_bus_outlined,
                       accent: _primaryColor,
                     ),
@@ -2095,7 +2502,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       controller: passwordCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'PIN/Password (6+ chars) *',
+                        label: l10n.pinPasswordReq6,
                         prefixIcon: Icons.lock_outline_rounded,
                         accent: _primaryColor,
                       ),
@@ -2105,7 +2512,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ),
             ],
           ),
-        ),
+        );
+          },
       ),
     ),
     );
@@ -2125,39 +2533,50 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     Navigator.of(context).push(
       AppDesign.slideFadeRoute(
         (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => PremiumFormScreen(
-            title: isEdit ? 'Edit Bus & HD Photos' : 'Add New Bus & HD Photos',
-            subtitle: 'બસ નંબર, કોચ લેઆઉટ અને HD ફોટા સેટ કરો',
-            badgeLabel: isEdit ? 'Edit Coach' : 'New Coach',
+          builder: (ctx, setDialogState) {
+            final l10n = ctx.l10n;
+            return PremiumFormScreen(
+            title: isEdit ? l10n.editBusHdTitle : l10n.addBusHdTitle,
+            subtitle: l10n.busDialogSubtitle,
+            badgeLabel: isEdit ? l10n.editCoachBadge : l10n.newCoachBadge,
             icon: Icons.directions_bus_rounded,
           accentColor: _primaryColor,
-          submitLabel: isEdit ? 'Save Changes' : 'Save Bus',
+          submitLabel: isEdit ? l10n.saveChangesBtn : l10n.saveBusBtn,
           isSubmitting: saving,
           errorText: dialogError,
-          onSubmit: () async {
-            if (numberCtrl.text.trim().isEmpty) {
-              setDialogState(() => dialogError = 'Please enter bus number plate');
-              return;
-            }
-            setDialogState(() => saving = true);
-            try {
-              final bus = Bus(
-                id: initialBus?.id ?? 'B${DateTime.now().millisecondsSinceEpoch % 10000}',
-                busNumber: numberCtrl.text.trim(),
-                tenantId: _tenantId,
-                totalSeats: int.tryParse(seatsCtrl.text) ?? 36,
-                layoutType: layout,
-                exteriorPhotoUrl: exteriorPhotoUrl.trim(),
-                interiorPhotoUrl: interiorPhotoUrl.trim(),
-                berthPhotoUrls: berthPhotoUrls,
-              );
+            onSubmit: () async {
+              if (numberCtrl.text.trim().isEmpty) {
+                setDialogState(() => dialogError = l10n.enterBusPlateError);
+                return;
+              }
+              final parsedSeats = int.tryParse(seatsCtrl.text.trim());
+              final seatErr = Bus.validateSeatCount(parsedSeats, layout, l10n: l10n);
+              if (seatErr != null) {
+                setDialogState(() => dialogError = seatErr);
+                return;
+              }
+              setDialogState(() {
+                saving = true;
+                dialogError = null;
+              });
+              try {
+                final bus = Bus(
+                  id: initialBus?.id ?? 'B${DateTime.now().millisecondsSinceEpoch % 10000}',
+                  busNumber: numberCtrl.text.trim(),
+                  tenantId: _tenantId,
+                  totalSeats: parsedSeats!,
+                  layoutType: layout,
+                  exteriorPhotoUrl: exteriorPhotoUrl.trim(),
+                  interiorPhotoUrl: interiorPhotoUrl.trim(),
+                  berthPhotoUrls: berthPhotoUrls,
+                );
               await FirestoreService.instance.addBus(bus);
               if (ctx.mounted) Navigator.pop(ctx);
               _loadData();
             } catch (e) {
               setDialogState(() {
                 saving = false;
-                dialogError = 'Failed to save bus: $e';
+                dialogError = l10n.failedSaveBus(e);
               });
             }
           },
@@ -2165,7 +2584,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PremiumFormSection(
-                title: 'Vehicle Identity & Coach Layout',
+                title: l10n.vehicleIdentityLayoutSection,
                 icon: Icons.directions_bus_outlined,
                 accent: _primaryColor,
                 children: [
@@ -2174,7 +2593,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     textCapitalization: TextCapitalization.characters,
                     decoration: premiumInputDecoration(
                       ctx,
-                      label: 'Number Plate (GJ-05-XX-XXXX) *',
+                      label: l10n.numberPlateLabel,
                       hint: 'GJ-05-BX-1234',
                       prefixIcon: Icons.pin_outlined,
                       accent: _primaryColor,
@@ -2184,25 +2603,35 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   PremiumSegmentedOption<BusLayoutType>(
                     value: layout,
                     accent: _primaryColor,
-                    options: const [
+                    options: [
                       (
                         value: BusLayoutType.sleeper,
-                        label: 'Sleeper (2x1)',
+                        label: l10n.sleeper2x1,
                         icon: Icons.airline_seat_flat_rounded,
                       ),
                       (
                         value: BusLayoutType.seater,
-                        label: 'Seater (2x2)',
+                        label: l10n.seater2x2,
                         icon: Icons.event_seat_rounded,
                       ),
                     ],
                     onChanged: (v) {
                       setDialogState(() {
                         layout = v;
-                        if (!isEdit && layout == BusLayoutType.seater && seatsCtrl.text == '36') {
+                        dialogError = null;
+                        if (layout == BusLayoutType.sleeper) {
+                          final cur = int.tryParse(seatsCtrl.text.trim());
+                          if (!isEdit && seatsCtrl.text.trim() == '40') {
+                            seatsCtrl.text = '36';
+                          } else if (cur == null || cur > Bus.maxSleeperSeats) {
+                            seatsCtrl.text = '${Bus.maxSleeperSeats}';
+                          } else if (cur < Bus.minSleeperSeats) {
+                            seatsCtrl.text = '${Bus.minSleeperSeats}';
+                          } else if (cur.isOdd) {
+                            seatsCtrl.text = '${cur - 1}';
+                          }
+                        } else if (!isEdit && seatsCtrl.text.trim() == '36') {
                           seatsCtrl.text = '40';
-                        } else if (!isEdit && layout == BusLayoutType.sleeper && seatsCtrl.text == '40') {
-                          seatsCtrl.text = '36';
                         }
                       });
                     },
@@ -2211,14 +2640,84 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   TextField(
                     controller: seatsCtrl,
                     keyboardType: TextInputType.number,
+                    onChanged: (_) {
+                      if (dialogError != null) {
+                        setDialogState(() => dialogError = null);
+                      }
+                    },
                     decoration: premiumInputDecoration(
                       ctx,
-                      label: 'Total Seats',
-                      hint: layout == BusLayoutType.seater ? '40' : '36',
+                      label: layout == BusLayoutType.sleeper
+                          ? l10n.totalSleeperBerthsReq
+                          : l10n.totalSeatsReq,
+                      hint: layout == BusLayoutType.seater ? '40' : '36, 38, 40, 42',
                       prefixIcon: Icons.event_seat_rounded,
                       accent: _primaryColor,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final preset in (layout == BusLayoutType.sleeper
+                          ? Bus.sleeperSeatPresets
+                          : Bus.seaterSeatPresets))
+                        InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => setDialogState(() {
+                            seatsCtrl.text = '$preset';
+                            dialogError = null;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 140),
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: seatsCtrl.text.trim() == '$preset'
+                                  ? _primaryColor
+                                  : AppDesign.surfaceSubtleOf(ctx),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: seatsCtrl.text.trim() == '$preset'
+                                    ? _primaryColor
+                                    : AppDesign.borderOf(ctx),
+                              ),
+                            ),
+                            child: Text(
+                              l10n.presetBerthsSeatsLabel(preset, layout == BusLayoutType.sleeper),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: seatsCtrl.text.trim() == '$preset'
+                                    ? Colors.white
+                                    : AppDesign.inkOf(ctx),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (layout == BusLayoutType.sleeper) ...[
+                    const SizedBox(height: 8),
+                    Builder(
+                      builder: (_) {
+                        final cur = int.tryParse(seatsCtrl.text.trim());
+                        final validEven = cur != null && Bus.validateSeatCount(cur, layout, l10n: l10n) == null;
+                        final half = validEven ? cur ~/ 2 : null;
+                        return Text(
+                          validEven
+                              ? l10n.sleeperDeckSummaryHint(half!, cur)
+                              : l10n.sleeperEvenNumberHint,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: validEven ? AppDesign.emerald : AppDesign.coral,
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 16),
@@ -2233,7 +2732,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ),
             ],
           ),
-        ),
+        );
+          },
       ),
     ),
     );
@@ -2284,18 +2784,19 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 ? departureDateTime.add(Duration(minutes: routeDur))
                 : null;
 
+            final l10n = ctx.l10n;
             return PremiumFormScreen(
-              title: isEdit ? 'Edit Trip & Crew' : 'Schedule Trip & Assign Crew',
-              subtitle: 'રૂટ, બસ, ડ્રાઇવર અને ઉપડવાનો સમય નક્કી કરો',
-              badgeLabel: isEdit ? 'Edit Trip' : 'Dispatch',
+              title: isEdit ? l10n.editTripCrewTitle : l10n.scheduleTripCrewTitle,
+              subtitle: l10n.tripDialogSubtitle,
+              badgeLabel: isEdit ? l10n.editTripBadge : l10n.dispatchBadge,
               icon: Icons.route_rounded,
             accentColor: _primaryColor,
-            submitLabel: isEdit ? 'Save Changes' : 'Schedule Trip',
+            submitLabel: isEdit ? l10n.saveChangesBtn : l10n.scheduleTripBtn,
             isSubmitting: saving,
             errorText: dialogError,
             onSubmit: () async {
               if (busId == null || driverId == null) {
-                setDialogState(() => dialogError = 'Please add/select a Bus and Driver first');
+                setDialogState(() => dialogError = l10n.selectBusAndDriverFirst);
                 return;
               }
               setDialogState(() => saving = true);
@@ -2323,7 +2824,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               } catch (e) {
                 setDialogState(() {
                   saving = false;
-                  dialogError = 'Failed to schedule trip: $e';
+                  dialogError = l10n.failedScheduleTrip(e);
                 });
               }
             },
@@ -2331,7 +2832,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PremiumFormSection(
-                  title: 'Route & Coach',
+                  title: l10n.routeAndCoachSection,
                   icon: Icons.alt_route_rounded,
                   accent: _primaryColor,
                   children: [
@@ -2340,7 +2841,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       isExpanded: true,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Select Route',
+                        label: l10n.selectRouteLabel,
                         prefixIcon: Icons.alt_route_rounded,
                         accent: _primaryColor,
                       ),
@@ -2376,10 +2877,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                '${selectedRoute.stops.length} stops • Est. Arrival: '
-                                '${estArrival.day.toString().padLeft(2, '0')}/${estArrival.month.toString().padLeft(2, '0')} '
-                                '${(estArrival.hour % 12 == 0 ? 12 : estArrival.hour % 12)}:${estArrival.minute.toString().padLeft(2, '0')} '
-                                '${estArrival.hour >= 12 ? "PM" : "AM"}',
+                                l10n.stopsEstArrivalSummary(
+                                  selectedRoute.stops.length,
+                                  '${estArrival.day.toString().padLeft(2, '0')}/${estArrival.month.toString().padLeft(2, '0')} '
+                                  '${(estArrival.hour % 12 == 0 ? 12 : estArrival.hour % 12)}:${estArrival.minute.toString().padLeft(2, '0')} '
+                                  '${estArrival.hour >= 12 ? "PM" : "AM"}',
+                                ),
                                 style: TextStyle(fontSize: 11.5, color: _primaryColor, fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -2393,7 +2896,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       isExpanded: true,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Select Bus',
+                        label: l10n.selectBusLabel,
                         prefixIcon: Icons.directions_bus_outlined,
                         accent: _primaryColor,
                       ),
@@ -2404,7 +2907,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
                 PremiumFormSection(
-                  title: 'Crew Assignment',
+                  title: l10n.crewAssignmentSection,
                   icon: Icons.people_outline_rounded,
                   accent: _primaryColor,
                   children: [
@@ -2413,7 +2916,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       isExpanded: true,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Assign Driver',
+                        label: l10n.assignDriverLabel,
                         prefixIcon: Icons.drive_eta_outlined,
                         accent: _primaryColor,
                       ),
@@ -2426,12 +2929,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       isExpanded: true,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Assign Conductor (Optional)',
+                        label: l10n.assignConductorOptLabel,
                         prefixIcon: Icons.confirmation_number_outlined,
                         accent: _primaryColor,
                       ),
                       items: [
-                        const DropdownMenuItem<String>(value: '', child: Text('None')),
+                        DropdownMenuItem<String>(value: '', child: Text(l10n.noneOption)),
                         ...conductors.map((c) => DropdownMenuItem(value: c.uid, child: Text(c.name, overflow: TextOverflow.ellipsis))),
                       ],
                       onChanged: (v) => setDialogState(() => conductorId = v),
@@ -2440,17 +2943,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
                 PremiumFormSection(
-                  title: 'Departure Time & Status',
+                  title: l10n.departureTimeStatusSection,
                   icon: Icons.schedule_rounded,
                   accent: _primaryColor,
                   children: [
                     PremiumSegmentedOption<TripStatus>(
                       value: status,
                       accent: _primaryColor,
-                      options: const [
-                        (value: TripStatus.scheduled, label: 'Scheduled', icon: Icons.event_outlined),
-                        (value: TripStatus.live, label: 'Live', icon: Icons.sensors_rounded),
-                        (value: TripStatus.completed, label: 'Done', icon: Icons.check_circle_outline),
+                      options: [
+                        (value: TripStatus.scheduled, label: l10n.statusScheduledChip, icon: Icons.event_outlined),
+                        (value: TripStatus.live, label: l10n.statusLiveChip, icon: Icons.sensors_rounded),
+                        (value: TripStatus.completed, label: l10n.statusDoneChip, icon: Icons.check_circle_outline),
                       ],
                       onChanged: (v) => setDialogState(() => status = v),
                     ),
@@ -2502,7 +3005,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Departure Date & Time',
+                                    l10n.departureDateTimeLabel,
                                     style: TextStyle(fontSize: 11, color: AppDesign.inkMutedOf(ctx), fontWeight: FontWeight.w600),
                                   ),
                                   const SizedBox(height: 2),
@@ -2532,14 +3035,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildBookTicketTab() {
+    final l10n = context.l10n;
     final isMobile = MediaQuery.of(context).size.width < 600;
-    return Center(
+    return SingleChildScrollView(
       child: Container(
-        constraints: const BoxConstraints(maxWidth: 1160),
-        child: SingleChildScrollView(
-          child: Container(
-            decoration: AppDesign.cardDecorationOf(context, radius: 26, shadowColor: _primaryColor),
-            padding: EdgeInsets.all(isMobile ? 16 : 26),
+        width: double.infinity,
+        decoration: AppDesign.cardDecorationOf(context, radius: 26, shadowColor: _primaryColor),
+        padding: EdgeInsets.all(isMobile ? 16 : 26),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2558,12 +3060,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Generate Ticket / QR Code',
+                            l10n.bookTicketQrBannerTitle,
                             style: TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: AppDesign.inkOf(context), letterSpacing: -0.3),
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Book ticket with boarding/drop points and generate tracking QR.',
+                            l10n.bookTicketQrBannerSub,
                             style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.5),
                           ),
                         ],
@@ -2582,8 +3084,6 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ],
             ),
           ),
-        ),
-      ),
-    );
+        );
   }
 }

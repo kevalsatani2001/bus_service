@@ -3,9 +3,11 @@ import '../../../core/widgets/premium_form_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/auth/presentation/role_login_screen.dart';
 
@@ -14,9 +16,10 @@ class AdminLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const RoleLoginScreen(
-      title: 'Super Admin Login',
-      subtitle: 'App owner panel — agencies, staff ane system manage karo',
+    final l10n = AppL10n.of(context);
+    return RoleLoginScreen(
+      title: l10n.superAdminLoginTitle,
+      subtitle: l10n.superAdminLoginSubtitle,
       icon: Icons.admin_panel_settings_outlined,
       accentColor: Colors.deepPurple,
       expectedRole: UserRole.admin,
@@ -30,14 +33,15 @@ class AgencyLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const RoleLoginScreen(
-      title: 'Agency Login',
-      subtitle: 'Booking office — ticket book karo, QR generate karo, trips manage karo',
+    final l10n = AppL10n.of(context);
+    return RoleLoginScreen(
+      title: l10n.agencyLoginTitle,
+      subtitle: l10n.agencyLoginSubtitle,
       icon: Icons.storefront_outlined,
       accentColor: Colors.teal,
       expectedRole: UserRole.agent,
       successRoute: '/agency/dashboard',
-      alsoAllowRoles: [UserRole.admin],
+      alsoAllowRoles: const [UserRole.admin],
     );
   }
 }
@@ -47,14 +51,15 @@ class DriverLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const RoleLoginScreen(
-      title: 'Driver / Conductor Login',
-      subtitle: 'GPS tracking, passenger chart ane boarding verification',
+    final l10n = AppL10n.of(context);
+    return RoleLoginScreen(
+      title: l10n.driverLoginTitle,
+      subtitle: l10n.driverLoginSubtitle,
       icon: Icons.directions_bus_filled_rounded,
-      accentColor: Color(0xFFEA580C),
+      accentColor: const Color(0xFFEA580C),
       expectedRole: UserRole.driver,
       successRoute: '/driver/home',
-      alsoAllowRoles: [UserRole.conductor],
+      alsoAllowRoles: const [UserRole.conductor],
     );
   }
 }
@@ -113,7 +118,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('એજન્સી મંજૂર કરવામાં આવી છે! (Agency Approved)')),
+        SnackBar(content: Text(AppL10n.read(context).agencyApprovedSnack)),
       );
     }
   }
@@ -124,7 +129,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('એજન્સી બ્લોક કરવામાં આવી છે! (Agency Blocked)')),
+        SnackBar(content: Text(AppL10n.read(context).agencyBlockedSnack)),
       );
     }
   }
@@ -135,23 +140,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('એજન્સી અનબ્લોક કરવામાં આવી છે! (Agency Unblocked)')),
+        SnackBar(content: Text(AppL10n.read(context).agencyUnblockedSnack)),
       );
     }
   }
 
   Future<void> _deleteAgency(String tenantId) async {
+    final l10n = AppL10n.read(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Agency?'),
-        content: const Text('Are you sure you want to delete this agency? All associated staff will also be deleted.'),
+        title: Text(l10n.deleteAgencyTitle),
+        content: Text(l10n.deleteAgencyBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -165,17 +171,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _deleteStaff(String uid) async {
+    final l10n = AppL10n.read(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete User?'),
-        content: const Text('Are you sure you want to delete this driver/staff?'),
+        title: Text(l10n.deleteUserTitle),
+        content: Text(l10n.deleteUserBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -219,13 +226,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               (hex: '#E91E63', name: 'Pink'),
               (hex: '#FF5722', name: 'Orange'),
             ];
+            final l10n = AppL10n.of(ctx);
             return PremiumFormScreen(
-              title: 'નવી Agency ઉમેરો (Add Agency)',
-              subtitle: 'Agency + booking office agent ek sathe create thase.',
-              badgeLabel: 'New Agency',
+              title: l10n.addAgencyDialogTitle,
+              subtitle: l10n.addAgencyDialogSubtitle,
+              badgeLabel: l10n.newAgencyBadge,
               icon: Icons.storefront_rounded,
             accentColor: accent,
-            submitLabel: 'Create Agency',
+            submitLabel: l10n.createAgencyBtn,
             submitIcon: Icons.add_business_rounded,
             isSubmitting: saving,
             errorText: dialogError,
@@ -235,11 +243,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ownerCtrl.text.trim().isEmpty ||
                   phoneCtrl.text.trim().isEmpty ||
                   licenseCtrl.text.trim().isEmpty) {
-                setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                setDialogState(() => dialogError = l10n.requiredFieldsError);
                 return;
               }
               if (passwordCtrl.text.trim().length < 6) {
-                setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                setDialogState(() => dialogError = l10n.passwordMin6Error);
                 return;
               }
 
@@ -290,7 +298,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PremiumFormSection(
-                  title: 'Agency & Owner',
+                  title: l10n.agencyAndOwnerSection,
                   icon: Icons.business_outlined,
                   accent: accent,
                   children: [
@@ -298,7 +306,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: nameCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Agency Name *',
+                        label: l10n.agencyNameReq,
                         prefixIcon: Icons.storefront_outlined,
                         accent: accent,
                       ),
@@ -308,7 +316,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: ownerCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Owner Name *',
+                        label: l10n.ownerNameReq,
                         prefixIcon: Icons.person_outline,
                         accent: accent,
                       ),
@@ -318,7 +326,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: licenseCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Business License No. *',
+                        label: l10n.businessLicenseReq,
                         prefixIcon: Icons.badge_outlined,
                         accent: accent,
                       ),
@@ -327,7 +335,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
                 PremiumFormSection(
-                  title: 'Login & Contact',
+                  title: l10n.loginAndContactSection,
                   icon: Icons.lock_outline_rounded,
                   accent: accent,
                   children: [
@@ -336,7 +344,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       keyboardType: TextInputType.emailAddress,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Email Address',
+                        label: l10n.emailLabel,
                         prefixIcon: Icons.email_outlined,
                         accent: accent,
                       ),
@@ -347,7 +355,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       keyboardType: TextInputType.phone,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Phone/Login Number *',
+                        label: l10n.phoneLoginReq,
                         prefixIcon: Icons.phone_outlined,
                         accent: accent,
                       ),
@@ -357,7 +365,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: passwordCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'PIN/Password (6+ chars) *',
+                        label: l10n.passwordReq6,
                         prefixIcon: Icons.key_outlined,
                         accent: accent,
                       ),
@@ -366,7 +374,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
                 PremiumFormSection(
-                  title: 'Branding & Approval',
+                  title: l10n.brandingAndApprovalSection,
                   icon: Icons.palette_outlined,
                   accent: accent,
                   children: [
@@ -431,11 +439,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       child: SwitchListTile(
                         dense: true,
-                        title: const Text(
-                          'Auto-Approve Agency',
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                        title: Text(
+                          l10n.autoApproveAgency,
+                          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
                         ),
-                        subtitle: const Text('Directly activate agency', style: TextStyle(fontSize: 11.5)),
+                        subtitle: Text(l10n.directlyActivateAgency, style: const TextStyle(fontSize: 11.5)),
                         activeColor: accent,
                         value: autoApprove,
                         onChanged: (v) => setDialogState(() => autoApprove = v),
@@ -469,28 +477,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         (ctx) => StatefulBuilder(
           builder: (ctx, setDialogState) {
             const staffAccent = Color(0xFF4F46E5);
+            final l10n = AppL10n.of(ctx);
             return PremiumFormScreen(
-              title: 'નવો ડ્રાઇવર / સ્ટાફ ઉમેરો (Add Driver/Staff)',
-              subtitle: 'Assign crew or booking agent directly to an agency',
-              badgeLabel: 'New Crew',
+              title: l10n.addStaffDialogTitle,
+              subtitle: l10n.addStaffDialogSubtitle,
+              badgeLabel: l10n.newCrewBadge,
               icon: Icons.group_add_rounded,
             accentColor: staffAccent,
-            submitLabel: 'Save Staff',
+            submitLabel: l10n.saveStaffBtn,
             submitIcon: Icons.person_add_alt_1_rounded,
             isSubmitting: saving,
             errorText: dialogError,
             onCancel: () => Navigator.pop(ctx),
             onSubmit: () async {
               if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                setDialogState(() => dialogError = 'Please fill all required (*) fields');
+                setDialogState(() => dialogError = l10n.requiredFieldsError);
                 return;
               }
               if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
-                setDialogState(() => dialogError = 'License and Vehicle Number are required for drivers');
+                setDialogState(() => dialogError = l10n.licenseVehicleRequiredForDrivers);
                 return;
               }
               if (pinCtrl.text.trim().length < 6) {
-                setDialogState(() => dialogError = 'Password must be at least 6 characters');
+                setDialogState(() => dialogError = l10n.passwordMin6Error);
                 return;
               }
 
@@ -526,7 +535,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PremiumFormSection(
-                  title: 'Agency & Role',
+                  title: l10n.agencyAndRoleSection,
                   icon: Icons.apartment_rounded,
                   accent: staffAccent,
                   children: [
@@ -535,7 +544,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       isExpanded: true,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Agency',
+                        label: l10n.agency,
                         prefixIcon: Icons.business_outlined,
                         accent: staffAccent,
                       ),
@@ -548,10 +557,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     PremiumSegmentedOption<UserRole>(
                       value: role,
                       accent: staffAccent,
-                      options: const [
-                        (value: UserRole.driver, label: 'Driver', icon: Icons.drive_eta_outlined),
-                        (value: UserRole.conductor, label: 'Conductor', icon: Icons.confirmation_num_outlined),
-                        (value: UserRole.agent, label: 'Agent', icon: Icons.support_agent_outlined),
+                      options: [
+                        (value: UserRole.driver, label: l10n.driver, icon: Icons.drive_eta_outlined),
+                        (value: UserRole.conductor, label: l10n.conductor, icon: Icons.confirmation_num_outlined),
+                        (value: UserRole.agent, label: l10n.agent, icon: Icons.support_agent_outlined),
                       ],
                       onChanged: (v) => setDialogState(() => role = v),
                     ),
@@ -559,7 +568,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 14),
                 PremiumFormSection(
-                  title: 'Staff Identity & Access',
+                  title: l10n.staffIdentityAccessSection,
                   icon: Icons.badge_outlined,
                   accent: staffAccent,
                   children: [
@@ -567,7 +576,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: nameCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Name *',
+                        label: l10n.nameReq,
                         prefixIcon: Icons.person_outline,
                         accent: staffAccent,
                       ),
@@ -578,7 +587,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       keyboardType: TextInputType.phone,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Mobile *',
+                        label: l10n.mobileReq,
                         prefixIcon: Icons.phone_outlined,
                         accent: staffAccent,
                       ),
@@ -589,7 +598,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       keyboardType: TextInputType.emailAddress,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'Email Address',
+                        label: l10n.emailLabel,
                         prefixIcon: Icons.email_outlined,
                         accent: staffAccent,
                       ),
@@ -600,7 +609,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         controller: licenseCtrl,
                         decoration: premiumInputDecoration(
                           ctx,
-                          label: 'License Number *',
+                          label: l10n.licenseNumberReq,
                           prefixIcon: Icons.card_membership_outlined,
                           accent: staffAccent,
                         ),
@@ -610,7 +619,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         controller: vehicleCtrl,
                         decoration: premiumInputDecoration(
                           ctx,
-                          label: 'Vehicle Number *',
+                          label: l10n.vehicleNumberReq,
                           prefixIcon: Icons.directions_bus_outlined,
                           accent: staffAccent,
                         ),
@@ -621,7 +630,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       controller: pinCtrl,
                       decoration: premiumInputDecoration(
                         ctx,
-                        label: 'PIN/Password (6+ chars) *',
+                        label: l10n.passwordReq6,
                         prefixIcon: Icons.lock_outline_rounded,
                         accent: staffAccent,
                       ),
@@ -656,15 +665,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             borderRadius: BorderRadius.zero,
           ),
         ),
-        title: const Text('Super Admin Panel', overflow: TextOverflow.ellipsis),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppDesign.brandLogoBadge(
+              size: 32,
+              radius: 9,
+              accent: Colors.deepPurple,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(AppL10n.of(context).superAdminPanel, overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
         backgroundColor: AppDesign.obsidian,
         foregroundColor: Colors.white,
         actions: [
           const ThemeModeButton(onDarkSurface: true, compact: true),
+          const SizedBox(width: 6),
+          const LanguageSwitchButton(onDarkSurface: true, compact: true),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () => _load(forceRefresh: true),
-            tooltip: 'Refresh',
+            tooltip: AppL10n.of(context).refresh,
           ),
           if (!isMobile)
             Padding(
@@ -688,13 +712,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-          IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: 'Logout'),
+          IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: AppL10n.of(context).logout),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : isMobile
-              ? _buildTab()
+              ? AppDesign.ambientBackdrop(
+                  context,
+                  accent: Colors.deepPurple,
+                  child: _buildTab(),
+                )
               : Row(
                   children: [
                     NavigationRail(
@@ -715,17 +743,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         fontWeight: FontWeight.w600,
                         fontSize: 11,
                       ),
-                      destinations: const [
-                        NavigationRailDestination(icon: Icon(Icons.dashboard_rounded), label: Text('Overview')),
-                        NavigationRailDestination(icon: Icon(Icons.business_rounded), label: Text('Agencies')),
-                        NavigationRailDestination(icon: Icon(Icons.people_rounded), label: Text('Drivers')),
+                      destinations: [
+                        NavigationRailDestination(icon: const Icon(Icons.dashboard_rounded), label: Text(AppL10n.of(context).overviewTab)),
+                        NavigationRailDestination(icon: const Icon(Icons.business_rounded), label: Text(AppL10n.of(context).agenciesTab)),
+                        NavigationRailDestination(icon: const Icon(Icons.people_rounded), label: Text(AppL10n.of(context).driversTab)),
                       ],
                     ),
                     Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1240),
-                          child: _buildTab(),
+                      child: AppDesign.ambientBackdrop(
+                        context,
+                        accent: Colors.deepPurple,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1600),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _buildTab(),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -739,10 +775,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: NavigationBar(
                 selectedIndex: _tabIndex,
                 onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                destinations: const [
-                  NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'Overview'),
-                  NavigationDestination(icon: Icon(Icons.business_rounded), label: 'Agencies'),
-                  NavigationDestination(icon: Icon(Icons.people_rounded), label: 'Drivers'),
+                destinations: [
+                  NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: AppL10n.of(context).overviewTab),
+                  NavigationDestination(icon: const Icon(Icons.business_rounded), label: AppL10n.of(context).agenciesTab),
+                  NavigationDestination(icon: const Icon(Icons.people_rounded), label: AppL10n.of(context).driversTab),
                 ],
               ),
             )
@@ -751,7 +787,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ? FloatingActionButton.extended(
               onPressed: _showAddAgencyDialog,
               icon: const Icon(Icons.add_business_rounded),
-              label: const Text('Add Agency'),
+              label: Text(AppL10n.of(context).addAgency),
               backgroundColor: Colors.deepPurple,
               foregroundColor: Colors.white,
             )
@@ -759,7 +795,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ? FloatingActionButton.extended(
                   onPressed: _showAddStaffDialog,
                   icon: const Icon(Icons.person_add_rounded),
-                  label: const Text('Add Staff/Driver'),
+                  label: Text(AppL10n.of(context).addStaffDriver),
                   backgroundColor: Colors.deepPurple,
                   foregroundColor: Colors.white,
                 )
@@ -781,6 +817,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _overviewTab() {
+    final l10n = AppL10n.of(context);
     final totalDrivers = _allStaff.where((s) => s.role == UserRole.driver).length;
     final totalRevenue = _totalTicketCount * 350;
     final isMobile = MediaQuery.of(context).size.width < 600;
@@ -796,38 +833,46 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               accent: Colors.deepPurple,
               borderRadius: BorderRadius.circular(26),
             ),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -30,
-                  top: -30,
-                  child: AppDesign.ambientOrb(color: Colors.deepPurple, size: 170),
-                ),
-                Padding(
-                  padding: EdgeInsets.all(isMobile ? 20 : 26),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppDesign.statusBadge(
-                        label: 'PLATFORM CONTROL CENTER',
-                        color: Colors.white,
-                        backgroundColor: Colors.white.withValues(alpha: 0.14),
-                        icon: Icons.shield_rounded,
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Platform Overview',
-                        style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.6),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Tamari app no malik panel — ahiya thi badhi agencies ane staff manage karo.',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13.5),
-                      ),
-                    ],
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: Stack(
+                children: [
+                  AppDesign.heroBlendArtwork(
+                    assetPath: 'assets/images/route_map_preview.jpg',
+                    width: isMobile ? 190 : 380,
+                    opacity: 0.45,
                   ),
-                ),
-              ],
+                  Positioned(
+                    right: -30,
+                    top: -30,
+                    child: AppDesign.ambientOrb(color: Colors.deepPurple, size: 170),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.all(isMobile ? 20 : 26),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AppDesign.statusBadge(
+                          label: l10n.platformControlCenter,
+                          color: Colors.white,
+                          backgroundColor: Colors.white.withValues(alpha: 0.14),
+                          icon: Icons.shield_rounded,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          l10n.platformOverview,
+                          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.6),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          l10n.adminOverviewSubtitle,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 13.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 22),
@@ -841,10 +886,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 spacing: 16,
                 runSpacing: 16,
                 children: [
-                  _statCard('Total Agencies', '${_tenants.length}', Icons.business_rounded, Colors.teal, cardWidth),
-                  _statCard('Total Drivers', '$totalDrivers', Icons.directions_bus_rounded, Colors.orange, cardWidth),
-                  _statCard('Total Bookings', '$_totalTicketCount', Icons.confirmation_number_rounded, Colors.blue, cardWidth),
-                  _statCard('Total Revenue', '₹$totalRevenue', Icons.currency_rupee_rounded, Colors.green, cardWidth),
+                  _statCard(l10n.totalAgencies, '${_tenants.length}', Icons.business_rounded, Colors.teal, cardWidth),
+                  _statCard(l10n.totalDrivers, '$totalDrivers', Icons.directions_bus_rounded, Colors.orange, cardWidth),
+                  _statCard(l10n.totalBookings, '$_totalTicketCount', Icons.confirmation_number_rounded, Colors.blue, cardWidth),
+                  _statCard(l10n.totalRevenue, '₹$totalRevenue', Icons.currency_rupee_rounded, Colors.green, cardWidth),
                 ],
               );
             },
@@ -862,16 +907,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     AppDesign.iconBadge(icon: Icons.auto_awesome_rounded, color: Colors.deepPurple, size: 38, iconSize: 19, radius: 11),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text('Quick Guide (માલિક માટે)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: AppDesign.inkOf(context))),
+                      child: Text(l10n.quickGuideTitle, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5, color: AppDesign.inkOf(context))),
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
-                _guideRow('1', '"Agencies" tab → pending એજન્સીઓ મંજૂર કરો અથવા નવી એજન્સી ઉમેરો (Mobile + Password)'),
+                _guideRow('1', l10n.quickGuide1),
                 const SizedBox(height: 8),
-                _guideRow('2', '"Drivers" tab → ડ્રાઇવર ની વિગતો જુઓ, એજન્સી દ્વારા ફિલ્ટર કરો'),
+                _guideRow('2', l10n.quickGuide2),
                 const SizedBox(height: 8),
-                _guideRow('3', 'એજન્સી લોગિન કરી ને બસ અને બુકિંગ સેવાઓનું સંચાલન કરી શકે છે'),
+                _guideRow('3', l10n.quickGuide3),
               ],
             ),
           ),
@@ -919,7 +964,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 AppDesign.iconBadge(icon: icon, color: color, size: 44, iconSize: 22),
-                AppDesign.statusBadge(label: 'LIVE', color: color),
+                AppDesign.statusBadge(label: AppL10n.of(context).liveBadge, color: color),
               ],
             ),
             const SizedBox(height: 16),
@@ -953,32 +998,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                const Text('Agencies Management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                ElevatedButton.icon(
-                  onPressed: _showAddAgencyDialog,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add Agency'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.deepPurple,
-                    foregroundColor: Colors.white,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Text(AppL10n.of(context).agenciesManagement, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  ElevatedButton.icon(
+                    onPressed: _showAddAgencyDialog,
+                    icon: const Icon(Icons.add),
+                    label: Text(AppL10n.of(context).addAgency),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepPurple,
+                      foregroundColor: Colors.white,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 12),
-            const TabBar(
+            TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [
-                Tab(text: 'Pending Approval'),
-                Tab(text: 'Approved'),
-                Tab(text: 'Blocked'),
+                Tab(text: AppL10n.of(context).pendingApprovalTab),
+                Tab(text: AppL10n.of(context).approvedTab),
+                Tab(text: AppL10n.of(context).blockedTab),
               ],
               labelColor: Colors.deepPurple,
               unselectedLabelColor: Colors.grey,
@@ -988,9 +1036,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Expanded(
               child: TabBarView(
                 children: [
-                  _buildAgencyList(pendingAgencies, 'No pending approvals'),
-                  _buildAgencyList(approvedAgencies, 'No approved agencies'),
-                  _buildAgencyList(blockedAgencies, 'No blocked agencies'),
+                  _buildAgencyList(pendingAgencies, AppL10n.of(context).noPendingApprovals),
+                  _buildAgencyList(approvedAgencies, AppL10n.of(context).noApprovedAgencies),
+                  _buildAgencyList(blockedAgencies, AppL10n.of(context).noBlockedAgencies),
                 ],
               ),
             ),
@@ -1007,47 +1055,61 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 84),
-      itemCount: list.length,
-      itemBuilder: (context, index) {
-        final t = list[index];
-        final agencyStaff = _allStaff.where((s) => s.tenantId == t.id).toList();
-        final agent = agencyStaff.where((s) => s.role == UserRole.agent).firstOrNull;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cols = constraints.maxWidth >= 820 ? 2 : 1;
+        const spacing = 14.0;
+        final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 84),
+          child: Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: list.map((t) {
+              final agencyStaff = _allStaff.where((s) => s.tenantId == t.id).toList();
+              final agent = agencyStaff.where((s) => s.role == UserRole.agent).firstOrNull;
+              final tColor = _parseColor(t.themeColorHex);
 
-        final tColor = _parseColor(t.themeColorHex);
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: tColor),
-          child: ExpansionTile(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            leading: AppDesign.glowingIconBox(
-              icon: Icons.storefront_rounded,
-              color: tColor,
-              size: 44,
-              iconSize: 21,
-              radius: 13,
-            ),
-            title: Text(t.name, style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context))),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Row(
-                children: [
-                  Text('ID: ${t.id}', style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(width: 8),
-                  AppDesign.statusBadge(
-                    label: t.status.toUpperCase(),
-                    color: t.status == 'approved'
-                        ? Colors.green.shade700
-                        : (t.status == 'blocked' ? Colors.red.shade700 : Colors.orange.shade800),
-                  ),
-                ],
-              ),
-            ),
-            childrenPadding: const EdgeInsets.all(16),
-            expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+              return SizedBox(
+                width: cardWidth,
+                child: Container(
+                  decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: tColor),
+                  child: ExpansionTile(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    leading: AppDesign.glowingIconBox(
+                      icon: Icons.storefront_rounded,
+                      color: tColor,
+                      size: 44,
+                      iconSize: 21,
+                      radius: 13,
+                    ),
+                    title: Text(
+                      t.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context)),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text('ID: ${t.id}', style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12, fontWeight: FontWeight.w600)),
+                          AppDesign.statusBadge(
+                            label: t.status.toUpperCase(),
+                            color: t.status == 'approved'
+                                ? Colors.green.shade700
+                                : (t.status == 'blocked' ? Colors.red.shade700 : Colors.orange.shade800),
+                          ),
+                        ],
+                      ),
+                    ),
+                    childrenPadding: const EdgeInsets.all(16),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
               Wrap(
                 spacing: 16,
                 runSpacing: 8,
@@ -1056,17 +1118,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Owner Name: ${t.ownerName ?? "N/A"}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text('Email: ${t.email ?? "N/A"}'),
-                      Text('Phone/Login ID: ${t.phone ?? agent?.phone ?? "N/A"}'),
-                      Text('License No: ${t.businessLicenseNo ?? "N/A"}'),
+                      Text(AppL10n.of(context).ownerNameVal(t.ownerName ?? AppL10n.of(context).naLabel), style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(AppL10n.of(context).emailVal(t.email ?? AppL10n.of(context).naLabel)),
+                      Text(AppL10n.of(context).phoneLoginVal(t.phone ?? agent?.phone ?? AppL10n.of(context).naLabel)),
+                      Text(AppL10n.of(context).licenseNoVal(t.businessLicenseNo ?? AppL10n.of(context).naLabel)),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${agencyStaff.length} Staff members'),
-                      Text('Created: ${t.createdAt.day}/${t.createdAt.month}/${t.createdAt.year}'),
+                      Text(AppL10n.of(context).staffMembersCount(agencyStaff.length)),
+                      Text(AppL10n.of(context).createdDateLabel('${t.createdAt.day}/${t.createdAt.month}/${t.createdAt.year}')),
                     ],
                   ),
                 ],
@@ -1082,44 +1144,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
                       onPressed: () => _deleteAgency(t.id),
                       icon: const Icon(Icons.delete),
-                      label: const Text('Reject & Delete'),
+                      label: Text(AppL10n.of(context).rejectAndDelete),
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                       onPressed: () => _approveAgency(t.id),
                       icon: const Icon(Icons.check),
-                      label: const Text('Approve'),
+                      label: Text(AppL10n.of(context).approve),
                     ),
                   ] else if (t.status == 'approved') ...[
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(foregroundColor: Colors.orange),
                       onPressed: () => _blockAgency(t.id),
                       icon: const Icon(Icons.block),
-                      label: const Text('Block'),
+                      label: Text(AppL10n.of(context).block),
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: () => _deleteAgency(t.id),
                       icon: const Icon(Icons.delete),
-                      label: const Text('Delete'),
+                      label: Text(AppL10n.of(context).delete),
                     ),
                   ] else if (t.status == 'blocked') ...[
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                       onPressed: () => _unblockAgency(t.id),
                       icon: const Icon(Icons.check),
-                      label: const Text('Unblock & Approve'),
+                      label: Text(AppL10n.of(context).unblockAndApprove),
                     ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
                       onPressed: () => _deleteAgency(t.id),
                       icon: const Icon(Icons.delete),
-                      label: const Text('Delete'),
+                      label: Text(AppL10n.of(context).delete),
                     ),
                   ],
                 ],
               )
             ],
+          ),
+                ),
+              );
+            }).toList(),
           ),
         );
       },
@@ -1137,12 +1203,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       return matchesAgency && matchesSearch;
     }).toList();
 
+    final l10n = AppL10n.of(context);
     final agencyDropdown = DropdownButtonFormField<String?>(
       value: _selectedFilterAgencyId,
       isExpanded: true,
-      decoration: const InputDecoration(labelText: 'Filter by Agency', border: OutlineInputBorder()),
+      decoration: InputDecoration(labelText: l10n.filterByAgency, border: const OutlineInputBorder()),
       items: [
-        const DropdownMenuItem<String?>(value: null, child: Text('All Agencies (બધી એજન્સીઓ)', overflow: TextOverflow.ellipsis)),
+        DropdownMenuItem<String?>(value: null, child: Text(l10n.allAgencies, overflow: TextOverflow.ellipsis)),
         ..._tenants.where((t) => t.status == 'approved' || t.isActive).map((t) => DropdownMenuItem<String?>(
               value: t.id,
               child: Text(t.name, overflow: TextOverflow.ellipsis),
@@ -1152,10 +1219,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
 
     final searchField = TextField(
-      decoration: const InputDecoration(
-        labelText: 'Search by Name or Phone',
-        prefixIcon: Icon(Icons.search),
-        border: OutlineInputBorder(),
+      decoration: InputDecoration(
+        labelText: l10n.searchByNameOrPhone,
+        prefixIcon: const Icon(Icons.search),
+        border: const OutlineInputBorder(),
       ),
       onChanged: (val) => setState(() => _driverSearchQuery = val),
     );
@@ -1165,20 +1232,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              const Text('Drivers Management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-              ElevatedButton.icon(
-                onPressed: _showAddStaffDialog,
-                icon: const Icon(Icons.person_add),
-                label: const Text('Add Driver'),
-                style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple),
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(l10n.driversManagement, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                ElevatedButton.icon(
+                  onPressed: _showAddStaffDialog,
+                  icon: const Icon(Icons.person_add),
+                  label: Text(l10n.addDriver),
+                  style: ElevatedButton.styleFrom(backgroundColor: Colors.deepPurple),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 16),
           if (isMobile) ...[
@@ -1196,40 +1266,67 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           const SizedBox(height: 16),
           Expanded(
             child: filteredDrivers.isEmpty
-                ? const Center(child: Text('No drivers found matching criteria'))
-                : ListView.builder(
-                    padding: const EdgeInsets.only(bottom: 84),
-                    itemCount: filteredDrivers.length,
-                    itemBuilder: (context, index) {
-                      final driver = filteredDrivers[index];
-                      final agencyName = _tenants.where((t) => t.id == driver.tenantId).map((t) => t.name).firstOrNull ?? driver.tenantId;
+                ? Center(child: Text(l10n.noDriversFound))
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cols = constraints.maxWidth >= 900
+                          ? 3
+                          : (constraints.maxWidth >= 580 ? 2 : 1);
+                      const spacing = 14.0;
+                      final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 84),
+                        child: Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: filteredDrivers.map((driver) {
+                            final agencyName = _tenants
+                                    .where((t) => t.id == driver.tenantId)
+                                    .map((t) => t.name)
+                                    .firstOrNull ??
+                                driver.tenantId;
 
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: Colors.deepOrange),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          leading: AppDesign.iconBadge(
-                            icon: Icons.directions_bus_rounded,
-                            color: Colors.deepOrange,
-                            size: 46,
-                            iconSize: 22,
-                            radius: 14,
-                          ),
-                          title: Text(driver.name, style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context))),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Phone: ${driver.phone} • Agency: $agencyName\nLicense: ${driver.licenseNumber ?? "N/A"} • Vehicle: ${driver.vehicleDetails ?? "N/A"}',
-                              style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.2, height: 1.35),
-                            ),
-                          ),
-                          isThreeLine: true,
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                            onPressed: () => _deleteStaff(driver.uid),
-                            tooltip: 'Remove Driver',
-                          ),
+                            return SizedBox(
+                              width: cardWidth,
+                              child: Container(
+                                decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: Colors.deepOrange),
+                                child: ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                  leading: AppDesign.iconBadge(
+                                    icon: Icons.directions_bus_rounded,
+                                    color: Colors.deepOrange,
+                                    size: 46,
+                                    iconSize: 22,
+                                    radius: 14,
+                                  ),
+                                  title: Text(
+                                    driver.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context)),
+                                  ),
+                                  subtitle: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      l10n.driverRowSubtitle(
+                                        driver.phone,
+                                        agencyName,
+                                        driver.licenseNumber ?? l10n.naLabel,
+                                        driver.vehicleDetails ?? l10n.naLabel,
+                                      ),
+                                      style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.2, height: 1.35),
+                                    ),
+                                  ),
+                                  isThreeLine: true,
+                                  trailing: IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                                    onPressed: () => _deleteStaff(driver.uid),
+                                    tooltip: l10n.removeDriverTooltip,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
                         ),
                       );
                     },

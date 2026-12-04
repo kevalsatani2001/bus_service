@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
@@ -142,6 +143,7 @@ class FirestoreService {
   static List<Trip> _localTrips = [];
   static List<BusRoute> _localRoutes = [];
   static List<Ticket> _localTickets = [];
+  static List<TicketModificationRequest> _localTicketRequests = [];
   static bool _localDbInitialized = false;
 
   Future<void> _ensureLocalDbInitialized() async {
@@ -172,6 +174,7 @@ class FirestoreService {
         SeedDataService.suratRirampurRoute,
       ];
       _localTickets = [];
+      _localTicketRequests = [];
       _localDbInitialized = true;
       return;
     }
@@ -251,6 +254,17 @@ class FirestoreService {
         _localTickets = list.map((item) => Ticket.fromJson(item)).toList();
       } else {
         _localTickets = [];
+      }
+
+      final requestsJson = prefs.getString('local_ticket_requests');
+      if (requestsJson != null) {
+        final List<dynamic> list = jsonDecode(requestsJson);
+        _localTicketRequests = list
+            .map((item) =>
+                TicketModificationRequest.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+      } else {
+        _localTicketRequests = [];
       }
 
       _localDbInitialized = true;
@@ -334,6 +348,16 @@ class FirestoreService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('local_tickets', jsonEncode(_localTickets.map((t) => t.toJson()).toList()));
+    } catch (_) {}
+  }
+
+  Future<void> _saveLocalTicketRequests() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'local_ticket_requests',
+        jsonEncode(_localTicketRequests.map((r) => r.toJson()).toList()),
+      );
     } catch (_) {}
   }
 
@@ -808,17 +832,44 @@ class FirestoreService {
 
   // ── Tickets & Counts ───────────────────────────────────────────────
 
+  void _invalidateTicketCaches(
+    String ticketId, {
+    String? tripId,
+    String? secondTripId,
+    String? tenantId,
+  }) {
+    _ttlCache.remove('ticket:$ticketId');
+    if (tripId != null && tripId.isNotEmpty) {
+      _ttlCache.remove('bookedSeats:$tripId');
+      _ttlCache.remove('tripTickets:$tripId');
+    } else {
+      _invalidatePrefix('bookedSeats:');
+      _invalidatePrefix('tripTickets:');
+    }
+    if (secondTripId != null && secondTripId.isNotEmpty) {
+      _ttlCache.remove('bookedSeats:$secondTripId');
+      _ttlCache.remove('tripTickets:$secondTripId');
+    }
+    if (tenantId != null && tenantId.isNotEmpty) {
+      _invalidatePrefix('tenantTickets:$tenantId');
+    } else {
+      _invalidatePrefix('tenantTickets:');
+    }
+    _invalidatePrefix('tickets:all:');
+    _ttlCache.remove('tickets:count');
+  }
+
   Future<void> saveTicket(Ticket ticket) async {
     await _ensureLocalDbInitialized();
     _localTickets.removeWhere((t) => t.id == ticket.id);
     _localTickets.add(ticket);
     await _saveLocalTickets();
+    _invalidateTicketCaches(
+      ticket.id,
+      tripId: ticket.tripId,
+      tenantId: ticket.tenantId,
+    );
     _ttlCache['ticket:${ticket.id}'] = _CacheEntry<Ticket>(ticket, DateTime.now().add(_ticketTtl));
-    _ttlCache.remove('bookedSeats:${ticket.tripId}');
-    _ttlCache.remove('tripTickets:${ticket.tripId}');
-    _invalidatePrefix('tenantTickets:${ticket.tenantId}');
-    _invalidatePrefix('tickets:all:');
-    _ttlCache.remove('tickets:count');
     final db = _db;
     if (db != null) {
       await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
@@ -979,25 +1030,420 @@ class FirestoreService {
 
     _localTickets.removeWhere((t) => t.id == ticketId);
     await _saveLocalTickets();
-    _ttlCache.remove('ticket:$ticketId');
-    if (resolvedTripId != null) {
-      _ttlCache.remove('bookedSeats:$resolvedTripId');
-      _ttlCache.remove('tripTickets:$resolvedTripId');
-    } else {
-      _invalidatePrefix('bookedSeats:');
-      _invalidatePrefix('tripTickets:');
-    }
-    if (resolvedTenantId != null) {
-      _invalidatePrefix('tenantTickets:$resolvedTenantId');
-    } else {
-      _invalidatePrefix('tenantTickets:');
-    }
-    _invalidatePrefix('tickets:all:');
-    _ttlCache.remove('tickets:count');
+    _invalidateTicketCaches(
+      ticketId,
+      tripId: resolvedTripId,
+      tenantId: resolvedTenantId,
+    );
 
     final db = _db;
     if (db != null) {
       await db.collection('tickets').doc(ticketId).delete();
+    }
+  }
+
+  /// Cancels an entire ticket OR a subset of seats (partial cancellation).
+  /// Preserves audit & refund ledger while immediately freeing cancelled seats.
+  Future<CancellationQuote> cancelTicket({
+    required Ticket ticket,
+    List<String>? seatsToCancel,
+    CancellationPolicy policy = const CancellationPolicy(),
+    required DateTime departureTime,
+    bool busCancelledByAgency = false,
+    String reason = '',
+    String refundMethod = 'Cash',
+    bool markRefundedImmediately = false,
+    String actor = 'agency',
+    double? overrideFeeAmount,
+    double? overrideRefundAmount,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final allSeats = ticket.seatList;
+    final targetCancel = (seatsToCancel == null || seatsToCancel.isEmpty)
+        ? allSeats
+        : allSeats.where((s) => seatsToCancel.contains(s)).toList();
+    if (targetCancel.isEmpty) {
+      throw StateError('No valid seats selected for cancellation');
+    }
+
+    final rawQuote = policy.calculateQuote(
+      fareAmount: ticket.fareAmount,
+      departureTime: departureTime,
+      isScanned: ticket.isScanned,
+      busCancelledByAgency: busCancelledByAgency,
+      seatsToCancel: targetCancel.length,
+      totalSeats: allSeats.isEmpty ? 1 : allSeats.length,
+    );
+    final fee = overrideFeeAmount ?? rawQuote.cancellationFee;
+    final refund = overrideRefundAmount ?? rawQuote.refundAmount;
+    final finalQuote = CancellationQuote(
+      tier: rawQuote.tier,
+      originalFare: rawQuote.originalFare,
+      feePercent: rawQuote.feePercent,
+      cancellationFee: fee,
+      refundAmount: refund,
+      hoursRemaining: rawQuote.hoursRemaining,
+      canCancel: rawQuote.canCancel,
+    );
+
+    final now = DateTime.now();
+    final resolvedRefundStatus = refund <= 0
+        ? RefundStatus.none
+        : (markRefundedImmediately
+            ? RefundStatus.refunded
+            : RefundStatus.pending);
+    final remainingSeats =
+        allSeats.where((s) => !targetCancel.contains(s)).toList();
+
+    if (remainingSeats.isNotEmpty) {
+      // Partial cancellation: keep active seats on primary ticket & log cancelled ledger entry.
+      final activeFare = ((ticket.fareAmount - rawQuote.originalFare)
+          .clamp(0.0, ticket.fareAmount));
+      final partialLog = TicketChangeLog(
+        timestamp: now,
+        action: 'partialCancelled',
+        summary:
+            'Cancelled ${targetCancel.join(", ")} (Fee ₹${fee.toStringAsFixed(0)}, Refund ₹${refund.toStringAsFixed(0)})',
+        actor: actor,
+        feeAmount: fee,
+        refundAmount: refund,
+      );
+      final updatedPrimary = ticket.copyWith(
+        seatNumber: remainingSeats.join(', '),
+        fareAmount: activeFare,
+        modificationHistory: [...ticket.modificationHistory, partialLog],
+      );
+      await saveTicket(updatedPrimary);
+
+      final archiveId =
+          '${ticket.id}-C${now.millisecondsSinceEpoch % 10000}';
+      final archiveTicket = Ticket(
+        id: archiveId,
+        tenantId: ticket.tenantId,
+        tripId: ticket.tripId,
+        passengerName: ticket.passengerName,
+        passengerPhone: ticket.passengerPhone,
+        whatsappPhone: ticket.whatsappPhone,
+        seatNumber: targetCancel.join(', '),
+        boardingPoint: ticket.boardingPoint,
+        dropPoint: ticket.dropPoint,
+        qrHash: '${ticket.qrHash}-cancelled',
+        trackingUrl: ticket.trackingUrl,
+        isScanned: false,
+        bookedAt: ticket.bookedAt,
+        fareAmount: rawQuote.originalFare,
+        status: TicketStatus.cancelled,
+        cancellationFee: fee,
+        refundAmount: refund,
+        refundStatus: resolvedRefundStatus,
+        refundMethod: refund > 0 ? refundMethod : '',
+        cancellationReason: reason,
+        cancelledAt: now,
+        modificationHistory: [partialLog],
+      );
+      await saveTicket(archiveTicket);
+      return finalQuote;
+    }
+
+    // Full ticket cancellation
+    final cancelLog = TicketChangeLog(
+      timestamp: now,
+      action: 'cancelled',
+      summary:
+          'Cancelled ${targetCancel.join(", ")} (${rawQuote.feePercent}% fee ₹${fee.toStringAsFixed(0)}, Refund ₹${refund.toStringAsFixed(0)})',
+      actor: actor,
+      feeAmount: fee,
+      refundAmount: refund,
+    );
+    final updated = ticket.copyWith(
+      status: TicketStatus.cancelled,
+      cancellationFee: fee,
+      refundAmount: refund,
+      refundStatus: resolvedRefundStatus,
+      refundMethod: refund > 0 ? refundMethod : '',
+      cancellationReason: reason,
+      cancelledAt: now,
+      modificationHistory: [...ticket.modificationHistory, cancelLog],
+    );
+    await saveTicket(updated);
+    return finalQuote;
+  }
+
+  /// Changes seat(s) and/or boarding/drop stops within the same trip after conflict validation.
+  Future<Ticket> changeTicketSeatsAndStops({
+    required Ticket ticket,
+    required List<String> newSeats,
+    String? newBoardingPoint,
+    String? newDropPoint,
+    double? newFareAmount,
+    double extraAdjustment = 0.0,
+    String note = '',
+    String actor = 'agency',
+  }) async {
+    await _ensureLocalDbInitialized();
+    final cleanedSeats =
+        newSeats.map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (cleanedSeats.isEmpty) {
+      throw StateError('At least one seat must be selected');
+    }
+    final currentlyBooked =
+        await getBookedSeats(ticket.tripId, forceRefresh: true);
+    final ownSeats = ticket.seatList.toSet();
+    final conflict = cleanedSeats
+        .where((s) => currentlyBooked.contains(s) && !ownSeats.contains(s))
+        .toList();
+    if (conflict.isNotEmpty) {
+      throw StateError('Seat(s) already booked: ${conflict.join(", ")}');
+    }
+
+    final boarding = (newBoardingPoint != null && newBoardingPoint.trim().isNotEmpty)
+        ? newBoardingPoint.trim()
+        : ticket.boardingPoint;
+    final drop = (newDropPoint != null && newDropPoint.trim().isNotEmpty)
+        ? newDropPoint.trim()
+        : ticket.dropPoint;
+    final fare = newFareAmount ?? ticket.fareAmount;
+
+    final changes = <String>[];
+    if (cleanedSeats.join(', ') != ticket.seatNumber) {
+      changes.add('Seat ${ticket.seatNumber} → ${cleanedSeats.join(", ")}');
+    }
+    if (boarding != ticket.boardingPoint || drop != ticket.dropPoint) {
+      changes.add('Stops: $boarding → $drop');
+    }
+    if (note.trim().isNotEmpty) changes.add(note.trim());
+
+    final log = TicketChangeLog(
+      timestamp: DateTime.now(),
+      action: cleanedSeats.join(', ') != ticket.seatNumber
+          ? 'seatChanged'
+          : 'stopChanged',
+      summary: changes.isEmpty ? 'Ticket updated' : changes.join(' • '),
+      actor: actor,
+      adjustmentAmount: extraAdjustment,
+    );
+
+    final updated = ticket.copyWith(
+      seatNumber: cleanedSeats.join(', '),
+      boardingPoint: boarding,
+      dropPoint: drop,
+      fareAmount: fare,
+      adjustmentAmount: ticket.adjustmentAmount + extraAdjustment,
+      modificationHistory: [...ticket.modificationHistory, log],
+    );
+    await saveTicket(updated);
+    return updated;
+  }
+
+  /// Moves a ticket to another trip/date and seat(s), freeing seats on the old trip.
+  Future<Ticket> rescheduleTicket({
+    required Ticket ticket,
+    required String newTripId,
+    required List<String> newSeats,
+    String? newBoardingPoint,
+    String? newDropPoint,
+    double? newFareAmount,
+    double rescheduleFee = 0.0,
+    String note = '',
+    String actor = 'agency',
+  }) async {
+    await _ensureLocalDbInitialized();
+    final cleanedSeats =
+        newSeats.map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+    if (cleanedSeats.isEmpty) {
+      throw StateError('At least one seat must be selected');
+    }
+    final currentlyBooked =
+        await getBookedSeats(newTripId, forceRefresh: true);
+    final ownSeats = newTripId == ticket.tripId ? ticket.seatList.toSet() : <String>{};
+    final conflict = cleanedSeats
+        .where((s) => currentlyBooked.contains(s) && !ownSeats.contains(s))
+        .toList();
+    if (conflict.isNotEmpty) {
+      throw StateError('Seat(s) already booked on new trip: ${conflict.join(", ")}');
+    }
+
+    final oldTripId = ticket.tripId;
+    final boarding = (newBoardingPoint != null && newBoardingPoint.trim().isNotEmpty)
+        ? newBoardingPoint.trim()
+        : ticket.boardingPoint;
+    final drop = (newDropPoint != null && newDropPoint.trim().isNotEmpty)
+        ? newDropPoint.trim()
+        : ticket.dropPoint;
+    final fare = newFareAmount ?? ticket.fareAmount;
+    final diff = (fare - ticket.fareAmount) + rescheduleFee;
+
+    final log = TicketChangeLog(
+      timestamp: DateTime.now(),
+      action: 'rescheduled',
+      summary:
+          'Trip $oldTripId (${ticket.seatNumber}) → $newTripId (${cleanedSeats.join(", ")})${note.trim().isNotEmpty ? " • ${note.trim()}" : ""}',
+      actor: actor,
+      feeAmount: rescheduleFee,
+      adjustmentAmount: diff,
+    );
+
+    final updated = ticket.copyWith(
+      tripId: newTripId,
+      seatNumber: cleanedSeats.join(', '),
+      boardingPoint: boarding,
+      dropPoint: drop,
+      fareAmount: fare,
+      adjustmentAmount: ticket.adjustmentAmount + diff,
+      isScanned: false,
+      modificationHistory: [...ticket.modificationHistory, log],
+    );
+    await saveTicket(updated);
+    _invalidateTicketCaches(
+      ticket.id,
+      tripId: oldTripId,
+      secondTripId: newTripId,
+      tenantId: ticket.tenantId,
+    );
+    return updated;
+  }
+
+  /// Marks a cancelled ticket's pending refund as settled (Cash / UPI / Bank).
+  Future<Ticket> markTicketRefunded(
+    Ticket ticket, {
+    String refundMethod = 'UPI',
+  }) async {
+    final log = TicketChangeLog(
+      timestamp: DateTime.now(),
+      action: 'refunded',
+      summary: 'Refunded ₹${ticket.refundAmount.toStringAsFixed(0)} via $refundMethod',
+      actor: 'agency',
+      refundAmount: ticket.refundAmount,
+    );
+    final updated = ticket.copyWith(
+      refundStatus: RefundStatus.refunded,
+      refundMethod: refundMethod,
+      modificationHistory: [...ticket.modificationHistory, log],
+    );
+    await saveTicket(updated);
+    return updated;
+  }
+
+  // ── Passenger Ticket Change / Cancellation Requests ────────────────
+
+  Future<void> submitTicketRequest(TicketModificationRequest request) async {
+    await _ensureLocalDbInitialized();
+    _localTicketRequests.removeWhere((r) => r.id == request.id);
+    _localTicketRequests.insert(0, request);
+    await _saveLocalTicketRequests();
+    _invalidatePrefix('ticketRequests:${request.tenantId}');
+    _invalidatePrefix('ticketRequestsByTicket:${request.ticketId}');
+    final db = _db;
+    if (db != null) {
+      await db
+          .collection('ticketRequests')
+          .doc(request.id)
+          .set(request.toJson());
+    }
+  }
+
+  Future<List<TicketModificationRequest>> getTicketRequestsForTenant(
+    String tenantId, {
+    bool forceRefresh = false,
+  }) {
+    return _cachedFetch<List<TicketModificationRequest>>(
+      key: 'ticketRequests:$tenantId',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db
+                .collection('ticketRequests')
+                .where('tenantId', isEqualTo: tenantId)
+                .limit(150)
+                .get();
+            final remote = snap.docs
+                .map((d) => TicketModificationRequest.fromJson(
+                    {...d.data(), 'id': d.id}))
+                .toList()
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+            _localTicketRequests.removeWhere((r) => r.tenantId == tenantId);
+            _localTicketRequests.addAll(remote);
+            await _saveLocalTicketRequests();
+            return remote;
+          } catch (_) {}
+        }
+        return _localTicketRequests
+            .where((r) => r.tenantId == tenantId)
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      },
+    );
+  }
+
+  Future<List<TicketModificationRequest>> getTicketRequestsForTicket(
+    String ticketId, {
+    bool forceRefresh = false,
+  }) {
+    return _cachedFetch<List<TicketModificationRequest>>(
+      key: 'ticketRequestsByTicket:$ticketId',
+      ttl: _ticketTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final doc =
+                await db.collection('ticketRequests').doc('REQ_$ticketId').get();
+            if (doc.exists && doc.data() != null) {
+              final req = TicketModificationRequest.fromJson(
+                  {...doc.data()!, 'id': doc.id});
+              _localTicketRequests.removeWhere((r) => r.id == req.id);
+              _localTicketRequests.add(req);
+              await _saveLocalTicketRequests();
+              return [req];
+            }
+          } catch (_) {}
+        }
+        return _localTicketRequests
+            .where((r) => r.ticketId == ticketId)
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      },
+    );
+  }
+
+  Future<void> resolveTicketRequest(
+    String requestId, {
+    required TicketRequestStatus status,
+    String resolutionNote = '',
+  }) async {
+    await _ensureLocalDbInitialized();
+    final idx = _localTicketRequests.indexWhere((r) => r.id == requestId);
+    final now = DateTime.now();
+    if (idx != -1) {
+      final current = _localTicketRequests[idx];
+      final updated = current.copyWith(
+        status: status,
+        resolvedAt: now,
+        resolutionNote: resolutionNote,
+      );
+      _localTicketRequests[idx] = updated;
+      await _saveLocalTicketRequests();
+      _invalidatePrefix('ticketRequests:${current.tenantId}');
+      _invalidatePrefix('ticketRequestsByTicket:${current.ticketId}');
+    } else {
+      _invalidatePrefix('ticketRequests:');
+      _invalidatePrefix('ticketRequestsByTicket:');
+    }
+    final db = _db;
+    if (db != null) {
+      await db.collection('ticketRequests').doc(requestId).update({
+        'status': status.toJson(),
+        'resolvedAt': now.toIso8601String(),
+        if (resolutionNote.isNotEmpty) 'resolutionNote': resolutionNote,
+      });
     }
   }
 
@@ -1026,12 +1472,13 @@ class FirestoreService {
                 .limit(200)
                 .get();
             return snap.docs
+                .where((d) => (d.data()['status'] as String?) != 'cancelled')
                 .expand((d) => _expandSeatTokens(d.data()['seatNumber'] as String? ?? ''))
                 .toList();
           } catch (_) {}
         }
         return _localTickets
-            .where((t) => t.tripId == tripId)
+            .where((t) => t.tripId == tripId && !t.isCancelled)
             .expand((t) => _expandSeatTokens(t.seatNumber))
             .toList();
       },
@@ -1282,11 +1729,11 @@ class FirestoreService {
         authToSignOut = secondaryAuth;
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
-          throw Exception('આ મોબાઈલ નંબર પહેલેથી રજીસ્ટર થયેલ છે (This phone number is already registered)');
+          throw Exception(AppL10n.current.phoneAlreadyRegisteredErr);
         } else if (e.code == 'weak-password') {
-          throw Exception('પાસવર્ડ ઓછામાં ઓછો ૬ અંકનો હોવો જોઈએ (Password must be at least 6 characters)');
+          throw Exception(AppL10n.current.weakPasswordErr);
         } else {
-          throw Exception('Authentication error: ${e.message ?? e.code}');
+          throw Exception(AppL10n.current.authErrorMsg(e.message ?? e.code));
         }
       }
     }

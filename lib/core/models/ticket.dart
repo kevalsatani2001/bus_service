@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'ticket_policy.dart';
 import 'utils.dart';
 
 @immutable
@@ -16,6 +17,16 @@ class Ticket {
   final String trackingUrl;
   final bool isScanned;
   final DateTime bookedAt;
+  final double fareAmount;
+  final TicketStatus status;
+  final double cancellationFee;
+  final double refundAmount;
+  final double adjustmentAmount;
+  final RefundStatus refundStatus;
+  final String refundMethod;
+  final String cancellationReason;
+  final DateTime? cancelledAt;
+  final List<TicketChangeLog> modificationHistory;
 
   const Ticket({
     required this.id,
@@ -31,7 +42,26 @@ class Ticket {
     this.trackingUrl = '',
     required this.isScanned,
     required this.bookedAt,
+    this.fareAmount = 0.0,
+    this.status = TicketStatus.booked,
+    this.cancellationFee = 0.0,
+    this.refundAmount = 0.0,
+    this.adjustmentAmount = 0.0,
+    this.refundStatus = RefundStatus.none,
+    this.refundMethod = '',
+    this.cancellationReason = '',
+    this.cancelledAt,
+    this.modificationHistory = const [],
   });
+
+  bool get isCancelled => status == TicketStatus.cancelled;
+  bool get isActive => status == TicketStatus.booked;
+
+  List<String> get seatList => seatNumber
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
 
   /// Effective WhatsApp destination phone (alternate if provided, else calling number).
   String get effectiveWhatsappPhone =>
@@ -52,6 +82,17 @@ class Ticket {
     String? trackingUrl,
     bool? isScanned,
     DateTime? bookedAt,
+    double? fareAmount,
+    TicketStatus? status,
+    double? cancellationFee,
+    double? refundAmount,
+    double? adjustmentAmount,
+    RefundStatus? refundStatus,
+    String? refundMethod,
+    String? cancellationReason,
+    DateTime? cancelledAt,
+    bool clearCancelledAt = false,
+    List<TicketChangeLog>? modificationHistory,
   }) {
     return Ticket(
       id: id ?? this.id,
@@ -67,11 +108,28 @@ class Ticket {
       trackingUrl: trackingUrl ?? this.trackingUrl,
       isScanned: isScanned ?? this.isScanned,
       bookedAt: bookedAt ?? this.bookedAt,
+      fareAmount: fareAmount ?? this.fareAmount,
+      status: status ?? this.status,
+      cancellationFee: cancellationFee ?? this.cancellationFee,
+      refundAmount: refundAmount ?? this.refundAmount,
+      adjustmentAmount: adjustmentAmount ?? this.adjustmentAmount,
+      refundStatus: refundStatus ?? this.refundStatus,
+      refundMethod: refundMethod ?? this.refundMethod,
+      cancellationReason: cancellationReason ?? this.cancellationReason,
+      cancelledAt: clearCancelledAt ? null : (cancelledAt ?? this.cancelledAt),
+      modificationHistory: modificationHistory ?? this.modificationHistory,
     );
   }
 
   /// Deserializes a [Ticket] from a JSON map.
   factory Ticket.fromJson(Map<String, dynamic> json) {
+    final rawHistory = json['modificationHistory'];
+    final history = rawHistory is List
+        ? rawHistory
+            .whereType<Map>()
+            .map((m) => TicketChangeLog.fromJson(Map<String, dynamic>.from(m)))
+            .toList()
+        : const <TicketChangeLog>[];
     return Ticket(
       id: json['id'] as String? ?? '',
       tenantId: json['tenantId'] as String? ?? '',
@@ -86,6 +144,16 @@ class Ticket {
       trackingUrl: json['trackingUrl'] as String? ?? '',
       isScanned: json['isScanned'] as bool? ?? false,
       bookedAt: parseDateTime(json['bookedAt']) ?? DateTime.now(),
+      fareAmount: (json['fareAmount'] as num?)?.toDouble() ?? 0.0,
+      status: TicketStatus.fromString(json['status'] as String?),
+      cancellationFee: (json['cancellationFee'] as num?)?.toDouble() ?? 0.0,
+      refundAmount: (json['refundAmount'] as num?)?.toDouble() ?? 0.0,
+      adjustmentAmount: (json['adjustmentAmount'] as num?)?.toDouble() ?? 0.0,
+      refundStatus: RefundStatus.fromString(json['refundStatus'] as String?),
+      refundMethod: json['refundMethod'] as String? ?? '',
+      cancellationReason: json['cancellationReason'] as String? ?? '',
+      cancelledAt: parseDateTime(json['cancelledAt']),
+      modificationHistory: history,
     );
   }
 
@@ -105,6 +173,20 @@ class Ticket {
       'trackingUrl': trackingUrl,
       'isScanned': isScanned,
       'bookedAt': bookedAt.toIso8601String(),
+      if (fareAmount > 0) 'fareAmount': fareAmount,
+      if (status != TicketStatus.booked) 'status': status.toJson(),
+      if (cancellationFee > 0) 'cancellationFee': cancellationFee,
+      if (refundAmount > 0) 'refundAmount': refundAmount,
+      if (adjustmentAmount != 0) 'adjustmentAmount': adjustmentAmount,
+      if (refundStatus != RefundStatus.none)
+        'refundStatus': refundStatus.toJson(),
+      if (refundMethod.isNotEmpty) 'refundMethod': refundMethod,
+      if (cancellationReason.isNotEmpty)
+        'cancellationReason': cancellationReason,
+      if (cancelledAt != null) 'cancelledAt': cancelledAt!.toIso8601String(),
+      if (modificationHistory.isNotEmpty)
+        'modificationHistory':
+            modificationHistory.map((e) => e.toJson()).toList(),
     };
   }
 
@@ -119,9 +201,21 @@ class Ticket {
         other.passengerPhone == passengerPhone &&
         other.whatsappPhone == whatsappPhone &&
         other.seatNumber == seatNumber &&
+        other.boardingPoint == boardingPoint &&
+        other.dropPoint == dropPoint &&
         other.qrHash == qrHash &&
         other.isScanned == isScanned &&
-        other.bookedAt == bookedAt;
+        other.bookedAt == bookedAt &&
+        other.fareAmount == fareAmount &&
+        other.status == status &&
+        other.cancellationFee == cancellationFee &&
+        other.refundAmount == refundAmount &&
+        other.adjustmentAmount == adjustmentAmount &&
+        other.refundStatus == refundStatus &&
+        other.refundMethod == refundMethod &&
+        other.cancellationReason == cancellationReason &&
+        other.cancelledAt == cancelledAt &&
+        changeLogListEquals(other.modificationHistory, modificationHistory);
   }
 
   @override
@@ -137,6 +231,11 @@ class Ticket {
       qrHash,
       isScanned,
       bookedAt,
+      fareAmount,
+      status,
+      refundStatus,
+      cancelledAt,
+      Object.hashAll(modificationHistory),
     );
   }
 

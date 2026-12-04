@@ -106,14 +106,14 @@ void main() {
 
     // Booking view should now render
     expect(find.text('Generate Ticket / QR Code'), findsOneWidget);
-    expect(find.text('Passenger Name (પેસેન્જર નામ)'), findsOneWidget);
+    expect(find.text('Passenger Name'), findsOneWidget);
 
     // Click on "Live GPS Fleet" tab
     await tester.tap(find.text('Live GPS Fleet'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Live GPS Fleet Monitor (100% Free Realtime Tracking)'),
+      find.text('Live GPS Fleet Monitor (Real-Time Tracking)'),
       findsOneWidget,
     );
     expect(find.text('Live Fleet Map (Testing)'), findsOneWidget);
