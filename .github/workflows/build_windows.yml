@@ -1,0 +1,58 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'App flavor to build (all, passenger, driver, agency, admin)'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - passenger
+          - driver
+          - agency
+          - admin
+
+jobs:
+  build_windows:
+    name: Build YatraPulse.exe (${{ inputs.flavor }})
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Enable Windows desktop & fetch packages
+        run: |
+          flutter config --enable-windows-desktop
+          flutter pub get
+
+      - name: Build Windows Release EXE
+        run: flutter build windows --release --dart-define=APP_FLAVOR=${{ inputs.flavor }}
+
+      - name: Locate YatraPulse.exe release bundle
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path build\windows -Filter YatraPulse.exe -Recurse | Select-Object -First 1
+          if (-not $exe) {
+            Write-Error "YatraPulse.exe not found under build\windows"
+            exit 1
+          }
+          "RELEASE_DIR=$($exe.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Host "Found release bundle at: $($exe.Directory.FullName)"
+
+      - name: Upload Windows Release Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: YatraPulse-windows-${{ inputs.flavor }}
+          path: ${{ env.RELEASE_DIR }}
+          retention-days: 30

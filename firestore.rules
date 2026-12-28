@@ -2,55 +2,169 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function staffPath() {
+      return /databases/$(database)/documents/staff/$(request.auth.uid);
+    }
+
+    function hasStaffProfile() {
+      return isSignedIn() && exists(staffPath());
+    }
+
+    function callerStaff() {
+      return get(staffPath()).data;
+    }
+
+    function isSuperAdmin() {
+      return hasStaffProfile() && callerStaff().role == 'admin';
+    }
+
+    function isAdmin() {
+      return hasStaffProfile() && callerStaff().role in ['admin', 'subAdmin'];
+    }
+
+    function isActiveAgency(tenantId) {
+      let agencyPath = /databases/$(database)/documents/agencies/$(tenantId);
+      return exists(agencyPath)
+        && (get(agencyPath).data.isActive == true || get(agencyPath).data.status == 'approved');
+    }
+
+    function isAgentFor(tenantId) {
+      return hasStaffProfile()
+        && callerStaff().role == 'agent'
+        && callerStaff().tenantId == tenantId
+        && isActiveAgency(tenantId);
+    }
+
+    function isCrewFor(tenantId) {
+      return hasStaffProfile()
+        && callerStaff().role in ['driver', 'conductor']
+        && callerStaff().tenantId == tenantId
+        && isActiveAgency(tenantId);
+    }
+
+    function isTenantMember(tenantId) {
+      return hasStaffProfile() && callerStaff().tenantId == tenantId;
+    }
+
     // Public single-document lookup for live bus tracking (blocks listing all tickets)
     match /tickets/{ticketId} {
       allow get: if true;
-      allow list, create, update, delete: if request.auth != null;
+      allow list: if isAdmin()
+        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+      allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
+      allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId)
+        || (isCrewFor(resource.data.tenantId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isScanned']));
     }
 
-    // Trip details: public single-document read for tracking; writes for authenticated staff/agencies
+    // Trip details: public single-document read for tracking; writes scoped by role & tenant
     match /trips/{tripId} {
       allow get: if true;
-      allow list, write: if request.auth != null;
+      allow list: if isAdmin()
+        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+      allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
+      allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId)
+        || (isCrewFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['status', 'departedAt', 'completedAt', 'delayMinutes', 'startDateTime', 'currentLocation']));
     }
 
     // Routes and buses contain no personal data and are queried by passenger tracking screens
     match /routes/{routeId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId);
+      allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
 
     match /buses/{busId} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId);
+      allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
 
-    // Agencies: public read for branding & driver signup dropdown; unauthenticated signup only in pending state
+    // Agencies: ONLY App Owner / Sub-Admin can create or approve/block;
+    // agencies may edit branding/policy but never self-approve; only App Owner can delete.
     match /agencies/{agencyId} {
       allow read: if true;
-      allow create: if request.auth != null
-        || (request.resource.data.status == 'pending'
-            && request.resource.data.isActive == false);
-      allow update, delete: if request.auth != null;
+      allow create: if isAdmin();
+      allow update: if isAdmin()
+        || (isAgentFor(agencyId)
+            && !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['status', 'isActive', 'id']));
+      allow delete: if isSuperAdmin();
     }
 
-    // Staff documents store login PINs — keep restricted to authenticated users
+    // Staff profiles: zero public signup; never store plaintext PINs.
+    // - App Owner (admin): creates/deletes subAdmins, agents, drivers, conductors
+    // - Sub-Admin (subAdmin): creates/deletes agents, drivers, conductors
+    // - Agency (agent): creates/edits/deletes drivers & conductors for own tenant only
     match /staff/{staffId} {
-      allow read, write: if request.auth != null;
+      allow get: if isSignedIn()
+        && (request.auth.uid == staffId
+            || isAdmin()
+            || isTenantMember(resource.data.tenantId));
+      allow list: if isAdmin()
+        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+      allow create: if !('pin' in request.resource.data)
+        && ((isSuperAdmin()
+                && request.resource.data.role in ['subAdmin', 'agent', 'driver', 'conductor'])
+            || (isAdmin()
+                && request.resource.data.role in ['agent', 'driver', 'conductor'])
+            || (isAgentFor(request.resource.data.tenantId)
+                && request.resource.data.role in ['driver', 'conductor']));
+      allow update: if !('pin' in request.resource.data)
+        && ((isSuperAdmin() && resource.data.role != 'admin')
+            || (isAdmin()
+                && resource.data.role in ['agent', 'driver', 'conductor']
+                && request.resource.data.role in ['agent', 'driver', 'conductor'])
+            || (isAgentFor(resource.data.tenantId)
+                && request.resource.data.tenantId == resource.data.tenantId
+                && resource.data.role in ['driver', 'conductor']
+                && request.resource.data.role in ['driver', 'conductor'])
+            || (isSignedIn()
+                && request.auth.uid == staffId
+                && !request.resource.data.diff(resource.data).affectedKeys()
+                    .hasAny(['role', 'tenantId', 'status'])));
+      allow delete: if (isSuperAdmin() && resource.data.role != 'admin')
+        || (isAdmin() && resource.data.role in ['agent', 'driver', 'conductor'])
+        || (isAgentFor(resource.data.tenantId)
+            && resource.data.role in ['driver', 'conductor']);
     }
 
-    // Ticket ID counter
+    // Legacy ticket ID counter (admin-only; client uses contention-free Base32 IDs)
     match /counters/{counterId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isSuperAdmin();
     }
 
-    // Passenger modification/cancellation requests (unauthenticated create scoped to pending)
+    // Passenger modification/cancellation requests (validated against real ticket & tenant)
     match /ticketRequests/{requestId} {
       allow get: if true;
       allow create: if request.resource.data.status == 'pending'
         && request.resource.data.ticketId is string
-        && request.resource.data.tenantId is string;
-      allow list, update, delete: if request.auth != null;
+        && request.resource.data.tenantId is string
+        && requestId == ('REQ_' + request.resource.data.ticketId)
+        && exists(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId))
+        && get(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId)).data.tenantId == request.resource.data.tenantId;
+      allow list: if isAdmin()
+        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+      allow update, delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
   }
 }

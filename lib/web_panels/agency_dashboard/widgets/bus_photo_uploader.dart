@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -237,7 +238,7 @@ class _BusPhotoUploaderSectionState extends State<BusPhotoUploaderSection> {
                   ),
                 ),
               ),
-              if (!kIsWeb) ...[
+              if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) ...[
                 const SizedBox(width: 6),
                 Expanded(
                   child: OutlinedButton.icon(

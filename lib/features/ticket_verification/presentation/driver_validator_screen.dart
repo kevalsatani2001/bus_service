@@ -24,11 +24,15 @@ class DriverValidatorScreen extends StatefulWidget {
 }
 
 class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
-  final MobileScannerController _scannerController = MobileScannerController();
+  MobileScannerController? _scannerController;
+  final TextEditingController _manualTicketController = TextEditingController();
   final Map<String, Ticket> _manifestByTicketId = {};
   late final Stream<List<Ticket>> _manifestStream;
   bool _isProcessing = false;
   Timer? _overlayTimer;
+
+  bool get _supportsNativeCameraScanner =>
+      kIsWeb || Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
   // Validation feedback state
   bool? _isSuccess;
@@ -39,6 +43,9 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
   @override
   void initState() {
     super.initState();
+    if (!_isTesting && _supportsNativeCameraScanner) {
+      _scannerController = MobileScannerController();
+    }
     _manifestStream = _isTesting
         ? Stream<List<Ticket>>.empty()
         : FirestoreService.instance.watchTripTickets(widget.tripId);
@@ -46,7 +53,8 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
 
   @override
   void dispose() {
-    _scannerController.dispose();
+    _scannerController?.dispose();
+    _manualTicketController.dispose();
     _overlayTimer?.cancel();
     super.dispose();
   }
@@ -68,18 +76,30 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
       String? ticketId;
       String? tripId;
 
-      final urlTicketId = AppConfig.ticketIdFromUrl(rawData);
+      final trimmedRaw = rawData.trim();
+      final urlTicketId = AppConfig.ticketIdFromUrl(trimmedRaw);
       if (urlTicketId != null) {
         ticketId = urlTicketId;
         if (!_isTesting) {
-          final ticket = await FirestoreService.instance.getTicket(ticketId);
+          final ticket = _manifestByTicketId[ticketId] ??
+              await FirestoreService.instance.getTicket(ticketId);
+          if (ticket == null) throw Exception(AppL10n.read(context).invalidTicketError);
+          tripId = ticket.tripId;
+        } else {
+          tripId = widget.tripId;
+        }
+      } else if (!trimmedRaw.startsWith('{') && trimmedRaw.isNotEmpty) {
+        ticketId = trimmedRaw.toUpperCase();
+        if (!_isTesting) {
+          final ticket = _manifestByTicketId[ticketId] ??
+              await FirestoreService.instance.getTicket(ticketId);
           if (ticket == null) throw Exception(AppL10n.read(context).invalidTicketError);
           tripId = ticket.tripId;
         } else {
           tripId = widget.tripId;
         }
       } else {
-        final payload = jsonDecode(rawData) as Map<String, dynamic>;
+        final payload = jsonDecode(trimmedRaw) as Map<String, dynamic>;
         ticketId = payload['ticketId'] as String?;
         tripId = payload['tripId'] as String?;
       }
@@ -461,8 +481,60 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
       );
     }
 
+    if (!_supportsNativeCameraScanner || _scannerController == null) {
+      return Container(
+        color: AppDesign.obsidian,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.qr_code_scanner_rounded,
+                  color: Colors.white.withValues(alpha: 0.72),
+                  size: 54,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _manualTicketController,
+                  style: const TextStyle(color: Colors.white),
+                  onSubmitted: (val) {
+                    if (val.trim().isNotEmpty) _handleScannedData(val.trim());
+                  },
+                  decoration: InputDecoration(
+                    hintText: l10n.enterTicketIdManuallyHint,
+                    hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55)),
+                    prefixIcon: const Icon(Icons.confirmation_number_outlined, color: Colors.white70),
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.check_circle_outline, color: Colors.greenAccent),
+                      onPressed: () {
+                        final val = _manualTicketController.text.trim();
+                        if (val.isNotEmpty) _handleScannedData(val);
+                      },
+                    ),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.08),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return MobileScanner(
-      controller: _scannerController,
+      controller: _scannerController!,
       onDetect: (capture) {
         final List<Barcode> barcodes = capture.barcodes;
         for (final barcode in barcodes) {

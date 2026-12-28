@@ -82,6 +82,29 @@ void main() {
         ),
         isTrue,
       );
+
+      // Noisy low-accuracy GPS drift (> 80m radius, < 35m displacement) within 6s -> skipped
+      expect(
+        DriverTrackingService.shouldPushGpsUpdate(
+          tripId: 'TR001',
+          lat: 21.22955,
+          lng: 72.82595,
+          speedKmh: 4.5,
+          now: baseTime.add(const Duration(seconds: 6)),
+          lastTripId: 'TR001',
+          lastLat: 21.2294,
+          lastLng: 72.8258,
+          lastPushAt: baseTime,
+          accuracyMeters: 120.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('initializeService and stopTracking return cleanly on desktop/non-mobile hosts', () async {
+      await DriverTrackingService.initializeService();
+      await DriverTrackingService.stopTracking();
+      expect(await DriverTrackingService.isTrackingActive(), isFalse);
     });
   });
 }

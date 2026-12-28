@@ -4,7 +4,7 @@ class AppConfig {
 
   /// Base URL for the standalone HTML passenger tracking page embedded in QR codes.
   static const String trackingBaseUrl =
-      'https://building-guard-app.web.app/track.html';
+      'https://yatra-pulse.web.app/track.html';
 
   /// Builds a public tracking URL for the given ticket ID.
   static String trackingUrl(String ticketId) =>

@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "bus_service" "\0"
+            VALUE "CompanyName", "Yatra Pulse" "\0"
+            VALUE "FileDescription", "Yatra Pulse - Live Transit OS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "bus_service" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
-            VALUE "OriginalFilename", "bus_service.exe" "\0"
-            VALUE "ProductName", "bus_service" "\0"
+            VALUE "InternalName", "YatraPulse" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Yatra Pulse. All rights reserved." "\0"
+            VALUE "OriginalFilename", "YatraPulse.exe" "\0"
+            VALUE "ProductName", "Yatra Pulse" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
-import '../../../core/widgets/premium_form_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
+import 'package:bus_service/core/config/app_flavor.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
-import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
+import 'package:bus_service/core/widgets/premium_form_dialog.dart'
+    show premiumInputDecoration;
 
 /// Shared login & registration UI used by Admin, Agency, and Driver portals.
 class RoleLoginScreen extends StatefulWidget {
@@ -40,87 +41,17 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
   // Login Controllers
   final _phoneController = TextEditingController();
   final _pinController = TextEditingController();
-  
-  // Agency Registration Controllers
-  final _agencyNameController = TextEditingController();
-  final _agencyOwnerController = TextEditingController();
-  final _agencyEmailController = TextEditingController();
-  final _agencyPhoneController = TextEditingController();
-  final _agencyLicenseController = TextEditingController();
-  final _agencyPasswordController = TextEditingController();
-
-  // Driver Registration Controllers
-  final _driverNameController = TextEditingController();
-  final _driverEmailController = TextEditingController();
-  final _driverPhoneController = TextEditingController();
-  final _driverLicenseController = TextEditingController();
-  final _driverVehicleController = TextEditingController();
-  final _driverPasswordController = TextEditingController();
-
-  // Admin Registration Controllers
-  final _adminNameController = TextEditingController();
-  final _adminEmailController = TextEditingController();
-  final _adminPhoneController = TextEditingController();
-  final _adminPasswordController = TextEditingController();
 
   // UI state
-  bool _isRegister = false;
   bool _loading = false;
   bool _obscurePin = true;
   String? _error;
-  
-  // Driver agency selection state
-  List<Tenant> _approvedAgencies = [];
-  bool _loadingAgencies = false;
-  String? _selectedAgencyId;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.expectedRole == UserRole.driver) {
-      _loadAgencies();
-    }
-  }
 
   @override
   void dispose() {
     _phoneController.dispose();
     _pinController.dispose();
-    _agencyNameController.dispose();
-    _agencyOwnerController.dispose();
-    _agencyEmailController.dispose();
-    _agencyPhoneController.dispose();
-    _agencyLicenseController.dispose();
-    _agencyPasswordController.dispose();
-    _driverNameController.dispose();
-    _driverEmailController.dispose();
-    _driverPhoneController.dispose();
-    _driverLicenseController.dispose();
-    _driverVehicleController.dispose();
-    _driverPasswordController.dispose();
-    _adminNameController.dispose();
-    _adminEmailController.dispose();
-    _adminPhoneController.dispose();
-    _adminPasswordController.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadAgencies() async {
-    setState(() => _loadingAgencies = true);
-    try {
-      final list = await FirestoreService.instance.getTenants();
-      if (mounted) {
-        setState(() {
-          _approvedAgencies = list.where((t) => t.status == 'approved' || t.isActive).toList();
-          _loadingAgencies = false;
-          if (_approvedAgencies.isNotEmpty) {
-            _selectedAgencyId = _approvedAgencies.first.id;
-          }
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _loadingAgencies = false);
-    }
   }
 
   Future<void> _login() async {
@@ -164,219 +95,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     }
   }
 
-  Future<void> _registerAgency() async {
-    final agencyName = _agencyNameController.text.trim();
-    final ownerName = _agencyOwnerController.text.trim();
-    final email = _agencyEmailController.text.trim();
-    final phone = _agencyPhoneController.text.trim();
-    final license = _agencyLicenseController.text.trim();
-    final password = _agencyPasswordController.text.trim();
 
-    final l10n = AppL10n.read(context);
-    if (agencyName.isEmpty || ownerName.isEmpty || phone.isEmpty || license.isEmpty || password.isEmpty) {
-      setState(() => _error = l10n.requiredFieldsError);
-      return;
-    }
-    if (phone.length < 10) {
-      setState(() => _error = l10n.phone10DigitsError);
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _error = l10n.passwordMin6Error);
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
-      final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
-
-      final tenant = Tenant(
-        id: tenantId,
-        name: agencyName,
-        ownerName: ownerName,
-        email: email,
-        phone: phone,
-        businessLicenseNo: license,
-        themeColorHex: '#3F51B5', // Default Indigo
-        isActive: false, // Pending approval
-        status: 'pending',
-        createdAt: DateTime.now(),
-      );
-
-      final agent = UserStaff(
-        uid: agentId,
-        name: ownerName,
-        phone: phone,
-        role: UserRole.agent,
-        tenantId: tenantId,
-        email: email,
-      );
-
-      // Create auth user & staff profile first so duplicate phone doesn't leave an orphan pending tenant.
-      await FirestoreService.instance.saveStaffWithPin(agent, password);
-      await FirestoreService.instance.saveTenant(tenant);
-
-      if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-        _isRegister = false;
-        _phoneController.text = phone;
-        _pinController.clear();
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppL10n.read(context).agencyRegisterSuccess),
-          backgroundColor: Colors.orange,
-          duration: const Duration(seconds: 6),
-        ),
-      );
-    } catch (e) {
-      setState(() {
-        _loading = false;
-        _error = AppL10n.read(context).registrationFailed(e);
-      });
-    }
-  }
-
-  Future<void> _registerDriver() async {
-    final name = _driverNameController.text.trim();
-    final email = _driverEmailController.text.trim();
-    final phone = _driverPhoneController.text.trim();
-    final license = _driverLicenseController.text.trim();
-    final vehicle = _driverVehicleController.text.trim();
-    final password = _driverPasswordController.text.trim();
-    final tenantId = _selectedAgencyId;
-
-    final l10n = AppL10n.read(context);
-    if (name.isEmpty || phone.isEmpty || license.isEmpty || vehicle.isEmpty || password.isEmpty || tenantId == null) {
-      setState(() => _error = l10n.requiredFieldsError);
-      return;
-    }
-    if (phone.length < 10) {
-      setState(() => _error = l10n.phone10DigitsError);
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _error = l10n.passwordMin6Error);
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final driverId = 'S${DateTime.now().millisecondsSinceEpoch % 100000}';
-
-      final driver = UserStaff(
-        uid: driverId,
-        name: name,
-        phone: phone,
-        role: UserRole.driver,
-        tenantId: tenantId,
-        email: email,
-        licenseNumber: license,
-        vehicleDetails: vehicle,
-        status: 'approved', // Auto active
-      );
-
-      await FirestoreService.instance.saveStaffWithPin(driver, password);
-
-      if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-        _isRegister = false;
-        _phoneController.text = phone;
-        _pinController.text = password;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppL10n.read(context).driverRegisterSuccess),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-    } catch (e) {
-      setState(() {
-        _loading = false;
-        _error = AppL10n.read(context).registrationFailed(e);
-      });
-    }
-  }
-
-  Future<void> _registerAdmin() async {
-    final name = _adminNameController.text.trim();
-    final email = _adminEmailController.text.trim();
-    final phone = _adminPhoneController.text.trim();
-    final password = _adminPasswordController.text.trim();
-
-    final l10n = AppL10n.read(context);
-    if (name.isEmpty || phone.isEmpty || password.isEmpty) {
-      setState(() => _error = l10n.requiredFieldsError);
-      return;
-    }
-    if (phone.length < 10) {
-      setState(() => _error = l10n.phone10DigitsError);
-      return;
-    }
-    if (password.length < 6) {
-      setState(() => _error = l10n.passwordMin6Error);
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final adminId = 'AD${DateTime.now().millisecondsSinceEpoch % 100000}';
-
-      final adminStaff = UserStaff(
-        uid: adminId,
-        name: name,
-        phone: phone,
-        role: UserRole.admin,
-        tenantId: '',
-        email: email,
-        status: 'approved',
-      );
-
-      await FirestoreService.instance.saveStaffWithPin(adminStaff, password);
-
-      if (!mounted) return;
-
-      setState(() {
-        _loading = false;
-        _isRegister = false;
-        _phoneController.text = phone;
-        _pinController.text = password;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppL10n.read(context).adminRegisterSuccess),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-    } catch (e) {
-      setState(() {
-        _loading = false;
-        _error = AppL10n.read(context).registrationFailed(e);
-      });
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -387,13 +106,13 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     final eyebrow = switch (widget.expectedRole) {
       UserRole.driver || UserRole.conductor => l10n.crewOperationsUpper,
       UserRole.agent => l10n.agencyWorkspaceUpper,
-      UserRole.admin => l10n.platformOwnerUpper,
+      UserRole.admin || UserRole.subAdmin => l10n.platformOwnerUpper,
     };
     final showcaseAsset = switch (widget.expectedRole) {
       UserRole.driver || UserRole.conductor =>
         'assets/images/driver_crew_hero.jpg',
       UserRole.agent => 'assets/images/agency_portal_hero.jpg',
-      UserRole.admin => 'assets/images/route_map_preview.jpg',
+      UserRole.admin || UserRole.subAdmin => 'assets/images/route_map_preview.jpg',
     };
     final highlights = switch (widget.expectedRole) {
       UserRole.driver || UserRole.conductor => [
@@ -406,7 +125,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           (Icons.picture_as_pdf_outlined, l10n.featureMemoPdfTitle),
           (Icons.radar_rounded, l10n.featureLiveRadarTitle),
         ],
-      UserRole.admin => [
+      UserRole.admin || UserRole.subAdmin => [
           (Icons.shield_rounded, l10n.platformControlCenter),
           (Icons.business_center_outlined, l10n.featureMultiAgencyTitle),
           (Icons.radar_rounded, l10n.featureLiveRadarTitle),
@@ -420,7 +139,6 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildToggle(),
           if (_error != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
@@ -441,30 +159,41 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
             ),
             const SizedBox(height: 16),
           ],
-          AnimatedSize(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              transitionBuilder: (child, anim) => FadeTransition(
-                opacity: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.03),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
+          _buildLoginForm(),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppDesign.surfaceSubtleOf(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppDesign.borderOf(context)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.admin_panel_settings_outlined,
+                  size: 14,
+                  color: AppDesign.inkMutedOf(context),
                 ),
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(_isRegister),
-                child: _isRegister ? _buildRegisterForm() : _buildLoginForm(),
-              ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Text(
+                    l10n.adminManagedNotice,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppDesign.inkMutedOf(context),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -508,39 +237,41 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: () => context.go('/'),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 7),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.arrow_back_rounded,
-                                  size: 16,
-                                  color: AppDesign.inkOf(context),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  l10n.hubBackBtn,
-                                  style: TextStyle(
+                        if (!AppFlavorConfig.isSingleRole) ...[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => context.go('/'),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 7),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.arrow_back_rounded,
+                                    size: 16,
                                     color: AppDesign.inkOf(context),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    l10n.hubBackBtn,
+                                    style: TextStyle(
+                                      color: AppDesign.inkOf(context),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                        Container(
-                          width: 1,
-                          height: 18,
-                          margin: const EdgeInsets.symmetric(horizontal: 10),
-                          color: AppDesign.borderOf(context),
-                        ),
+                          Container(
+                            width: 1,
+                            height: 18,
+                            margin: const EdgeInsets.symmetric(horizontal: 10),
+                            color: AppDesign.borderOf(context),
+                          ),
+                        ],
                         AppDesign.brandLogoBadge(
                           size: 28,
                           radius: 8,
@@ -665,9 +396,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                                         ),
                                         const SizedBox(height: 12),
                                         Text(
-                                          _isRegister
-                                              ? l10n.newRegistrationHeading
-                                              : widget.title,
+                                          widget.title,
                                           style: const TextStyle(
                                             fontSize: 28,
                                             fontWeight: FontWeight.w800,
@@ -678,9 +407,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                                         ),
                                         const SizedBox(height: 8),
                                         Text(
-                                          _isRegister
-                                              ? l10n.fillDetailsToCreateAccount
-                                              : widget.subtitle,
+                                          widget.subtitle,
                                           style: TextStyle(
                                             color: Colors.white
                                                 .withValues(alpha: 0.76),
@@ -809,34 +536,41 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      InkWell(
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: () => context.go('/'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 11, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.arrow_back_rounded,
-                                  color: Colors.white, size: 15),
-                              const SizedBox(width: 5),
-                              Text(
-                                l10n.hubBackBtn,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                      if (!AppFlavorConfig.isSingleRole)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => context.go('/'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.arrow_back_rounded,
+                                    color: Colors.white, size: 15),
+                                const SizedBox(width: 5),
+                                Text(
+                                  l10n.hubBackBtn,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                        )
+                      else
+                        AppDesign.brandLogoBadge(
+                          size: 28,
+                          radius: 8,
+                          accent: widget.accentColor,
                         ),
-                      ),
                       const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -869,7 +603,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _isRegister ? l10n.newRegistrationHeading : widget.title,
+                    widget.title,
                     style: const TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w800,
@@ -879,9 +613,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _isRegister
-                        ? l10n.fillDetailsToCreateAccount
-                        : widget.subtitle,
+                    widget.subtitle,
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.78),
                       fontSize: 12.5,
@@ -954,105 +686,6 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     );
   }
 
-  Widget _buildToggle() {
-    final surface = AppDesign.surfaceOf(context);
-    final subtle = AppDesign.surfaceSubtleOf(context);
-    final ink = AppDesign.inkOf(context);
-    final muted = AppDesign.inkMutedOf(context);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 22),
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: subtle,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppDesign.borderOf(context)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => setState(() {
-                _isRegister = false;
-                _error = null;
-              }),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: !_isRegister ? surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: !_isRegister
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Center(
-                  child: Text(
-                    AppL10n.of(context).loginTab,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: !_isRegister ? ink : muted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () {
-                setState(() {
-                  _isRegister = true;
-                  _error = null;
-                });
-                if (widget.expectedRole == UserRole.driver && _approvedAgencies.isEmpty) {
-                  _loadAgencies();
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: _isRegister ? surface : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                  boxShadow: _isRegister
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Center(
-                  child: Text(
-                    AppL10n.of(context).registerTab,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13.5,
-                      color: _isRegister ? AppDesign.ink : AppDesign.inkMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildLoginForm() {
     final l10n = AppL10n.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1115,336 +748,6 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           icon: Icons.arrow_forward_rounded,
           loading: _loading,
           onPressed: _login,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRegisterForm() {
-    if (widget.expectedRole == UserRole.agent) {
-      return _buildAgencyRegisterForm();
-    } else if (widget.expectedRole == UserRole.driver) {
-      return _buildDriverRegisterForm();
-    } else if (widget.expectedRole == UserRole.admin) {
-      return _buildAdminRegisterForm();
-    }
-    return const SizedBox.shrink();
-  }
-
-  Widget _buildAgencyRegisterForm() {
-    final l10n = AppL10n.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PremiumFormSection(
-          title: l10n.agencyAndOwnerSection,
-          icon: Icons.business_rounded,
-          accent: widget.accentColor,
-          children: [
-            TextField(
-              controller: _agencyNameController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.agencyNameReq,
-                prefixIcon: Icons.business_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _agencyOwnerController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.ownerNameReq,
-                prefixIcon: Icons.person_outline,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _agencyLicenseController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.businessLicenseReq,
-                prefixIcon: Icons.badge_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        PremiumFormSection(
-          title: l10n.accountAndSecuritySection,
-          icon: Icons.verified_user_outlined,
-          accent: widget.accentColor,
-          children: [
-            TextField(
-              controller: _agencyEmailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.emailReq,
-                prefixIcon: Icons.email_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _agencyPhoneController,
-              keyboardType: TextInputType.phone,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.phoneReq,
-                prefixIcon: Icons.phone_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _agencyPasswordController,
-              obscureText: _obscurePin,
-              keyboardType: TextInputType.number,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.passwordReq6,
-                prefixIcon: Icons.lock_outline_rounded,
-                accent: widget.accentColor,
-              ).copyWith(
-                suffixIcon: IconButton(
-                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        AppDesign.primaryButton(
-          label: l10n.registerAgencyBtn,
-          color: widget.accentColor,
-          icon: Icons.how_to_reg_rounded,
-          loading: _loading,
-          onPressed: _registerAgency,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDriverRegisterForm() {
-    final l10n = AppL10n.of(context);
-    if (_loadingAgencies) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (_approvedAgencies.isEmpty) {
-      return Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              l10n.noApprovedAgenciesMsg,
-              style: const TextStyle(color: Colors.red, fontSize: 13),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          ElevatedButton.icon(
-            onPressed: _loadAgencies,
-            icon: const Icon(Icons.refresh),
-            label: Text(l10n.retry),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PremiumFormSection(
-          title: l10n.crewDetailsSection,
-          icon: Icons.badge_outlined,
-          accent: widget.accentColor,
-          children: [
-            TextField(
-              controller: _driverNameController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.fullNameReq,
-                prefixIcon: Icons.person_outline,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _driverEmailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.emailReq,
-                prefixIcon: Icons.email_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _driverPhoneController,
-              keyboardType: TextInputType.phone,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.phoneReq,
-                prefixIcon: Icons.phone_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        PremiumFormSection(
-          title: l10n.licenseBusLoginSection,
-          icon: Icons.directions_bus_outlined,
-          accent: widget.accentColor,
-          children: [
-            TextField(
-              controller: _driverLicenseController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.driverLicenseReq,
-                prefixIcon: Icons.card_membership_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _driverVehicleController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.vehicleDetailsReq,
-                prefixIcon: Icons.directions_bus_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              value: _selectedAgencyId,
-              isExpanded: true,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.selectAgencyReq,
-                prefixIcon: Icons.business_outlined,
-                accent: widget.accentColor,
-              ),
-              items: _approvedAgencies.map((t) {
-                return DropdownMenuItem<String>(
-                  value: t.id,
-                  child: Text(t.name, overflow: TextOverflow.ellipsis),
-                );
-              }).toList(),
-              onChanged: (val) {
-                setState(() {
-                  _selectedAgencyId = val;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _driverPasswordController,
-              obscureText: _obscurePin,
-              keyboardType: TextInputType.number,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.passwordReq6,
-                prefixIcon: Icons.lock_outline_rounded,
-                accent: widget.accentColor,
-              ).copyWith(
-                suffixIcon: IconButton(
-                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        AppDesign.primaryButton(
-          label: l10n.registerDriverBtn,
-          color: widget.accentColor,
-          icon: Icons.how_to_reg_rounded,
-          loading: _loading,
-          onPressed: _registerDriver,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAdminRegisterForm() {
-    final l10n = AppL10n.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PremiumFormSection(
-          title: l10n.superAdminSetupSection,
-          icon: Icons.admin_panel_settings_outlined,
-          accent: widget.accentColor,
-          children: [
-            TextField(
-              controller: _adminNameController,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.fullNameReq,
-                prefixIcon: Icons.person_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _adminEmailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.emailOpt,
-                prefixIcon: Icons.email_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _adminPhoneController,
-              keyboardType: TextInputType.phone,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.phoneReq,
-                prefixIcon: Icons.phone_outlined,
-                accent: widget.accentColor,
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _adminPasswordController,
-              obscureText: _obscurePin,
-              keyboardType: TextInputType.number,
-              decoration: premiumInputDecoration(
-                context,
-                label: l10n.passwordReq6,
-                prefixIcon: Icons.lock_outline_rounded,
-                accent: widget.accentColor,
-              ).copyWith(
-                suffixIcon: IconButton(
-                  icon: Icon(_obscurePin ? Icons.visibility_off : Icons.visibility),
-                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        AppDesign.primaryButton(
-          label: l10n.registerAdminBtn,
-          color: widget.accentColor,
-          icon: Icons.shield_outlined,
-          loading: _loading,
-          onPressed: _registerAdmin,
         ),
       ],
     );

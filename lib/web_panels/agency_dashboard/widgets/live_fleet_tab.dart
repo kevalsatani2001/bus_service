@@ -112,7 +112,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     if (t.status == TripStatus.completed) return false;
     final now = DateTime.now();
     final diffHours = t.effectiveDepartureTime().difference(now).inHours;
-    return diffHours >= -3 && diffHours <= 8;
+    return diffHours >= -2 && diffHours <= 4;
   }
 
   _LiveTelemetry? _parseTelemetry(Object? raw) {

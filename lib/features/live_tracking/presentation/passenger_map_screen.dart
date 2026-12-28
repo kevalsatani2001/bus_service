@@ -62,25 +62,83 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   DateTime? _liveDepartedAt;
   DateTime? _liveCompletedAt;
   int? _liveDelayMinutes;
-  late final Stream<DatabaseEvent> _databaseStream;
+  StreamSubscription<DatabaseEvent>? _rtdbSubscription;
 
   @override
   void initState() {
     super.initState();
-    _databaseStream = _initDatabaseStream();
     _loadTripData();
   }
 
-  Stream<DatabaseEvent> _initDatabaseStream() {
-    if (_isTesting) {
-      return const Stream<DatabaseEvent>.empty();
+  void _attachRtdbListenerIfNeeded(Trip trip) {
+    if (_isTesting) return;
+    if (trip.status == TripStatus.completed || widget.ticket?.isCancelled == true) {
+      _rtdbSubscription?.cancel();
+      _rtdbSubscription = null;
+      return;
     }
+    if (_rtdbSubscription != null) return;
     try {
-      return FirebaseDatabase.instance.ref('trips/${widget.tripId}').onValue;
+      _rtdbSubscription = FirebaseDatabase.instance
+          .ref('trips/${widget.tripId}')
+          .onValue
+          .listen(_handleRtdbEvent, onError: (_) {});
     } catch (e) {
       debugPrint('FirebaseDatabase initialization failed: $e');
-      return const Stream<DatabaseEvent>.empty();
     }
+  }
+
+  void _handleRtdbEvent(DatabaseEvent event) {
+    final rawVal = event.snapshot.value;
+    if (rawVal is! Map || !mounted) return;
+    try {
+      final data = Map<String, dynamic>.from(rawVal);
+
+      if (data['currentLocation'] != null) {
+        final loc = Map<String, dynamic>.from(data['currentLocation'] as Map);
+        final lat = (loc['latitude'] ?? loc['lat'] as num).toDouble();
+        final lng = (loc['longitude'] ?? loc['lng'] as num).toDouble();
+
+        if (_currentPosition == null ||
+            _currentPosition!.latitude != lat ||
+            _currentPosition!.longitude != lng) {
+          _onLocationUpdate(LatLng(lat, lng));
+        }
+      }
+
+      final speed = (data['speed'] as num? ?? 0.0).toDouble();
+      final stopIdx = data['currentActiveStopIndex'] as int? ?? 0;
+      final gpsLost = data['isGpsLost'] as bool? ?? false;
+      final statusStr = data['status'] as String?;
+      final parsedStatus = statusStr != null ? TripStatus.fromString(statusStr) : null;
+      final departedAt = parseDateTime(data['departedAt']);
+      final completedAt = parseDateTime(data['completedAt']);
+      final delayMin = (data['delayMinutes'] as num?)?.toInt();
+
+      if (_speed != speed ||
+          _activeStopIndex != stopIdx ||
+          _isGpsLost != gpsLost ||
+          _liveStreamStatus != parsedStatus ||
+          _liveDepartedAt != departedAt ||
+          _liveCompletedAt != completedAt ||
+          _liveDelayMinutes != delayMin) {
+        setState(() {
+          _speed = speed;
+          _activeStopIndex = stopIdx;
+          _isGpsLost = gpsLost;
+          _liveStreamStatus = parsedStatus;
+          _liveDepartedAt = departedAt ?? _liveDepartedAt;
+          _liveCompletedAt = completedAt ?? _liveCompletedAt;
+          _liveDelayMinutes = delayMin ?? _liveDelayMinutes;
+        });
+        _recalculateEta();
+      }
+
+      if (parsedStatus == TripStatus.completed) {
+        _rtdbSubscription?.cancel();
+        _rtdbSubscription = null;
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadTripData() async {
@@ -118,16 +176,24 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       startDateTime: DateTime.now(),
     );
 
-    final bus = (await fs.getBus(trip.busId)) ??
-        SeedDataService.defaultBuses.first;
-    final driver = (await fs.getStaffById(trip.driverId)) ??
+    _attachRtdbListenerIfNeeded(trip);
+
+    final results = await Future.wait([
+      fs.getBus(trip.busId),
+      fs.getStaffById(trip.driverId),
+      trip.conductorId.isNotEmpty ? fs.getStaffById(trip.conductorId) : Future.value(null),
+      fs.getRoute(trip.routeId),
+      fs.getTenant(widget.ticket?.tenantId ?? trip.tenantId),
+      fs.getTicketRequestsForTicket(widget.ticketHash),
+    ]);
+
+    final bus = (results[0] as Bus?) ?? SeedDataService.defaultBuses.first;
+    final driver = (results[1] as UserStaff?) ??
         SeedDataService.defaultStaff.firstWhere((s) => s.role == UserRole.driver);
-    final conductor = trip.conductorId.isNotEmpty
-        ? (await fs.getStaffById(trip.conductorId))
-        : null;
-    final route = (await fs.getRoute(trip.routeId)) ?? SeedDataService.suratBardoliRoute;
-    final tenant = await fs.getTenant(widget.ticket?.tenantId ?? trip.tenantId);
-    final reqs = await fs.getTicketRequestsForTicket(widget.ticketHash);
+    final conductor = results[2] as UserStaff?;
+    final route = (results[3] as BusRoute?) ?? SeedDataService.suratBardoliRoute;
+    final tenant = results[4] as Tenant?;
+    final reqs = results[5] as List<TicketModificationRequest>;
 
     if (mounted) {
       setState(() {
@@ -239,6 +305,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   @override
   void dispose() {
+    _rtdbSubscription?.cancel();
     _markerAnimationController?.dispose();
     super.dispose();
   }
@@ -507,68 +574,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     final isDesktopSplit = media.width >= 900;
     final fabBottom = (screenHeight * 0.44).clamp(220.0, 340.0);
 
-    return Scaffold(
-      body: StreamBuilder<DatabaseEvent>(
-        stream: _databaseStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasData && snapshot.data!.snapshot.value != null) {
-            try {
-              final rawVal = snapshot.data!.snapshot.value;
-              if (rawVal is Map) {
-                final data = Map<String, dynamic>.from(rawVal);
-                
-                // Extract coordinates
-                if (data['currentLocation'] != null) {
-                  final loc = Map<String, dynamic>.from(data['currentLocation'] as Map);
-                  final lat = (loc['latitude'] ?? loc['lat'] as num).toDouble();
-                  final lng = (loc['longitude'] ?? loc['lng'] as num).toDouble();
-                  
-                  if (_currentPosition == null ||
-                      _currentPosition!.latitude != lat ||
-                      _currentPosition!.longitude != lng) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      _onLocationUpdate(LatLng(lat, lng));
-                    });
-                  }
-                }
-                
-                // Extract metrics & live trip lifecycle status
-                final speed = (data['speed'] as num? ?? 0.0).toDouble();
-                final stopIdx = data['currentActiveStopIndex'] as int? ?? 0;
-                final gpsLost = data['isGpsLost'] as bool? ?? false;
-                final statusStr = data['status'] as String?;
-                final parsedStatus = statusStr != null ? TripStatus.fromString(statusStr) : null;
-                final departedAt = parseDateTime(data['departedAt']);
-                final completedAt = parseDateTime(data['completedAt']);
-                final delayMin = (data['delayMinutes'] as num?)?.toInt();
-
-                if (_speed != speed ||
-                    _activeStopIndex != stopIdx ||
-                    _isGpsLost != gpsLost ||
-                    _liveStreamStatus != parsedStatus ||
-                    _liveDepartedAt != departedAt ||
-                    _liveCompletedAt != completedAt ||
-                    _liveDelayMinutes != delayMin) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) {
-                      setState(() {
-                        _speed = speed;
-                        _activeStopIndex = stopIdx;
-                        _isGpsLost = gpsLost;
-                        _liveStreamStatus = parsedStatus;
-                        _liveDepartedAt = departedAt ?? _liveDepartedAt;
-                        _liveCompletedAt = completedAt ?? _liveCompletedAt;
-                        _liveDelayMinutes = delayMin ?? _liveDelayMinutes;
-                      });
-                      _recalculateEta();
-                    }
-                  });
-                }
-              }
-            } catch (_) {}
-          }
-
-          final interpolatedPos = _getInterpolatedLatLng();
+    final interpolatedPos = _getInterpolatedLatLng();
           final route = _route ?? SeedDataService.suratRirampurRoute;
           final polylinePoints = route.polylinePoints.isNotEmpty
               ? route.polylinePoints
@@ -681,7 +687,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
           if (isDesktopSplit) {
             final panelWidth = media.width >= 1240 ? 430.0 : 380.0;
-            return Row(
+            return Scaffold(
+              body: Row(
               children: [
                 Container(
                   width: panelWidth,
@@ -742,10 +749,12 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ),
                 ),
               ],
+            ),
             );
           }
 
-          return Stack(
+          return Scaffold(
+            body: Stack(
             children: [
               Positioned.fill(child: mapView),
               Positioned(
@@ -770,10 +779,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
               ),
               _buildBottomPanel(),
             ],
+          ),
           );
-        },
-      ),
-    );
   }
 
   Widget _buildHeaderCard() {

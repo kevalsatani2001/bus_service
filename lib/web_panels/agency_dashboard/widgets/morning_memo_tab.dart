@@ -109,6 +109,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       final results = await Future.wait([
         FirestoreService.instance.getTicketsForTrip(
           tripId,
+          tenantId: widget.tenantId,
           forceRefresh: forceRefresh,
         ),
         FirestoreService.instance.getTicketRequestsForTenant(
@@ -296,7 +297,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
         ),
       ),
     );
-    await _loadTickets(forceRefresh: true);
+    await _loadTickets();
     widget.onBookingsChanged?.call();
     if (resultMsg != null && resultMsg.isNotEmpty && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -311,7 +312,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   Future<void> _markRefundPaid(Ticket ticket, String method) async {
     await FirestoreService.instance
         .markTicketRefunded(ticket, refundMethod: method);
-    await _loadTickets(forceRefresh: true);
+    await _loadTickets();
     widget.onBookingsChanged?.call();
     if (mounted) {
       final l10n = AppL10n.read(context);
@@ -359,8 +360,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
 
   Future<void> _approvePassengerRequest(TicketModificationRequest req) async {
     Ticket? ticket = _tickets.where((t) => t.id == req.ticketId).firstOrNull;
-    ticket ??= await FirestoreService.instance
-        .getTicket(req.ticketId, forceRefresh: true);
+    ticket ??= await FirestoreService.instance.getTicket(req.ticketId);
     if (!mounted || ticket == null) return;
     final tabIdx = switch (req.type) {
       TicketRequestType.seatChange => 0,
@@ -380,7 +380,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       status: TicketRequestStatus.rejected,
       resolutionNote: 'Declined by agency',
     );
-    await _loadTickets(forceRefresh: true);
+    await _loadTickets();
   }
 
   List<Ticket> _filteredTickets() {

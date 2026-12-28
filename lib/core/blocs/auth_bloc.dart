@@ -3,6 +3,7 @@ import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/user_staff.dart';
 import 'package:bus_service/core/services/auth_service.dart';
+import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
@@ -37,7 +38,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
               ? AuthState(isAuthenticated: true, session: initialSession)
               : AuthState.initial(),
         ) {
+    FirestoreService.instance.setSessionTenantId(initialSession?.tenantId);
+
     on<AuthLoginRequested>((event, emit) {
+      FirestoreService.instance.setSessionTenantId(event.session.tenantId);
       emit(AuthState(isAuthenticated: true, session: event.session));
     });
 
@@ -48,6 +52,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           await FirebaseAuth.instance.signOut();
         } catch (_) {}
       }
+      FirestoreService.instance.setSessionTenantId(null);
       emit(AuthState.initial());
     });
   }
@@ -87,6 +92,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final l10n = AppL10n.current;
     return switch (role) {
       UserRole.admin => l10n.admin,
+      UserRole.subAdmin => l10n.subAdminRole,
       UserRole.agent => l10n.agency,
       UserRole.driver => l10n.driverRole,
       UserRole.conductor => l10n.conductorRole,

@@ -2,8 +2,8 @@
 
 A full-stack **Flutter + Firebase** multi-tenant SaaS platform (`bus_service`) built for intercity & highway bus operators (with bilingual English + ગુજરાતી support across UI, stops, and manifests). Runs seamlessly on **Web, Android, and iOS** in **Light & Obsidian Dark** modes.
 
-- **Live Web App:** https://building-guard-app.web.app
-- **Public Ticket Tracker:** `https://building-guard-app.web.app/track.html?ticket=<TICKET_ID>`
+- **Live Web App:** https://yatra-pulse.web.app
+- **Public Ticket Tracker:** `https://yatra-pulse.web.app/track.html?ticket=<TICKET_ID>`
 
 ---
 
@@ -116,7 +116,7 @@ flutter test --reporter=compact
 
 ### Build & Deploy
 ```bash
-# 1. Build Web & Deploy to Firebase Hosting (building-guard-app)
+# 1. Build Web & Deploy to Firebase Hosting (yatra-pulse)
 flutter build web
 firebase deploy --only hosting
 

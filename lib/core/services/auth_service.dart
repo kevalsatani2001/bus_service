@@ -81,8 +81,12 @@ class AuthService {
 
     if (session == null) return null;
 
+    FirestoreService.instance.setSessionTenantId(session.tenantId);
+
     // Check Tenant activation status
-    if (session.role != UserRole.admin && session.tenantId.isNotEmpty) {
+    if (session.role != UserRole.admin &&
+        session.role != UserRole.subAdmin &&
+        session.tenantId.isNotEmpty) {
       final tenant = await FirestoreService.instance.getTenant(session.tenantId);
       if (tenant != null) {
         if (tenant.status == 'pending' || !tenant.isActive) {
@@ -113,7 +117,9 @@ class AuthService {
       final staff = await FirestoreService.instance.getStaffById(user.uid);
       if (staff == null) return null;
 
-      if (staff.role != UserRole.admin && staff.tenantId.isNotEmpty) {
+      if (staff.role != UserRole.admin &&
+          staff.role != UserRole.subAdmin &&
+          staff.tenantId.isNotEmpty) {
         final tenant = await FirestoreService.instance.getTenant(staff.tenantId);
         if (tenant != null &&
             (tenant.status == 'pending' ||
@@ -124,13 +130,15 @@ class AuthService {
         }
       }
 
-      return AuthUserSession(
+      final session = AuthUserSession(
         uid: staff.uid,
         name: staff.name,
         phone: staff.phone,
         role: staff.role,
         tenantId: staff.tenantId,
       );
+      FirestoreService.instance.setSessionTenantId(session.tenantId);
+      return session;
     } catch (_) {
       return null;
     }

@@ -690,5 +690,58 @@ void main() {
       expect(names, contains('OnHighwayGamdu'));
       expect(names, isNot(contains('SideRoadGamdu')));
     });
+
+    test('filters noise outposts, excludes pop=0 from majorStops, and snaps stop pins onto highway',
+        () async {
+      final mockClient = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'routes': [
+              {
+                'distance': 85000,
+                'duration': 4800,
+                'geometry': {
+                  'coordinates': [
+                    [71.8000, 21.8000],
+                    [71.0000, 21.8000],
+                  ],
+                },
+              }
+            ]
+          }),
+          200,
+        );
+      });
+
+      final service = RouteDiscoveryService(
+        client: mockClient,
+        customPlacesIndex: const [
+          IndexedPlace(name: 'Abkari Outpost', latitude: 21.8005, longitude: 71.6000, population: 0),
+          IndexedPlace(name: 'HighwayTown', latitude: 21.8025, longitude: 71.5000, population: 25000),
+          IndexedPlace(name: 'SmallOnRoadGam', latitude: 21.8015, longitude: 71.3000, population: 0),
+          IndexedPlace(name: 'OffHighwayBypassTown', latitude: 21.8110, longitude: 71.2000, population: 20000),
+        ],
+      );
+
+      final route = await service.discoverRoute(
+        origin: const RoutePlace(name: 'Start', subtitle: 'GJ', latitude: 21.8000, longitude: 71.8000),
+        destination: const RoutePlace(name: 'End', subtitle: 'GJ', latitude: 21.8000, longitude: 71.0000),
+      );
+
+      final allNames = route.stops.map((s) => s.name).toList();
+      expect(allNames, isNot(contains('Abkari Outpost')));
+      expect(allNames, isNot(contains('OffHighwayBypassTown')));
+      expect(allNames, contains('HighwayTown'));
+      expect(allNames, contains('SmallOnRoadGam'));
+
+      // HighwayTown was 0.28km north of lat=21.8000 -> snapped cleanly onto the highway line!
+      final townStop = route.stops.firstWhere((s) => s.name == 'HighwayTown');
+      expect(townStop.latitude, closeTo(21.8000, 0.0002));
+
+      // majorStops includes HighwayTown (>=10k) and excludes pop=0 SmallOnRoadGam
+      final majorNames = route.majorStops.map((s) => s.name).toList();
+      expect(majorNames, contains('HighwayTown'));
+      expect(majorNames, isNot(contains('SmallOnRoadGam')));
+    });
   });
 }

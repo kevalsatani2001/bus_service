@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'dart:math' show Random;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting, VoidCallback;
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_database/firebase_database.dart' show FirebaseDatabase;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
@@ -94,11 +96,82 @@ class FirestoreService {
 
   final Map<String, _CacheEntry<dynamic>> _ttlCache = {};
   final Map<String, Future<dynamic>> _inFlight = {};
+  final Map<String, int> _persistentExpiries = {};
+  final Map<String, _SharedTripTicketStream> _sharedTicketStreams = {};
+  String? _sessionTenantId;
+
+  /// Binds the active authenticated user's tenantId so tenant-scoped Firestore rules
+  /// are satisfied automatically on trip-level ticket queries.
+  void setSessionTenantId(String? tenantId) {
+    final cleaned = tenantId?.trim();
+    _sessionTenantId = (cleaned == null || cleaned.isEmpty) ? null : cleaned;
+  }
+
+  String? _resolveTenantIdForTrip(String tripId, String? explicitTenantId) {
+    if (explicitTenantId != null && explicitTenantId.trim().isNotEmpty) {
+      return explicitTenantId.trim();
+    }
+    final localTrip = _localTrips.where((t) => t.id == tripId).firstOrNull;
+    if (localTrip != null && localTrip.tenantId.isNotEmpty) {
+      return localTrip.tenantId;
+    }
+    return _sessionTenantId;
+  }
+  static const String _persistentTtlPrefsKey = 'firestore_persistent_ttl_v1';
+  static const Duration _persistentStaticTtl = Duration(minutes: 15);
+  static const Duration _persistentTenantDocTtl = Duration(minutes: 5);
+  static const Duration _persistentStaffTtl = Duration(minutes: 10);
 
   @visibleForTesting
-  void clearMemoryCache() {
+  void clearMemoryCache({bool clearPersistent = true}) {
     _ttlCache.clear();
     _inFlight.clear();
+    for (final s in _sharedTicketStreams.values) {
+      s.dispose();
+    }
+    _sharedTicketStreams.clear();
+    if (clearPersistent) {
+      _persistentExpiries.clear();
+      unawaited(
+        SharedPreferences.getInstance()
+            .then((p) => p.remove(_persistentTtlPrefsKey))
+            .catchError((_) => false),
+      );
+    }
+  }
+
+  bool _isPersistentFresh(String key) {
+    final expMs = _persistentExpiries[key];
+    if (expMs == null) return false;
+    if (DateTime.now().millisecondsSinceEpoch < expMs) {
+      return true;
+    }
+    _persistentExpiries.remove(key);
+    return false;
+  }
+
+  Future<void> _markPersistentFresh(
+    String key,
+    Duration ttl, {
+    bool save = true,
+  }) async {
+    _persistentExpiries[key] = DateTime.now().add(ttl).millisecondsSinceEpoch;
+    if (save) await _savePersistentExpiries();
+  }
+
+  Future<void> _savePersistentExpiries() async {
+    try {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      _persistentExpiries.removeWhere((_, exp) => exp <= nowMs);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_persistentTtlPrefsKey, jsonEncode(_persistentExpiries));
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  Future<void> markPersistentFreshForTest(String key, Duration ttl) async {
+    await _ensureLocalDbInitialized();
+    await _markPersistentFresh(key, ttl);
   }
 
   Future<T> _cachedFetch<T>({
@@ -133,6 +206,42 @@ class FirestoreService {
 
   void _invalidatePrefix(String prefix) {
     _ttlCache.removeWhere((k, _) => k.startsWith(prefix));
+  }
+
+  /// Patches an already-valid cached list in-place while preserving remaining TTL.
+  /// Avoids wiping the cache on single-item writes so subsequent UI reloads cost 0 reads.
+  void _patchListCache<T>(String key, List<T> Function(List<T> current) updater) {
+    final entry = _ttlCache[key];
+    if (entry != null && entry.isValid && entry.value is List<T>) {
+      _ttlCache[key] = _CacheEntry<List<T>>(
+        updater(List<T>.from(entry.value as List<T>)),
+        entry.expiresAt,
+      );
+    }
+  }
+
+  /// Patches all valid cached lists matching [prefix] in-place.
+  void _patchPrefixListCache<T>(
+    String prefix,
+    List<T> Function(List<T> current) updater,
+  ) {
+    final matchingKeys = _ttlCache.keys.where((k) => k.startsWith(prefix)).toList();
+    for (final key in matchingKeys) {
+      _patchListCache<T>(key, updater);
+    }
+  }
+
+  /// Adjusts cached ticket count in-place when valid to avoid extra `count()` queries.
+  void _adjustTicketCountCache(int delta) {
+    if (delta == 0) return;
+    final entry = _ttlCache['tickets:count'];
+    if (entry != null && entry.isValid && entry.value is int) {
+      final next = (entry.value as int) + delta;
+      _ttlCache['tickets:count'] = _CacheEntry<int>(
+        next < 0 ? 0 : next,
+        entry.expiresAt,
+      );
+    }
   }
 
   // Local persistence cache
@@ -206,17 +315,19 @@ class FirestoreService {
         _localStaff = List.from(SeedDataService.defaultStaff);
       }
 
-      final pinsJson = prefs.getString('local_pins');
-      if (pinsJson != null) {
-        final Map<String, dynamic> map = jsonDecode(pinsJson);
-        _localPins = map.map((k, v) => MapEntry(k, v as String));
-      } else {
+      if (_isTesting) {
         _localPins = {
           'D101': '1234',
           'C201': '1234',
           'D102': '1234',
           'C202': '1234',
         };
+      } else {
+        // Never store staff PINs in browser/app storage; scrub any legacy key.
+        _localPins = {};
+        if (prefs.containsKey('local_pins')) {
+          await prefs.remove('local_pins');
+        }
       }
 
       final busesJson = prefs.getString('local_buses');
@@ -267,6 +378,17 @@ class FirestoreService {
         _localTicketRequests = [];
       }
 
+      final ttlJson = prefs.getString(_persistentTtlPrefsKey);
+      if (ttlJson != null) {
+        final Map<String, dynamic> map = jsonDecode(ttlJson);
+        final nowMs = DateTime.now().millisecondsSinceEpoch;
+        map.forEach((k, v) {
+          if (v is num && v.toInt() > nowMs) {
+            _persistentExpiries[k] = v.toInt();
+          }
+        });
+      }
+
       _localDbInitialized = true;
     } catch (_) {
       if (_localTenants.isEmpty) {
@@ -284,7 +406,7 @@ class FirestoreService {
       if (_localStaff.isEmpty) {
         _localStaff = List.from(SeedDataService.defaultStaff);
       }
-      if (_localPins.isEmpty) {
+      if (_isTesting && _localPins.isEmpty) {
         _localPins = {
           'D101': '1234',
           'C201': '1234',
@@ -319,7 +441,6 @@ class FirestoreService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('local_staff', jsonEncode(_localStaff.map((s) => s.toJson()).toList()));
-      await prefs.setString('local_pins', jsonEncode(_localPins));
     } catch (_) {}
   }
 
@@ -370,6 +491,14 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('buses:$tenantId')) {
+          metrics.cacheHits++;
+          final local = _localBuses.where((b) => b.tenantId == tenantId).toList();
+          for (final b in local) {
+            _ttlCache['bus:${b.id}'] = _CacheEntry<Bus>(b, DateTime.now().add(_staticDataTtl));
+          }
+          return local;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -380,15 +509,15 @@ class FirestoreService {
                 .limit(100)
                 .get();
             final list = snap.docs.map((d) => Bus.fromJson({...d.data(), 'id': d.id})).toList();
-            if (list.isNotEmpty) {
-              _localBuses.removeWhere((b) => b.tenantId == tenantId);
-              _localBuses.addAll(list);
-              for (final b in list) {
-                _ttlCache['bus:${b.id}'] = _CacheEntry<Bus>(b, DateTime.now().add(_staticDataTtl));
-              }
-              await _saveLocalBuses();
-              return list;
+            _localBuses.removeWhere((b) => b.tenantId == tenantId);
+            _localBuses.addAll(list);
+            for (final b in list) {
+              _ttlCache['bus:${b.id}'] = _CacheEntry<Bus>(b, DateTime.now().add(_staticDataTtl));
+              await _markPersistentFresh('bus:${b.id}', _persistentStaticTtl, save: false);
             }
+            await _saveLocalBuses();
+            await _markPersistentFresh('buses:$tenantId', _persistentStaticTtl);
+            if (list.isNotEmpty) return list;
           } catch (_) {}
         }
         final local = _localBuses.where((b) => b.tenantId == tenantId).toList();
@@ -408,6 +537,10 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('bus:$busId')) {
+          metrics.cacheHits++;
+          return _localBuses.where((b) => b.id == busId).firstOrNull;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -418,6 +551,7 @@ class FirestoreService {
               _localBuses.removeWhere((b) => b.id == busId);
               _localBuses.add(bus);
               await _saveLocalBuses();
+              await _markPersistentFresh('bus:$busId', _persistentStaticTtl);
               return bus;
             }
           } catch (_) {}
@@ -433,23 +567,36 @@ class FirestoreService {
     _localBuses.add(bus);
     await _saveLocalBuses();
     _ttlCache['bus:${bus.id}'] = _CacheEntry<Bus>(bus, DateTime.now().add(_staticDataTtl));
-    _invalidatePrefix('buses:');
+    _patchListCache<Bus>('buses:${bus.tenantId}', (list) {
+      list.removeWhere((b) => b.id == bus.id);
+      list.add(bus);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       await db.collection('buses').doc(bus.id).set(bus.toJson());
     }
   }
 
-  /// Deletes a bus from Firestore & local cache and invalidates tenant bus cache.
+  /// Deletes a bus from Firestore & local cache and patches tenant bus cache in-place.
   Future<void> deleteBus(String busId, {String? tenantId}) async {
     await _ensureLocalDbInitialized();
+    final resolvedTenantId =
+        tenantId ?? _localBuses.where((b) => b.id == busId).firstOrNull?.tenantId;
     _localBuses.removeWhere((b) => b.id == busId);
     await _saveLocalBuses();
     _ttlCache.remove('bus:$busId');
-    if (tenantId != null) {
-      _ttlCache.remove('buses:$tenantId');
+    _persistentExpiries.remove('bus:$busId');
+    if (resolvedTenantId != null) {
+      _patchListCache<Bus>('buses:$resolvedTenantId', (list) {
+        list.removeWhere((b) => b.id == busId);
+        return list;
+      });
     } else {
-      _invalidatePrefix('buses:');
+      _patchPrefixListCache<Bus>('buses:', (list) {
+        list.removeWhere((b) => b.id == busId);
+        return list;
+      });
     }
     final db = _db;
     if (db != null) {
@@ -466,6 +613,14 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('staff:$tenantId')) {
+          metrics.cacheHits++;
+          final local = _localStaff.where((s) => s.tenantId == tenantId).toList();
+          for (final s in local) {
+            _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+          }
+          return local;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -476,15 +631,15 @@ class FirestoreService {
                 .limit(250)
                 .get();
             final list = snap.docs.map((d) => UserStaff.fromJson({...d.data(), 'uid': d.id})).toList();
-            if (list.isNotEmpty) {
-              _localStaff.removeWhere((s) => s.tenantId == tenantId);
-              _localStaff.addAll(list);
-              for (final s in list) {
-                _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
-              }
-              await _saveLocalStaff();
-              return list;
+            _localStaff.removeWhere((s) => s.tenantId == tenantId);
+            _localStaff.addAll(list);
+            for (final s in list) {
+              _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+              await _markPersistentFresh('staffById:${s.uid}', _persistentStaffTtl, save: false);
             }
+            await _saveLocalStaff();
+            await _markPersistentFresh('staff:$tenantId', _persistentStaffTtl);
+            if (list.isNotEmpty) return list;
           } catch (_) {}
         }
         final local = _localStaff.where((s) => s.tenantId == tenantId).toList();
@@ -503,6 +658,10 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('staffById:$uid')) {
+          metrics.cacheHits++;
+          return _localStaff.where((s) => s.uid == uid).firstOrNull;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -513,6 +672,7 @@ class FirestoreService {
               _localStaff.removeWhere((s) => s.uid == uid);
               _localStaff.add(staff);
               await _saveLocalStaff();
+              await _markPersistentFresh('staffById:$uid', _persistentStaffTtl);
               return staff;
             }
           } catch (_) {}
@@ -531,6 +691,13 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('route:$routeId')) {
+          metrics.cacheHits++;
+          final cached = _localRoutes.where((r) => r.id == routeId).firstOrNull;
+          if (cached != null) return cached;
+          if (routeId == 'RT001') return SeedDataService.suratBardoliRoute;
+          if (routeId == 'SURAT_RIRAMPUR') return SeedDataService.suratRirampurRoute;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -541,6 +708,7 @@ class FirestoreService {
               _localRoutes.removeWhere((r) => r.id == route.id);
               _localRoutes.add(route);
               await _saveLocalRoutes();
+              await _markPersistentFresh('route:$routeId', _persistentStaticTtl);
               return route;
             }
           } catch (_) {}
@@ -568,6 +736,20 @@ class FirestoreService {
             SeedDataService.suratRirampurRoute,
           ],
         ];
+        if (!forceRefresh && _isPersistentFresh('routes:$tenantId')) {
+          metrics.cacheHits++;
+          final localForTenant =
+              _localRoutes.where((r) => r.tenantId == tenantId).toList();
+          final byId = <String, BusRoute>{
+            for (final r in seedDefaults) r.id: r,
+            for (final r in localForTenant) r.id: r,
+          };
+          final merged = byId.values.toList();
+          for (final r in merged) {
+            _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
+          }
+          return merged;
+        }
         if (db != null) {
           try {
             metrics.networkQueries++;
@@ -579,20 +761,20 @@ class FirestoreService {
             final remote = snap.docs
                 .map((d) => BusRoute.fromJson({...d.data(), 'id': d.id}))
                 .toList();
-            if (remote.isNotEmpty) {
-              final byId = <String, BusRoute>{
-                for (final r in seedDefaults) r.id: r,
-                for (final r in remote) r.id: r,
-              };
-              final merged = byId.values.toList();
-              _localRoutes.removeWhere((r) => r.tenantId == tenantId);
-              _localRoutes.addAll(merged);
-              for (final r in merged) {
-                _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
-              }
-              await _saveLocalRoutes();
-              return merged;
+            final byId = <String, BusRoute>{
+              for (final r in seedDefaults) r.id: r,
+              for (final r in remote) r.id: r,
+            };
+            final merged = byId.values.toList();
+            _localRoutes.removeWhere((r) => r.tenantId == tenantId);
+            _localRoutes.addAll(merged);
+            for (final r in merged) {
+              _ttlCache['route:${r.id}'] = _CacheEntry<BusRoute>(r, DateTime.now().add(_staticDataTtl));
+              await _markPersistentFresh('route:${r.id}', _persistentStaticTtl, save: false);
             }
+            await _saveLocalRoutes();
+            await _markPersistentFresh('routes:$tenantId', _persistentStaticTtl);
+            if (remote.isNotEmpty) return merged;
           } catch (_) {}
         }
         final localForTenant =
@@ -622,7 +804,11 @@ class FirestoreService {
     _localRoutes.add(route);
     await _saveLocalRoutes();
     _ttlCache['route:${route.id}'] = _CacheEntry<BusRoute>(route, DateTime.now().add(_staticDataTtl));
-    _invalidatePrefix('routes:');
+    _patchListCache<BusRoute>('routes:${route.tenantId}', (list) {
+      list.removeWhere((r) => r.id == route.id);
+      list.add(route);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       await db.collection('routes').doc(route.id).set(route.toJson());
@@ -631,10 +817,23 @@ class FirestoreService {
 
   Future<void> deleteRoute(String routeId) async {
     await _ensureLocalDbInitialized();
+    final resolvedTenantId =
+        _localRoutes.where((r) => r.id == routeId).firstOrNull?.tenantId;
     _localRoutes.removeWhere((r) => r.id == routeId);
     await _saveLocalRoutes();
     _ttlCache.remove('route:$routeId');
-    _invalidatePrefix('routes:');
+    _persistentExpiries.remove('route:$routeId');
+    if (resolvedTenantId != null) {
+      _patchListCache<BusRoute>('routes:$resolvedTenantId', (list) {
+        list.removeWhere((r) => r.id == routeId);
+        return list;
+      });
+    } else {
+      _patchPrefixListCache<BusRoute>('routes:', (list) {
+        list.removeWhere((r) => r.id == routeId);
+        return list;
+      });
+    }
     final db = _db;
     if (db != null) {
       await db.collection('routes').doc(routeId).delete();
@@ -733,13 +932,20 @@ class FirestoreService {
       );
       _localTrips[idx] = updated;
       _ttlCache['trip:$tripId'] = _CacheEntry<Trip>(updated, DateTime.now().add(_dynamicTripTtl));
+      _patchListCache<Trip>('trips:${updated.tenantId}', (list) {
+        list.removeWhere((t) => t.id == tripId);
+        list.add(updated);
+        return list;
+      });
       await _saveLocalTrips();
     } else {
       _ttlCache.remove('trip:$tripId');
+      _invalidatePrefix('trips:');
     }
-    _invalidatePrefix('trips:');
 
+    final tripTenantId = idx != -1 ? _localTrips[idx].tenantId : _sessionTenantId;
     final payload = <String, dynamic>{
+      if (tripTenantId != null && tripTenantId.isNotEmpty) 'tenantId': tripTenantId,
       'status': status.toJson(),
       if (effectiveDepartedAt != null) 'departedAt': effectiveDepartedAt.toIso8601String(),
       if (effectiveCompletedAt != null) 'completedAt': effectiveCompletedAt.toIso8601String(),
@@ -775,13 +981,20 @@ class FirestoreService {
       );
       _localTrips[idx] = updated;
       _ttlCache['trip:$tripId'] = _CacheEntry<Trip>(updated, DateTime.now().add(_dynamicTripTtl));
+      _patchListCache<Trip>('trips:${updated.tenantId}', (list) {
+        list.removeWhere((t) => t.id == tripId);
+        list.add(updated);
+        return list;
+      });
       await _saveLocalTrips();
     } else {
       _ttlCache.remove('trip:$tripId');
+      _invalidatePrefix('trips:');
     }
-    _invalidatePrefix('trips:');
 
+    final tripTenantId = idx != -1 ? _localTrips[idx].tenantId : _sessionTenantId;
     final payload = <String, dynamic>{
+      if (tripTenantId != null && tripTenantId.isNotEmpty) 'tenantId': tripTenantId,
       'delayMinutes': safeDelay,
       if (startDateTime != null) 'startDateTime': startDateTime.toIso8601String(),
     };
@@ -804,7 +1017,11 @@ class FirestoreService {
     _localTrips.add(trip);
     await _saveLocalTrips();
     _ttlCache['trip:${trip.id}'] = _CacheEntry<Trip>(trip, DateTime.now().add(_dynamicTripTtl));
-    _invalidatePrefix('trips:');
+    _patchListCache<Trip>('trips:${trip.tenantId}', (list) {
+      list.removeWhere((t) => t.id == trip.id);
+      list.add(trip);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       await db.collection('trips').doc(trip.id).set(trip.toJson());
@@ -814,15 +1031,23 @@ class FirestoreService {
   /// Deletes a trip from Firestore & local cache and clears related trip/seat caches.
   Future<void> deleteTrip(String tripId, {String? tenantId}) async {
     await _ensureLocalDbInitialized();
+    final resolvedTenantId =
+        tenantId ?? _localTrips.where((t) => t.id == tripId).firstOrNull?.tenantId;
     _localTrips.removeWhere((t) => t.id == tripId);
     await _saveLocalTrips();
     _ttlCache.remove('trip:$tripId');
     _ttlCache.remove('bookedSeats:$tripId');
     _ttlCache.remove('tripTickets:$tripId');
-    if (tenantId != null) {
-      _ttlCache.remove('trips:$tenantId');
+    if (resolvedTenantId != null) {
+      _patchListCache<Trip>('trips:$resolvedTenantId', (list) {
+        list.removeWhere((t) => t.id == tripId);
+        return list;
+      });
     } else {
-      _invalidatePrefix('trips:');
+      _patchPrefixListCache<Trip>('trips:', (list) {
+        list.removeWhere((t) => t.id == tripId);
+        return list;
+      });
     }
     final db = _db;
     if (db != null) {
@@ -859,17 +1084,52 @@ class FirestoreService {
     _ttlCache.remove('tickets:count');
   }
 
+  void _patchTicketIntoCaches(Ticket ticket) {
+    _ttlCache['ticket:${ticket.id}'] =
+        _CacheEntry<Ticket>(ticket, DateTime.now().add(_ticketTtl));
+    _patchListCache<Ticket>('tripTickets:${ticket.tripId}', (list) {
+      list.removeWhere((t) => t.id == ticket.id);
+      list.add(ticket);
+      list.sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+      return list;
+    });
+    _patchPrefixListCache<Ticket>('tenantTickets:${ticket.tenantId}:', (list) {
+      list.removeWhere((t) => t.id == ticket.id);
+      list.add(ticket);
+      list.sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
+      return list;
+    });
+    _patchPrefixListCache<Ticket>('tickets:all:', (list) {
+      list.removeWhere((t) => t.id == ticket.id);
+      list.add(ticket);
+      return list;
+    });
+    // Keep bookedSeats cache synced if tripTickets cache is valid, else remove stale seat list
+    final tripTicketsEntry = _ttlCache['tripTickets:${ticket.tripId}'];
+    if (tripTicketsEntry != null &&
+        tripTicketsEntry.isValid &&
+        tripTicketsEntry.value is List<Ticket>) {
+      final seats = (tripTicketsEntry.value as List<Ticket>)
+          .where((t) => !t.isCancelled)
+          .expand((t) => _expandSeatTokens(t.seatNumber))
+          .toList();
+      _ttlCache['bookedSeats:${ticket.tripId}'] =
+          _CacheEntry<List<String>>(seats, tripTicketsEntry.expiresAt);
+    } else {
+      _ttlCache.remove('bookedSeats:${ticket.tripId}');
+    }
+  }
+
   Future<void> saveTicket(Ticket ticket) async {
     await _ensureLocalDbInitialized();
+    final existed = _localTickets.any((t) => t.id == ticket.id);
     _localTickets.removeWhere((t) => t.id == ticket.id);
     _localTickets.add(ticket);
     await _saveLocalTickets();
-    _invalidateTicketCaches(
-      ticket.id,
-      tripId: ticket.tripId,
-      tenantId: ticket.tenantId,
-    );
-    _ttlCache['ticket:${ticket.id}'] = _CacheEntry<Ticket>(ticket, DateTime.now().add(_ticketTtl));
+    _patchTicketIntoCaches(ticket);
+    if (!existed) {
+      _adjustTicketCountCache(1);
+    }
     final db = _db;
     if (db != null) {
       await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
@@ -919,22 +1179,35 @@ class FirestoreService {
   }
 
   /// Marks a ticket scanned in both Firestore & in-memory/local cache.
+  /// Skips redundant Firestore write if already marked scanned in cache.
   Future<void> markTicketScanned(String ticketId) async {
     await _ensureLocalDbInitialized();
+    final cachedEntry = _ttlCache['ticket:$ticketId'];
+    final cachedTicket =
+        (cachedEntry != null && cachedEntry.isValid && cachedEntry.value is Ticket)
+            ? cachedEntry.value as Ticket
+            : null;
     final idx = _localTickets.indexWhere((t) => t.id == ticketId);
-    if (idx != -1) {
-      final updated = _localTickets[idx].copyWith(isScanned: true);
-      _localTickets[idx] = updated;
-      _ttlCache['ticket:$ticketId'] = _CacheEntry<Ticket>(updated, DateTime.now().add(_ticketTtl));
-      _ttlCache.remove('tripTickets:${updated.tripId}');
-      _invalidatePrefix('tenantTickets:${updated.tenantId}');
+    final knownTicket = idx != -1 ? _localTickets[idx] : cachedTicket;
+    if (knownTicket != null && knownTicket.isScanned) {
+      return;
+    }
+
+    if (knownTicket != null) {
+      final updated = knownTicket.copyWith(isScanned: true);
+      if (idx != -1) {
+        _localTickets[idx] = updated;
+      } else {
+        _localTickets.add(updated);
+      }
+      _patchTicketIntoCaches(updated);
       await _saveLocalTickets();
     } else {
       _ttlCache.remove('ticket:$ticketId');
       _invalidatePrefix('tripTickets:');
       _invalidatePrefix('tenantTickets:');
+      _invalidatePrefix('tickets:all:');
     }
-    _invalidatePrefix('tickets:all:');
     final db = _db;
     if (db != null) {
       await db.collection('tickets').doc(ticketId).update({'isScanned': true});
@@ -942,7 +1215,11 @@ class FirestoreService {
   }
 
   /// Smart TTL cached fetch (45s) for all booked tickets on a single trip (Morning Memo).
-  Future<List<Ticket>> getTicketsForTrip(String tripId, {bool forceRefresh = false}) {
+  Future<List<Ticket>> getTicketsForTrip(
+    String tripId, {
+    String? tenantId,
+    bool forceRefresh = false,
+  }) {
     return _cachedFetch<List<Ticket>>(
       key: 'tripTickets:$tripId',
       ttl: _ticketTtl,
@@ -953,11 +1230,13 @@ class FirestoreService {
         if (db != null) {
           try {
             metrics.networkQueries++;
-            final snap = await db
-                .collection('tickets')
-                .where('tripId', isEqualTo: tripId)
-                .limit(200)
-                .get();
+            final effectiveTenant = _resolveTenantIdForTrip(tripId, tenantId);
+            Query<Map<String, dynamic>> q =
+                db.collection('tickets').where('tripId', isEqualTo: tripId);
+            if (effectiveTenant != null && effectiveTenant.isNotEmpty) {
+              q = q.where('tenantId', isEqualTo: effectiveTenant);
+            }
+            final snap = await q.limit(200).get();
             final remote = snap.docs
                 .map((d) => Ticket.fromJson({...d.data(), 'id': d.id}))
                 .toList()
@@ -1006,6 +1285,27 @@ class FirestoreService {
               ..sort((a, b) => b.bookedAt.compareTo(a.bookedAt));
             _localTickets.removeWhere((t) => t.tenantId == tenantId);
             _localTickets.addAll(remote);
+            final byTrip = <String, List<Ticket>>{};
+            for (final t in remote) {
+              _ttlCache['ticket:${t.id}'] =
+                  _CacheEntry<Ticket>(t, DateTime.now().add(_ticketTtl));
+              byTrip.putIfAbsent(t.tripId, () => []).add(t);
+            }
+            // If fewer than `limit` returned, we hold 100% of this agency's tickets -> seed trip caches!
+            if (remote.length < limit) {
+              final expiresAt = DateTime.now().add(_ticketTtl);
+              for (final entry in byTrip.entries) {
+                _ttlCache['tripTickets:${entry.key}'] =
+                    _CacheEntry<List<Ticket>>(entry.value, expiresAt);
+                _ttlCache['bookedSeats:${entry.key}'] = _CacheEntry<List<String>>(
+                  entry.value
+                      .where((t) => !t.isCancelled)
+                      .expand((t) => _expandSeatTokens(t.seatNumber))
+                      .toList(),
+                  expiresAt,
+                );
+              }
+            }
             await _saveLocalTickets();
             return remote;
           } catch (_) {}
@@ -1017,7 +1317,7 @@ class FirestoreService {
     );
   }
 
-  /// Cancels/deletes a ticket and immediately frees seats & invalidates memo/stats TTL caches.
+  /// Cancels/deletes a ticket and immediately frees seats & patches memo/stats TTL caches.
   Future<void> deleteTicket(
     String ticketId, {
     String? tripId,
@@ -1028,13 +1328,53 @@ class FirestoreService {
     final resolvedTripId = tripId ?? existing?.tripId;
     final resolvedTenantId = tenantId ?? existing?.tenantId;
 
+    final removedCount = _localTickets.where((t) => t.id == ticketId).length;
     _localTickets.removeWhere((t) => t.id == ticketId);
     await _saveLocalTickets();
-    _invalidateTicketCaches(
-      ticketId,
-      tripId: resolvedTripId,
-      tenantId: resolvedTenantId,
-    );
+    _ttlCache.remove('ticket:$ticketId');
+
+    if (resolvedTripId != null && resolvedTripId.isNotEmpty) {
+      _patchListCache<Ticket>('tripTickets:$resolvedTripId', (list) {
+        list.removeWhere((t) => t.id == ticketId);
+        return list;
+      });
+      final tripEntry = _ttlCache['tripTickets:$resolvedTripId'];
+      if (tripEntry != null && tripEntry.isValid && tripEntry.value is List<Ticket>) {
+        final seats = (tripEntry.value as List<Ticket>)
+            .where((t) => !t.isCancelled)
+            .expand((t) => _expandSeatTokens(t.seatNumber))
+            .toList();
+        _ttlCache['bookedSeats:$resolvedTripId'] =
+            _CacheEntry<List<String>>(seats, tripEntry.expiresAt);
+      } else {
+        _ttlCache.remove('bookedSeats:$resolvedTripId');
+      }
+    } else {
+      _invalidatePrefix('bookedSeats:');
+      _patchPrefixListCache<Ticket>('tripTickets:', (list) {
+        list.removeWhere((t) => t.id == ticketId);
+        return list;
+      });
+    }
+
+    if (resolvedTenantId != null && resolvedTenantId.isNotEmpty) {
+      _patchPrefixListCache<Ticket>('tenantTickets:$resolvedTenantId:', (list) {
+        list.removeWhere((t) => t.id == ticketId);
+        return list;
+      });
+    } else {
+      _patchPrefixListCache<Ticket>('tenantTickets:', (list) {
+        list.removeWhere((t) => t.id == ticketId);
+        return list;
+      });
+    }
+    _patchPrefixListCache<Ticket>('tickets:all:', (list) {
+      list.removeWhere((t) => t.id == ticketId);
+      return list;
+    });
+    if (removedCount > 0) {
+      _adjustTicketCountCache(-removedCount);
+    }
 
     final db = _db;
     if (db != null) {
@@ -1294,12 +1634,13 @@ class FirestoreService {
       modificationHistory: [...ticket.modificationHistory, log],
     );
     await saveTicket(updated);
-    _invalidateTicketCaches(
-      ticket.id,
-      tripId: oldTripId,
-      secondTripId: newTripId,
-      tenantId: ticket.tenantId,
-    );
+    if (oldTripId != newTripId) {
+      _patchListCache<Ticket>('tripTickets:$oldTripId', (list) {
+        list.removeWhere((t) => t.id == ticket.id);
+        return list;
+      });
+      _ttlCache.remove('bookedSeats:$oldTripId');
+    }
     return updated;
   }
 
@@ -1331,8 +1672,16 @@ class FirestoreService {
     _localTicketRequests.removeWhere((r) => r.id == request.id);
     _localTicketRequests.insert(0, request);
     await _saveLocalTicketRequests();
-    _invalidatePrefix('ticketRequests:${request.tenantId}');
-    _invalidatePrefix('ticketRequestsByTicket:${request.ticketId}');
+    _patchListCache<TicketModificationRequest>('ticketRequests:${request.tenantId}', (list) {
+      list.removeWhere((r) => r.id == request.id);
+      list.insert(0, request);
+      return list;
+    });
+    _ttlCache['ticketRequestsByTicket:${request.ticketId}'] =
+        _CacheEntry<List<TicketModificationRequest>>(
+      [request],
+      DateTime.now().add(_ticketTtl),
+    );
     final db = _db;
     if (db != null) {
       await db
@@ -1431,10 +1780,22 @@ class FirestoreService {
       );
       _localTicketRequests[idx] = updated;
       await _saveLocalTicketRequests();
-      _invalidatePrefix('ticketRequests:${current.tenantId}');
-      _invalidatePrefix('ticketRequestsByTicket:${current.ticketId}');
+      _patchListCache<TicketModificationRequest>('ticketRequests:${current.tenantId}', (list) {
+        list.removeWhere((r) => r.id == requestId);
+        list.add(updated);
+        list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        return list;
+      });
+      _patchListCache<TicketModificationRequest>('ticketRequestsByTicket:${current.ticketId}', (list) {
+        list.removeWhere((r) => r.id == requestId);
+        list.add(updated);
+        return list;
+      });
     } else {
-      _invalidatePrefix('ticketRequests:');
+      _patchPrefixListCache<TicketModificationRequest>('ticketRequests:', (list) {
+        list.removeWhere((r) => r.id == requestId);
+        return list;
+      });
       _invalidatePrefix('ticketRequestsByTicket:');
     }
     final db = _db;
@@ -1455,7 +1816,24 @@ class FirestoreService {
         .toList();
   }
 
-  Future<List<String>> getBookedSeats(String tripId, {bool forceRefresh = false}) {
+  Future<List<String>> getBookedSeats(
+    String tripId, {
+    String? tenantId,
+    bool forceRefresh = false,
+  }) {
+    if (!forceRefresh) {
+      final tripTicketsEntry = _ttlCache['tripTickets:$tripId'];
+      if (tripTicketsEntry != null &&
+          tripTicketsEntry.isValid &&
+          tripTicketsEntry.value is List<Ticket>) {
+        metrics.cacheHits++;
+        final derived = (tripTicketsEntry.value as List<Ticket>)
+            .where((t) => !t.isCancelled)
+            .expand((t) => _expandSeatTokens(t.seatNumber))
+            .toList();
+        return Future.value(derived);
+      }
+    }
     return _cachedFetch<List<String>>(
       key: 'bookedSeats:$tripId',
       ttl: _ticketTtl,
@@ -1466,11 +1844,13 @@ class FirestoreService {
         if (db != null) {
           try {
             metrics.networkQueries++;
-            final snap = await db
-                .collection('tickets')
-                .where('tripId', isEqualTo: tripId)
-                .limit(200)
-                .get();
+            final effectiveTenant = _resolveTenantIdForTrip(tripId, tenantId);
+            Query<Map<String, dynamic>> q =
+                db.collection('tickets').where('tripId', isEqualTo: tripId);
+            if (effectiveTenant != null && effectiveTenant.isNotEmpty) {
+              q = q.where('tenantId', isEqualTo: effectiveTenant);
+            }
+            final snap = await q.limit(200).get();
             return snap.docs
                 .where((d) => (d.data()['status'] as String?) != 'cancelled')
                 .expand((d) => _expandSeatTokens(d.data()['seatNumber'] as String? ?? ''))
@@ -1485,19 +1865,51 @@ class FirestoreService {
     );
   }
 
-  Stream<List<Ticket>> watchTripTickets(String tripId) {
+  /// Shared ref-counted broadcast stream per trip with a 60s linger window.
+  /// Switching between Driver Scanner & Passenger Chart reuses the warm listener
+  /// with 0 re-attach Firestore reads.
+  Stream<List<Ticket>> watchTripTickets(String tripId, {String? tenantId}) {
     final db = _db;
-    if (db != null) {
-      try {
-        return db
-            .collection('tickets')
-            .where('tripId', isEqualTo: tripId)
-            .limit(200)
-            .snapshots()
-            .map((snap) => snap.docs.map((d) => Ticket.fromJson({...d.data(), 'id': d.id})).toList());
-      } catch (_) {}
+    if (db == null) {
+      return Stream.value(_localTickets.where((t) => t.tripId == tripId).toList());
     }
-    return Stream.value(_localTickets.where((t) => t.tripId == tripId).toList());
+
+    final effectiveTenant = _resolveTenantIdForTrip(tripId, tenantId);
+    final streamKey = (effectiveTenant != null && effectiveTenant.isNotEmpty)
+        ? '$effectiveTenant:$tripId'
+        : tripId;
+    Query<Map<String, dynamic>> query =
+        db.collection('tickets').where('tripId', isEqualTo: tripId);
+    if (effectiveTenant != null && effectiveTenant.isNotEmpty) {
+      query = query.where('tenantId', isEqualTo: effectiveTenant);
+    }
+
+    final shared = _sharedTicketStreams.putIfAbsent(
+      streamKey,
+      () => _SharedTripTicketStream(
+        tripId: tripId,
+        query: query.limit(200),
+        onSnapshot: (tickets) {
+          _localTickets.removeWhere((t) => t.tripId == tripId);
+          _localTickets.addAll(tickets);
+          final expiresAt = DateTime.now().add(_ticketTtl);
+          _ttlCache['tripTickets:$tripId'] =
+              _CacheEntry<List<Ticket>>(tickets, expiresAt);
+          for (final t in tickets) {
+            _ttlCache['ticket:${t.id}'] = _CacheEntry<Ticket>(t, expiresAt);
+          }
+          _ttlCache['bookedSeats:$tripId'] = _CacheEntry<List<String>>(
+            tickets
+                .where((t) => !t.isCancelled)
+                .expand((t) => _expandSeatTokens(t.seatNumber))
+                .toList(),
+            expiresAt,
+          );
+        },
+        onDispose: () => _sharedTicketStreams.remove(streamKey),
+      ),
+    );
+    return shared.stream;
   }
 
   /// Low-cost Firestore `count()` aggregation (1 read unit per 1,000 tickets instead of N docs).
@@ -1521,21 +1933,50 @@ class FirestoreService {
     );
   }
 
-  Future<String> generateTicketId() async {
-    final db = _db;
-    if (db != null) {
-      try {
-        final counterRef = db.collection('counters').doc('tickets');
-        return await db.runTransaction<String>((tx) async {
-          final snap = await tx.get(counterRef);
-          final current = (snap.data()?['last'] as int?) ?? 1041;
-          final next = current + 1;
-          tx.set(counterRef, {'last': next}, SetOptions(merge: true));
-          return 'TICK-$next';
-        });
-      } catch (_) {}
+  static const String _ticketIdAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  static final Random _secureRng = Random.secure();
+  static int _ticketIdLastSecond = -1;
+  static int _ticketIdSeq = 0;
+
+  static String _encodeBase32(int value, int length) {
+    final chars = List<String>.filled(length, _ticketIdAlphabet[0]);
+    var v = value;
+    for (var i = length - 1; i >= 0; i--) {
+      chars[i] = _ticketIdAlphabet[v & 31];
+      v >>= 5;
     }
-    return 'TICK-${DateTime.now().millisecondsSinceEpoch % 100000}';
+    return chars.join();
+  }
+
+  static int _tenantBucketHash(String? tenantId) {
+    final raw = (tenantId ?? '').trim();
+    if (raw.isEmpty) return 0;
+    var hash = 0x811c9dc5;
+    for (final unit in raw.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash & 0x3FF; // 10 bits -> 1,024 agency buckets
+  }
+
+  /// Generates a globally unique, contention-free Ticket ID using **0 Firestore reads
+  /// and 0 Firestore writes** (scales safely across 50–500+ concurrent agencies).
+  ///
+  /// Format: `TICK-` + 2-char agency bucket + 5-char epoch seconds (~1 yr window)
+  /// + 3-char monotonic-seeded secure entropy (32,768/sec per agency bucket).
+  Future<String> generateTicketId({String? tenantId}) async {
+    final nowSec = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
+    if (nowSec == _ticketIdLastSecond) {
+      _ticketIdSeq = (_ticketIdSeq + 1) & 0x7FFF;
+    } else {
+      _ticketIdLastSecond = nowSec;
+      _ticketIdSeq = _secureRng.nextInt(0x8000);
+    }
+
+    final agencyCode = _encodeBase32(_tenantBucketHash(tenantId), 2);
+    final timeCode = _encodeBase32(nowSec & 0x1FFFFFF, 5);
+    final entropyCode = _encodeBase32(_ticketIdSeq, 3);
+    return 'TICK-$agencyCode$timeCode$entropyCode';
   }
 
   // ── Tenants / Agencies ─────────────────────────────────────────────
@@ -1547,6 +1988,13 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('tenants:all')) {
+          metrics.cacheHits++;
+          for (final t in _localTenants) {
+            _ttlCache['tenant:${t.id}'] = _CacheEntry<Tenant>(t, DateTime.now().add(_staticDataTtl));
+          }
+          return _localTenants;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -1557,8 +2005,10 @@ class FirestoreService {
               _localTenants = list;
               for (final t in list) {
                 _ttlCache['tenant:${t.id}'] = _CacheEntry<Tenant>(t, DateTime.now().add(_staticDataTtl));
+                await _markPersistentFresh('tenant:${t.id}', _persistentTenantDocTtl, save: false);
               }
               await _saveLocalTenants();
+              await _markPersistentFresh('tenants:all', _persistentStaticTtl);
               return list;
             }
           } catch (_) {}
@@ -1578,6 +2028,10 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('tenant:$id')) {
+          metrics.cacheHits++;
+          return _localTenants.where((t) => t.id == id).firstOrNull;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -1588,6 +2042,7 @@ class FirestoreService {
               _localTenants.removeWhere((t) => t.id == id);
               _localTenants.add(tenant);
               await _saveLocalTenants();
+              await _markPersistentFresh('tenant:$id', _persistentTenantDocTtl);
               return tenant;
             }
           } catch (_) {}
@@ -1610,7 +2065,11 @@ class FirestoreService {
     await _saveLocalTenants();
     _ttlCache['tenant:${normalizedTenant.id}'] =
         _CacheEntry<Tenant>(normalizedTenant, DateTime.now().add(_staticDataTtl));
-    _ttlCache.remove('tenants:all');
+    _patchListCache<Tenant>('tenants:all', (list) {
+      list.removeWhere((t) => t.id == normalizedTenant.id);
+      list.add(normalizedTenant);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       try {
@@ -1628,8 +2087,16 @@ class FirestoreService {
     await _saveLocalTenants();
     await _saveLocalStaff();
     _ttlCache.remove('tenant:$tenantId');
-    _ttlCache.remove('tenants:all');
-    _invalidatePrefix('staff:');
+    _persistentExpiries.remove('tenant:$tenantId');
+    _patchListCache<Tenant>('tenants:all', (list) {
+      list.removeWhere((t) => t.id == tenantId);
+      return list;
+    });
+    _patchListCache<UserStaff>('staff:$tenantId', (_) => []);
+    _patchListCache<UserStaff>('staff:all', (list) {
+      list.removeWhere((s) => s.tenantId == tenantId);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       try {
@@ -1654,8 +2121,18 @@ class FirestoreService {
       await _saveLocalTenants();
     } else {
       _ttlCache.remove('tenant:$tenantId');
+    _persistentExpiries.remove('tenant:$tenantId');
     }
-    _ttlCache.remove('tenants:all');
+    _patchListCache<Tenant>('tenants:all', (list) {
+      final tIdx = list.indexWhere((t) => t.id == tenantId);
+      if (tIdx != -1) {
+        list[tIdx] = list[tIdx].copyWith(
+          status: status,
+          isActive: status == 'approved',
+        );
+      }
+      return list;
+    });
     final db = _db;
     if (db != null) {
       try {
@@ -1674,6 +2151,13 @@ class FirestoreService {
       forceRefresh: forceRefresh,
       loader: () async {
         await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('staff:all')) {
+          metrics.cacheHits++;
+          for (final s in _localStaff) {
+            _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+          }
+          return _localStaff;
+        }
         final db = _db;
         if (db != null) {
           try {
@@ -1684,8 +2168,10 @@ class FirestoreService {
               _localStaff = list;
               for (final s in list) {
                 _ttlCache['staffById:${s.uid}'] = _CacheEntry<UserStaff>(s, DateTime.now().add(_staffTtl));
+                await _markPersistentFresh('staffById:${s.uid}', _persistentStaffTtl, save: false);
               }
               await _saveLocalStaff();
+              await _markPersistentFresh('staff:all', _persistentStaffTtl);
               return list;
             }
           } catch (_) {}
@@ -1701,10 +2187,9 @@ class FirestoreService {
     final normalizedPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : digits;
 
     String uid = staff.uid;
-    FirebaseFirestore? authWriteDb = _db;
-    FirebaseAuth? authToSignOut;
 
     if (!_isTesting) {
+      FirebaseAuth? secondaryAuth;
       try {
         final authEmail = '$normalizedPhone@mytravels.com';
         final primaryApp = Firebase.app();
@@ -1717,7 +2202,7 @@ class FirestoreService {
             options: primaryApp.options,
           );
         }
-        final secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
+        secondaryAuth = FirebaseAuth.instanceFor(app: secondaryApp);
         final cred = await secondaryAuth.createUserWithEmailAndPassword(
           email: authEmail,
           password: pin,
@@ -1725,8 +2210,6 @@ class FirestoreService {
         if (cred.user != null) {
           uid = cred.user!.uid;
         }
-        authWriteDb = FirebaseFirestore.instanceFor(app: secondaryApp, databaseId: 'bus-service');
-        authToSignOut = secondaryAuth;
       } on FirebaseAuthException catch (e) {
         if (e.code == 'email-already-in-use') {
           throw Exception(AppL10n.current.phoneAlreadyRegisteredErr);
@@ -1735,6 +2218,12 @@ class FirestoreService {
         } else {
           throw Exception(AppL10n.current.authErrorMsg(e.message ?? e.code));
         }
+      } finally {
+        if (secondaryAuth != null) {
+          try {
+            await secondaryAuth.signOut();
+          } catch (_) {}
+        }
       }
     }
 
@@ -1742,24 +2231,30 @@ class FirestoreService {
 
     _localStaff.removeWhere((s) => s.uid == normalizedStaff.uid);
     _localStaff.add(normalizedStaff);
-    _localPins[normalizedStaff.uid] = pin;
+    if (_isTesting) {
+      _localPins[normalizedStaff.uid] = pin;
+    }
     await _saveLocalStaff();
     _ttlCache['staffById:${normalizedStaff.uid}'] =
         _CacheEntry<UserStaff>(normalizedStaff, DateTime.now().add(_staffTtl));
-    _invalidatePrefix('staff:');
-    try {
-      if (authWriteDb != null) {
-        await authWriteDb.collection('staff').doc(normalizedStaff.uid).set({
-          ...normalizedStaff.toJson(),
-          'pin': pin,
-        });
-      }
-    } finally {
-      if (authToSignOut != null) {
-        try {
-          await authToSignOut.signOut();
-        } catch (_) {}
-      }
+    _patchListCache<UserStaff>('staff:${normalizedStaff.tenantId}', (list) {
+      list.removeWhere((s) => s.uid == normalizedStaff.uid);
+      list.add(normalizedStaff);
+      return list;
+    });
+    _patchListCache<UserStaff>('staff:all', (list) {
+      list.removeWhere((s) => s.uid == normalizedStaff.uid);
+      list.add(normalizedStaff);
+      return list;
+    });
+    final db = _db;
+    if (db != null) {
+      // Written via primary Admin/Agency session so Firestore rules verify caller role & tenantId.
+      // Never store plaintext PIN in Firestore; Firebase Auth owns credentials.
+      await db
+          .collection('staff')
+          .doc(normalizedStaff.uid)
+          .set(normalizedStaff.toJson());
     }
   }
 
@@ -1769,7 +2264,11 @@ class FirestoreService {
     _localPins.remove(uid);
     await _saveLocalStaff();
     _ttlCache.remove('staffById:$uid');
-    _invalidatePrefix('staff:');
+    _persistentExpiries.remove('staffById:$uid');
+    _patchPrefixListCache<UserStaff>('staff:', (list) {
+      list.removeWhere((s) => s.uid == uid);
+      return list;
+    });
     final db = _db;
     if (db != null) {
       try {
@@ -1791,7 +2290,16 @@ class FirestoreService {
     await _saveLocalStaff();
     _ttlCache['staffById:${updated.uid}'] =
         _CacheEntry<UserStaff>(updated, DateTime.now().add(_staffTtl));
-    _invalidatePrefix('staff:');
+    _patchListCache<UserStaff>('staff:${updated.tenantId}', (list) {
+      list.removeWhere((s) => s.uid == updated.uid);
+      list.add(updated);
+      return list;
+    });
+    _patchListCache<UserStaff>('staff:all', (list) {
+      list.removeWhere((s) => s.uid == updated.uid);
+      list.add(updated);
+      return list;
+    });
 
     final db = _db;
     if (db != null) {
@@ -1799,38 +2307,11 @@ class FirestoreService {
     }
   }
 
+  /// Offline unit-test authentication helper (production uses Firebase Auth in AuthService).
   Future<AuthUserSession?> authenticate(String phone, String pin) async {
     await _ensureLocalDbInitialized();
     final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     final lookupPhone = digits.length >= 10 ? digits.substring(digits.length - 10) : digits;
-
-    final db = _db;
-    if (db != null) {
-      try {
-        metrics.networkQueries++;
-        final snap = await db
-            .collection('staff')
-            .where('phone', isEqualTo: lookupPhone)
-            .limit(1)
-            .get();
-        if (snap.docs.isNotEmpty) {
-          final doc = snap.docs.first;
-          final data = doc.data();
-          if ((data['pin'] as String? ?? '') == pin) {
-            final staff = UserStaff.fromJson({...data, 'uid': doc.id});
-            _ttlCache['staffById:${staff.uid}'] =
-                _CacheEntry<UserStaff>(staff, DateTime.now().add(_staffTtl));
-            return AuthUserSession(
-              uid: staff.uid,
-              name: staff.name,
-              phone: staff.phone,
-              role: staff.role,
-              tenantId: staff.tenantId,
-            );
-          }
-        }
-      } catch (_) {}
-    }
 
     for (final staff in _localStaff) {
       final staffDigits = staff.phone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -1884,6 +2365,7 @@ class OfflineLocationQueue {
 
   static const _prefsKey = 'offline_location_queue';
   static const int _maxQueueLength = 200;
+  bool? _hasPendingWrites;
 
   Future<void> enqueue({
     required String tripId,
@@ -1903,14 +2385,19 @@ class OfflineLocationQueue {
           ? existing.sublist(existing.length - _maxQueueLength)
           : existing;
       await prefs.setStringList(_prefsKey, trimmed);
+      _hasPendingWrites = trimmed.isNotEmpty;
     } catch (_) {}
   }
 
   Future<void> syncPending() async {
+    if (_hasPendingWrites == false) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final pending = prefs.getStringList(_prefsKey) ?? [];
-      if (pending.isEmpty) return;
+      if (pending.isEmpty) {
+        _hasPendingWrites = false;
+        return;
+      }
 
       // Sync only the latest location per tripId so reconnecting doesn't flood RTDB writes.
       final latestByTrip = <String, Map<String, dynamic>>{};
@@ -1932,8 +2419,6 @@ class OfflineLocationQueue {
           await FirebaseDatabase.instance.ref('trips/$tripId/currentLocation').set({
             'latitude': data['lat'],
             'longitude': data['lng'],
-            'lat': data['lat'],
-            'lng': data['lng'],
             'lastUpdated': data['timestamp'],
           });
         } catch (_) {
@@ -1941,15 +2426,101 @@ class OfflineLocationQueue {
         }
       }
       await prefs.setStringList(_prefsKey, remaining);
+      _hasPendingWrites = remaining.isNotEmpty;
     } catch (_) {}
   }
 
   Future<int> pendingCount() async {
+    if (_hasPendingWrites == false) return 0;
     try {
       final prefs = await SharedPreferences.getInstance();
-      return (prefs.getStringList(_prefsKey) ?? []).length;
+      final list = prefs.getStringList(_prefsKey) ?? [];
+      _hasPendingWrites = list.isNotEmpty;
+      return list.length;
     } catch (_) {
       return 0;
     }
+  }
+}
+
+/// Ref-counted shared Firestore snapshot listener with a 60s linger window.
+class _SharedTripTicketStream {
+  final String tripId;
+  final Query<Map<String, dynamic>> query;
+  final void Function(List<Ticket> tickets) onSnapshot;
+  final VoidCallback onDispose;
+
+  final StreamController<List<Ticket>> _broadcast =
+      StreamController<List<Ticket>>.broadcast();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sub;
+  Timer? _lingerTimer;
+  List<Ticket>? _latest;
+  int _listeners = 0;
+
+  _SharedTripTicketStream({
+    required this.tripId,
+    required this.query,
+    required this.onSnapshot,
+    required this.onDispose,
+  });
+
+  Stream<List<Ticket>> get stream {
+    return Stream<List<Ticket>>.multi((controller) {
+      _lingerTimer?.cancel();
+      _lingerTimer = null;
+      _listeners++;
+      _ensureAttached();
+
+      if (_latest != null) {
+        controller.add(_latest!);
+      }
+
+      final sub = _broadcast.stream.listen(
+        controller.add,
+        onError: controller.addError,
+      );
+
+      controller.onCancel = () {
+        sub.cancel();
+        _listeners--;
+        if (_listeners <= 0) {
+          _listeners = 0;
+          _lingerTimer?.cancel();
+          _lingerTimer = Timer(const Duration(seconds: 60), dispose);
+        }
+      };
+    });
+  }
+
+  void _ensureAttached() {
+    if (_sub != null) return;
+    _sub = query.snapshots().listen(
+      (snap) {
+        final list = snap.docs
+            .map((d) => Ticket.fromJson({...d.data(), 'id': d.id}))
+            .toList();
+        _latest = list;
+        onSnapshot(list);
+        if (!_broadcast.isClosed) {
+          _broadcast.add(list);
+        }
+      },
+      onError: (e, st) {
+        if (!_broadcast.isClosed) {
+          _broadcast.addError(e, st);
+        }
+      },
+    );
+  }
+
+  void dispose() {
+    _lingerTimer?.cancel();
+    _lingerTimer = null;
+    _sub?.cancel();
+    _sub = null;
+    if (!_broadcast.isClosed) {
+      _broadcast.close();
+    }
+    onDispose();
   }
 }

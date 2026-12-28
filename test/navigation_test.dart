@@ -133,4 +133,63 @@ void main() {
 
     addTearDown(tester.view.resetPhysicalSize);
   });
+
+  testWidgets('All login screens disable public Register toggle and enforce admin/agency provisioning',
+      (WidgetTester tester) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+
+    AppRouter.router.go('/admin/login');
+    await tester.pumpAndSettle();
+    expect(find.text('Super Admin Login'), findsOneWidget);
+    expect(find.text('Register'), findsNothing);
+
+    AppRouter.router.go('/agency/login');
+    await tester.pumpAndSettle();
+    expect(find.text('Agency Login'), findsOneWidget);
+    expect(find.text('Register'), findsNothing);
+
+    AppRouter.router.go('/driver/login');
+    await tester.pumpAndSettle();
+    expect(find.text('Driver / Conductor Login'), findsOneWidget);
+    expect(find.text('Register'), findsNothing);
+  });
+
+  testWidgets('Sub-Admin can access /admin/dashboard without Sub-Admins management tab',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+
+    loginAs(UserRole.subAdmin);
+    await tester.pumpAndSettle();
+
+    AppRouter.router.go('/admin/dashboard');
+    await tester.pumpAndSettle();
+    expect(find.text('Super Admin Panel'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Sub-Admins'), findsNothing);
+  });
+
+  testWidgets('App Owner sees Sub-Admins management tab on /admin/dashboard',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+
+    loginAs(UserRole.admin);
+    await tester.pumpAndSettle();
+
+    AppRouter.router.go('/admin/dashboard');
+    await tester.pumpAndSettle();
+    expect(find.text('Super Admin Panel'), findsOneWidget);
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Sub-Admins'), findsOneWidget);
+  });
 }

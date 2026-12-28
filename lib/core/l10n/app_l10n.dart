@@ -2914,6 +2914,28 @@ class AppL10n {
         'નમસ્તે $passengerName,\nતમારી $agencyName ની ટિકિટ $ticketId અપડેટ થઈ છે:\nનવી સીટ: $seats\nસ્ટોપ: $boarding → $drop\nલાઇવ ટ્રેકિંગ: $trackingUrl',
         'नमस्ते $passengerName,\n$agencyName का आपका टिकट $ticketId अपडेट हो गया है:\nसीट: $seats\nरूट: $boarding → $drop\nलाइव ट्रैकिंग: $trackingUrl',
       );
+
+  String get subAdminRole => pick('Sub-Admin', 'સબ-એડમિન', 'सब-एडमिन');
+  String get subAdminsTab => pick('Sub-Admins', 'સબ-એડમિન', 'सब-एडमिन');
+  String get subAdminsManagement =>
+      pick('Sub-Admin Management', 'સબ-એડમિન મેનેજમેન્ટ', 'सब-एडमिन प्रबंधन');
+  String get addSubAdmin => pick('Add Sub-Admin', 'નવો સબ-એડમિન ઉમેરો', 'नया सब-एडमिन जोड़ें');
+  String get subAdminDialogTitle =>
+      pick('Create Sub-Admin', 'નવો સબ-એડમિન બનાવો', 'नया सब-एडमिन बनाएं');
+  String get subAdminDialogSubtitle => pick(
+        'Can register & manage agencies, drivers and conductors across the platform.',
+        'પ્લેટફોર્મ પર એજન્સીઓ, ડ્રાઇવર અને કંડક્ટર રજીસ્ટર તથા મેનેજ કરી શકે છે.',
+        'प्लेटफ़ॉर्म पर एजेंसियाँ, ड्राइवर और कंडक्टर रजिस्टर व मैनेज कर सकते हैं।',
+      );
+  String get noSubAdminsFound =>
+      pick('No sub-admins created yet.', 'હજુ સુધી કોઈ સબ-એડમિન બનાવ્યો નથી.', 'अभी तक कोई सब-एडमिन नहीं बनाया गया है।');
+  String get subAdminCreatedSnack =>
+      pick('Sub-Admin created successfully.', 'સબ-એડમિન સફળતાપૂર્વક બનાવાયો.', 'सब-एडमिन सफलतापूर्वक बनाया गया।');
+  String get adminManagedNotice => pick(
+        'Accounts are provisioned by your Agency or App Owner',
+        'એકાઉન્ટ માત્ર તમારી એજન્સી અથવા એપ ઓનર દ્વારા જ બનાવવામાં આવે છે',
+        'खाते केवल आपकी एजेंसी या ऐप ओनर द्वारा बनाए जाते हैं',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

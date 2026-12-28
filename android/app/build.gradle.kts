@@ -35,6 +35,34 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    flavorDimensions += "role"
+    productFlavors {
+        // NOTE: All flavors share `com.smarttravel.saas` so `google-services.json` works
+        // immediately out of the box. To install multiple flavors side-by-side on one phone,
+        // register `.passenger` / `.driver` / `.agency` / `.admin` in Firebase Console
+        // and add `applicationIdSuffix` per flavor.
+        create("all") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Pulse (All)")
+        }
+        create("passenger") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Pulse")
+        }
+        create("driver") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Crew")
+        }
+        create("agency") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Agency")
+        }
+        create("admin") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Admin")
+        }
+    }
 }
 
 kotlin {

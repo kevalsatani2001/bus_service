@@ -6,14 +6,14 @@ void main() {
     test('trackingUrl generates track.html query URL', () {
       expect(
         AppConfig.trackingUrl('TICK-1042'),
-        equals('https://building-guard-app.web.app/track.html?ticket=TICK-1042'),
+        equals('https://yatra-pulse.web.app/track.html?ticket=TICK-1042'),
       );
     });
 
     test('ticketIdFromUrl extracts ticket from track.html query param', () {
       expect(
         AppConfig.ticketIdFromUrl(
-          'https://building-guard-app.web.app/track.html?ticket=TICK-1042',
+          'https://yatra-pulse.web.app/track.html?ticket=TICK-1042',
         ),
         equals('TICK-1042'),
       );
@@ -21,11 +21,11 @@ void main() {
 
     test('ticketIdFromUrl still supports legacy /track/ and /passenger/trip-details/ URLs', () {
       expect(
-        AppConfig.ticketIdFromUrl('https://building-guard-app.web.app/track/TICK-1042'),
+        AppConfig.ticketIdFromUrl('https://yatra-pulse.web.app/track/TICK-1042'),
         equals('TICK-1042'),
       );
       expect(
-        AppConfig.ticketIdFromUrl('https://building-guard-app.web.app/passenger/trip-details/TICK-999'),
+        AppConfig.ticketIdFromUrl('https://yatra-pulse.web.app/passenger/trip-details/TICK-999'),
         equals('TICK-999'),
       );
     });

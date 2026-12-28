@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
@@ -17,9 +18,13 @@ class DriverTrackingService {
   static const String notificationChannelId = 'my_foreground';
   static const int notificationId = 999;
 
+  static bool get _supportsBackgroundService =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
   /// Configures and initializes the background service configuration.
   /// This should be called inside `main()` or during app boot lifecycle.
   static Future<void> initializeService() async {
+    if (!_supportsBackgroundService) return;
     final service = FlutterBackgroundService();
 
     await service.configure(
@@ -48,7 +53,8 @@ class DriverTrackingService {
   static DateTime? _lastPushedAt;
 
   /// Adaptive cost-saving throttle: pushes immediately when bus is moving (>= 15m or >= 3 km/h)
-  /// or on trip switch, otherwise sends a heartbeat only once every 30s when stationary.
+  /// or on trip switch, filters noisy high-accuracy-radius GPS drift, and sends a heartbeat
+  /// only once every 30s when stationary.
   static bool shouldPushGpsUpdate({
     required String tripId,
     required double lat,
@@ -59,15 +65,20 @@ class DriverTrackingService {
     double? lastLat,
     double? lastLng,
     DateTime? lastPushAt,
+    double? accuracyMeters,
   }) {
     if (lastTripId != tripId || lastLat == null || lastLng == null || lastPushAt == null) {
       return true;
     }
     final movedMeters = Geolocator.distanceBetween(lastLat, lastLng, lat, lng);
+    final elapsedSec = now.difference(lastPushAt).inSeconds;
+    if (accuracyMeters != null && accuracyMeters > 80.0 && movedMeters < 35.0) {
+      return elapsedSec >= 30;
+    }
     if (movedMeters >= 15.0 || speedKmh >= 3.0) {
       return true;
     }
-    return now.difference(lastPushAt).inSeconds >= 30;
+    return elapsedSec >= 30;
   }
 
   /// Shared helper to capture current GPS coordinates & push live speed/location
@@ -104,6 +115,7 @@ class DriverTrackingService {
         lastLat: _lastPushedLat,
         lastLng: _lastPushedLng,
         lastPushAt: _lastPushedAt,
+        accuracyMeters: position.accuracy.isFinite ? position.accuracy : null,
       )) {
         FirestoreService.metrics.rtdbWritesSaved++;
         return;
@@ -111,22 +123,26 @@ class DriverTrackingService {
 
       final tripRef = FirebaseDatabase.instance.ref('trips/$tripId');
 
+      final roundedLat = double.parse(position.latitude.toStringAsFixed(5));
+      final roundedLng = double.parse(position.longitude.toStringAsFixed(5));
+      final roundedSpeed = double.parse(speedKmh.toStringAsFixed(1));
+      final roundedHeading = position.heading.isFinite
+          ? double.parse(position.heading.toStringAsFixed(1))
+          : 0.0;
+
       final locationData = {
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-        'lat': position.latitude,
-        'lng': position.longitude,
-        'speedKmh': speedKmh,
-        'heading': position.heading.isFinite ? position.heading : 0.0,
-        'accuracy': position.accuracy.isFinite ? position.accuracy : 0.0,
+        'latitude': roundedLat,
+        'longitude': roundedLng,
+        'heading': roundedHeading,
         'lastUpdated': now.toIso8601String(),
       };
 
+      final isTripSwitch = _lastPushedTripId != tripId;
       try {
         await tripRef.update({
-          'status': 'live',
-          'speed': speedKmh,
-          'isGpsLost': false,
+          if (isTripSwitch) 'status': 'live',
+          if (isTripSwitch) 'isGpsLost': false,
+          'speed': roundedSpeed,
           'currentLocation': locationData,
         });
         _lastPushedTripId = tripId;
@@ -208,8 +224,8 @@ class DriverTrackingService {
       return false;
     }
 
-    // 3. Start foreground/web tracking immediately, and background isolate on mobile
-    if (kIsWeb) {
+    // 3. Start foreground/web/desktop tracking immediately, and background isolate on Android/iOS
+    if (!_supportsBackgroundService) {
       _startForegroundFallbackTracking(tripId);
       return true;
     }
@@ -246,7 +262,12 @@ class DriverTrackingService {
     _foregroundTimer?.cancel();
     _foregroundTimer = null;
     _activeForegroundTripId = null;
+    _lastPushedTripId = null;
+    _lastPushedLat = null;
+    _lastPushedLng = null;
+    _lastPushedAt = null;
 
+    if (!_supportsBackgroundService) return;
     final service = FlutterBackgroundService();
     try {
       if (await service.isRunning()) {
@@ -258,6 +279,7 @@ class DriverTrackingService {
   /// Returns true if background tracking is currently active.
   static Future<bool> isTrackingActive() async {
     if (_foregroundTimer != null) return true;
+    if (!_supportsBackgroundService) return false;
     try {
       return await FlutterBackgroundService().isRunning();
     } catch (_) {

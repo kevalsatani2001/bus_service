@@ -103,7 +103,7 @@ class RouteDiscoveryService {
   static Map<String, String>? get _requestHeaders => kIsWeb
       ? null
       : const {
-          'User-Agent': 'BusServiceApp/1.0 (https://building-guard-app.web.app)',
+          'User-Agent': 'BusServiceApp/1.0 (https://yatra-pulse.web.app)',
           'Accept': 'application/json',
         };
 
@@ -239,24 +239,31 @@ class RouteDiscoveryService {
     return cum;
   }
 
-  /// Projects a point onto [polyline] returning `(distanceToLineKm, distanceAlongKm)`.
-  static ({double offRouteKm, double alongKm}) projectOntoPolyline(
+  /// Projects a point onto [polyline] returning `(offRouteKm, alongKm, snappedLat, snappedLng)`.
+  static ({double offRouteKm, double alongKm, double snappedLat, double snappedLng})
+      projectOntoPolyline(
     List<LatLng> polyline,
     List<double> cumKm,
     double lat,
     double lng, {
     double? maxSearchDeg,
   }) {
-    if (polyline.isEmpty) return (offRouteKm: 0, alongKm: 0);
+    if (polyline.isEmpty) {
+      return (offRouteKm: 0, alongKm: 0, snappedLat: lat, snappedLng: lng);
+    }
     if (polyline.length == 1) {
       return (
         offRouteKm: haversineKm(
             lat, lng, polyline.first.latitude, polyline.first.longitude),
         alongKm: 0,
+        snappedLat: polyline.first.latitude,
+        snappedLng: polyline.first.longitude,
       );
     }
     var bestOff = double.infinity;
     var bestAlong = 0.0;
+    var bestSnapLat = lat;
+    var bestSnapLng = lng;
     for (var i = 0; i < polyline.length - 1; i++) {
       final a = polyline[i];
       final b = polyline[i + 1];
@@ -295,9 +302,16 @@ class RouteDiscoveryService {
       if (d < bestOff) {
         bestOff = d;
         bestAlong = cumKm[i] + t * segLen;
+        bestSnapLat = a.latitude + t * (b.latitude - a.latitude);
+        bestSnapLng = a.longitude + t * (b.longitude - a.longitude);
       }
     }
-    return (offRouteKm: bestOff, alongKm: bestAlong);
+    return (
+      offRouteKm: bestOff,
+      alongKm: bestAlong,
+      snappedLat: bestSnapLat,
+      snappedLng: bestSnapLng,
+    );
   }
 
   /// Downsamples dense OSRM full geometries to <= [maxPts] keeping endpoints intact.
@@ -678,7 +692,7 @@ class RouteDiscoveryService {
         explicitStops.add((place: via, alongKm: proj.alongKm));
       }
 
-      final adaptiveMinSpacingKm = totalKm < 60 ? 1.8 : 3.5;
+      final adaptiveMinSpacingKm = totalKm < 60 ? 1.8 : 4.2;
       final corridorCandidates = [
         for (final c in corridorScored) (place: c.place, alongKm: c.alongKm),
       ];
@@ -699,7 +713,7 @@ class RouteDiscoveryService {
       );
 
       final majorScored = corridorScored
-          .where((c) => c.place.population >= 8000 || c.place.population == 0)
+          .where((c) => c.place.population >= 10000)
           .toList();
       final majorStops = buildOrderedStops(
         origin: origin,
@@ -758,8 +772,8 @@ class RouteDiscoveryService {
     required List<double> cumKm,
     required List<IndexedPlace> index,
     double? villageCorridorKm,
-    double hubCorridorKm = 1.4,
-    double majorCityCorridorKm = 2.5,
+    double hubCorridorKm = 0.85,
+    double majorCityCorridorKm = 1.35,
   }) {
     final scored = _extractCorridorPlacesScored(
       polyline: polyline,
@@ -772,20 +786,32 @@ class RouteDiscoveryService {
     return [for (final s in scored) (place: s.place, alongKm: s.alongKm)];
   }
 
+  static final RegExp _noisePlacePattern = RegExp(
+    r'\b(outpost|check\s*post|forest|reserve|quarry|mine|mines|estate|dam|reservoir|hill|peak|island|salt\s*pan|industrial\s*area|gidc|sez|sector\s*\d+)\b',
+    caseSensitive: false,
+  );
+
+  static bool _isNoisePlace(IndexedPlace item) {
+    if (item.population == 0 && _noisePlacePattern.hasMatch(item.name)) {
+      return true;
+    }
+    return false;
+  }
+
   static List<({RoutePlace place, double alongKm, double offRouteKm})>
       _extractCorridorPlacesScored({
     required List<LatLng> polyline,
     required List<double> cumKm,
     required List<IndexedPlace> index,
     double? villageCorridorKm,
-    double hubCorridorKm = 1.4,
-    double majorCityCorridorKm = 2.5,
+    double hubCorridorKm = 0.85,
+    double majorCityCorridorKm = 1.35,
   }) {
     if (polyline.isEmpty || index.isEmpty) return [];
 
     final polyTotalKm = cumKm.isNotEmpty ? cumKm.last : 0.0;
     final effectiveVillageKm =
-        villageCorridorKm ?? (polyTotalKm > 0 && polyTotalKm < 60 ? 0.95 : 0.75);
+        villageCorridorKm ?? (polyTotalKm > 0 && polyTotalKm < 60 ? 0.65 : 0.45);
     final maxCorridorKm = math.max(
       effectiveVillageKm,
       math.max(hubCorridorKm, majorCityCorridorKm),
@@ -858,6 +884,7 @@ class RouteDiscoveryService {
     final matches =
         <({RoutePlace place, double alongKm, double offRouteKm})>[];
     for (final item in candidates) {
+      if (_isNoisePlace(item)) continue;
       if (item.latitude < minLat ||
           item.latitude > maxLat ||
           item.longitude < minLon ||
@@ -875,14 +902,17 @@ class RouteDiscoveryService {
           ? majorCityCorridorKm
           : (item.population >= 15000 ? hubCorridorKm : effectiveVillageKm);
       if (proj.offRouteKm <= threshold) {
+        // Snap stop pin onto the highway polyline so off-road village centroids
+        // don't appear as side detours on the passenger map.
+        final useSnapped = proj.offRouteKm > 0.10;
         matches.add((
           place: RoutePlace(
             name: item.name,
             subtitle: item.district.isNotEmpty
                 ? '${item.district} Dist.'
                 : 'Gujarat / West India',
-            latitude: item.latitude,
-            longitude: item.longitude,
+            latitude: useSnapped ? proj.snappedLat : item.latitude,
+            longitude: useSnapped ? proj.snappedLng : item.longitude,
             population: item.population,
           ),
           alongKm: proj.alongKm,

@@ -131,6 +131,8 @@ void main() {
       expect(UserRole.fromString(' DRIVER '), equals(UserRole.driver));
       expect(UserRole.fromString('Conductor'), equals(UserRole.conductor));
       expect(UserRole.fromString('agent'), equals(UserRole.agent));
+      expect(UserRole.fromString('sub_admin'), equals(UserRole.subAdmin));
+      expect(UserRole.fromString('subAdmin'), equals(UserRole.subAdmin));
       expect(UserRole.fromString('admin'), equals(UserRole.admin));
       expect(UserRole.fromString('unknown_role'), equals(UserRole.agent)); // Fallback default
     });

@@ -144,8 +144,10 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
   }
 
   Future<void> _loadSameTripSeats() async {
-    final allBooked = await FirestoreService.instance
-        .getBookedSeats(widget.ticket.tripId, forceRefresh: true);
+    final allBooked = await FirestoreService.instance.getBookedSeats(
+      widget.ticket.tripId,
+      tenantId: widget.ticket.tenantId,
+    );
     final own = widget.ticket.seatList.toSet();
     if (!mounted) return;
     setState(() {
@@ -160,8 +162,10 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
       _loadingTargetSeats = true;
       _targetSelectedSeats.clear();
     });
-    final booked =
-        await FirestoreService.instance.getBookedSeats(tripId, forceRefresh: true);
+    final booked = await FirestoreService.instance.getBookedSeats(
+      tripId,
+      tenantId: widget.ticket.tenantId,
+    );
     if (!mounted) return;
     final trip = widget.allTrips.where((t) => t.id == tripId).firstOrNull;
     final route = trip == null

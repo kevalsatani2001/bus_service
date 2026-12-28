@@ -111,7 +111,7 @@ void main() {
           boardingPoint: 'અડાજણ',
           dropPoint: 'બારડોલી',
           qrHash: 'TICK-1042',
-          trackingUrl: 'https://building-guard-app.web.app/track.html?ticket=TICK-1042',
+          trackingUrl: 'https://yatra-pulse.web.app/track.html?ticket=TICK-1042',
           isScanned: false,
           bookedAt: DateTime(2026, 7, 3),
         ),

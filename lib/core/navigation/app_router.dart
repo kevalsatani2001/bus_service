@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/models/user_staff.dart';
+import 'package:bus_service/core/config/app_flavor.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/theme/app_design.dart';
@@ -46,7 +47,7 @@ class MockAuthService extends ChangeNotifier {
       name: 'Test ${role.name}',
       phone: '9999999999',
       role: role,
-      tenantId: role == UserRole.admin ? '' : 'T1',
+      tenantId: (role == UserRole.admin || role == UserRole.subAdmin) ? '' : 'T1',
     );
     if (bloc != null) {
       bloc.add(AuthLoginRequested(session));
@@ -217,24 +218,34 @@ class AppRouter {
   static String? redirectGuard(BuildContext context, GoRouterState state) {
     final path = state.uri.path;
 
+    // 0. Enforce single-role flavor isolation (redirects '/' & disallowed paths to flavor home)
+    if (AppFlavorConfig.isSingleRole) {
+      if (path == '/' || !AppFlavorConfig.isRouteAllowed(path)) {
+        return AppFlavorConfig.homeRoute;
+      }
+    }
+
     final isAdminPath = path.startsWith('/admin/dashboard');
     final isAgencyPath = path.startsWith('/agency/dashboard');
     final isDriverPath = path.startsWith('/driver/home') ||
         path.startsWith('/driver/verify') ||
         path.startsWith('/driver/chart');
 
-    // 1. Guard Super Admin Routes
+    // 1. Guard Super Admin / Sub-Admin Routes
     if (isAdminPath) {
-      if (!authService.isAuthenticated || authService.role != UserRole.admin) {
+      if (!authService.isAuthenticated ||
+          (authService.role != UserRole.admin && authService.role != UserRole.subAdmin)) {
         return '/admin/login';
       }
     }
 
     // 2. Guard Agency Portal Routes
     if (isAgencyPath) {
-      // Agency dashboard is restricted to Agency staff (agent) or Admin.
+      // Agency dashboard is restricted to Agency staff (agent) or Admin/Sub-Admin.
       if (!authService.isAuthenticated ||
-          (authService.role != UserRole.agent && authService.role != UserRole.admin)) {
+          (authService.role != UserRole.agent &&
+              authService.role != UserRole.admin &&
+              authService.role != UserRole.subAdmin)) {
         return '/agency/login';
       }
     }
@@ -248,11 +259,16 @@ class AppRouter {
     }
 
     // 4. Auto-redirect from login screen to dashboard if already authenticated with correct role
-    if (path == '/admin/login' && authService.isAuthenticated && authService.role == UserRole.admin) {
+    if (path == '/admin/login' &&
+        authService.isAuthenticated &&
+        (authService.role == UserRole.admin || authService.role == UserRole.subAdmin)) {
       return '/admin/dashboard';
     }
-    if (path == '/agency/login' && authService.isAuthenticated &&
-        (authService.role == UserRole.agent || authService.role == UserRole.admin)) {
+    if (path == '/agency/login' &&
+        authService.isAuthenticated &&
+        (authService.role == UserRole.agent ||
+            authService.role == UserRole.admin ||
+            authService.role == UserRole.subAdmin)) {
       return '/agency/dashboard';
     }
     if (path == '/driver/login' &&

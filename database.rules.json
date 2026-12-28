@@ -3,7 +3,35 @@
     "trips": {
       "$tripId": {
         ".read": true,
-        ".write": "auth != null"
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren()",
+        "status": {
+          ".validate": "newData.isString() && (newData.val() == 'scheduled' || newData.val() == 'live' || newData.val() == 'completed')"
+        },
+        "speed": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 160"
+        },
+        "delayMinutes": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1440"
+        },
+        "isGpsLost": {
+          ".validate": "newData.isBoolean()"
+        },
+        "currentLocation": {
+          ".validate": "newData.hasChildren(['latitude', 'longitude', 'lastUpdated'])",
+          "latitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+          },
+          "longitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+          },
+          "heading": {
+            ".validate": "newData.isNumber() && newData.val() >= -360 && newData.val() <= 360"
+          },
+          "lastUpdated": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          }
+        }
       }
     }
   }

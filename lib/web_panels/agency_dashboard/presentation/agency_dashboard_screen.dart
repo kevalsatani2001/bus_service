@@ -146,6 +146,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     }
   }
 
+  /// Refreshes only recent tickets (uses patched TTL cache = 0 extra reads after local mutations).
+  Future<void> _refreshTicketsOnly() async {
+    final tickets = await FirestoreService.instance.getTenantTickets(_tenantId);
+    if (mounted) {
+      setState(() {
+        _recentTickets = tickets;
+      });
+    }
+  }
+
   void _initProfileFields() {
     if (_agencyTenant == null || _profileInitialized) return;
     _profileNameCtrl.text = _agencyTenant!.name;
@@ -530,7 +540,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           primaryColor: _primaryColor,
           initialTripId: _focusedMemoTripId,
           policy: _agencyTenant?.cancellationPolicy ?? const CancellationPolicy(),
-          onBookingsChanged: () => _loadData(forceRefresh: true),
+          onBookingsChanged: _refreshTicketsOnly,
         );
       case 7:
         return _buildDriversTab();
@@ -3078,7 +3088,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   tenantId: _tenantId,
                   themeColor: _primaryColor,
                   agencyName: _agencyTenant?.name,
-                  onTicketBooked: _loadData,
+                  onTicketBooked: _refreshTicketsOnly,
                   refreshVersion: _trips.length * 100 + _routes.length * 10 + _buses.length,
                 ),
               ],

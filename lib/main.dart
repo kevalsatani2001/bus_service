@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:bus_service/firebase_options.dart';
+import 'package:bus_service/core/config/app_flavor.dart';
 import 'package:bus_service/core/navigation/app_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
@@ -16,25 +17,38 @@ import 'package:bus_service/core/widgets/animated_splash_screen.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
-void main() async {
+Future<void> main() => bootstrapApp();
+
+/// Shared bootstrap used by `main.dart` (`--dart-define=APP_FLAVOR=...` / `all`)
+/// and role-specific entrypoints (`main_passenger.dart`, `main_driver.dart`,
+/// `main_agency.dart`, `main_admin.dart`).
+Future<void> bootstrapApp([AppFlavor? flavor]) async {
+  if (flavor != null) {
+    AppFlavorConfig.setFlavor(flavor);
+  }
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   AuthUserSession? restoredSession;
-  // Initialize Cloud Firestore & Realtime Database connection settings
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    await DriverTrackingService.initializeService();
-    await OfflineLocationQueue.instance.syncPending();
-    restoredSession = await AuthService.instance.restoreSession();
   } catch (_) {
-    // Suppress errors during tests or hot-reloads
+    // Suppress errors during tests, hot-reloads, or unconfigured platforms
   }
+  try {
+    await DriverTrackingService.initializeService();
+  } catch (_) {}
+  try {
+    await OfflineLocationQueue.instance.syncPending();
+  } catch (_) {}
+  try {
+    restoredSession = await AuthService.instance.restoreSession();
+  } catch (_) {}
 
   final authBloc = AuthBloc(initialSession: restoredSession);
-  
+
   // Link GoRouter redirects to AuthBloc transitions
   AppRouter.authService.bindBloc(authBloc);
 
@@ -63,7 +77,7 @@ class _MyAppState extends State<MyApp> {
 
   Future<void> _initDeepLinks() async {
     _appLinks = AppLinks();
-    
+
     try {
       final initialUri = await _appLinks.getInitialLink();
       if (initialUri != null) {
@@ -110,7 +124,7 @@ class _MyAppState extends State<MyApp> {
       child: BlocBuilder<ThemeBloc, ThemeState>(
         builder: (context, themeState) {
           return MaterialApp.router(
-            title: 'Yatra Pulse — Live Transit OS',
+            title: AppFlavorConfig.appTitle,
             debugShowCheckedModeBanner: false,
             theme: TenantThemeLoader.generateThemeFromColor(
               themeState.themeColor,

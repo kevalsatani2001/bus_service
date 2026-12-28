@@ -32,43 +32,12 @@
       background: radial-gradient(circle at 50% 42%, rgba(79, 70, 229, 0.22), #0E162B 48%, #0A0F1E 100%);
       overflow: hidden;
     }
-    #boot-curtain {
-      position: fixed;
-      inset: 0;
-      z-index: 9999;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: radial-gradient(circle at 50% 42%, rgba(79, 70, 229, 0.22), #0E162B 48%, #0A0F1E 100%);
-      transition: opacity 0.14s ease;
-    }
-    #boot-curtain.gone {
-      opacity: 0;
-      pointer-events: none;
-    }
-    .boot-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 999px;
-      background: #10B981;
-      box-shadow: 0 0 18px rgba(16, 185, 129, 0.8);
-      animation: bootPulse 1s ease-in-out infinite;
-    }
-    @keyframes bootPulse {
-      0%, 100% { transform: scale(0.75); opacity: 0.55; }
-      50% { transform: scale(1.15); opacity: 1; }
-    }
   </style>
 </head>
 <body>
-  <!-- Matching dark canvas with minimal dot only; hands straight off to the single Flutter AnimatedSplashOverlay -->
-  <div id="boot-curtain" aria-hidden="true">
-    <div class="boot-dot"></div>
-  </div>
-
   <script>
     (function () {
-      var targetVer = '20261204_9';
+      var targetVer = '20261228_1';
       var hadOldCache = false;
       try {
         hadOldCache = localStorage.getItem('yp_web_ver') !== targetVer;
@@ -96,16 +65,8 @@
           }
         }).catch(function () {});
       }
-
-      window.addEventListener('flutter-first-frame', function () {
-        var curtain = document.getElementById('boot-curtain');
-        if (curtain) {
-          curtain.classList.add('gone');
-          setTimeout(function () { curtain.remove(); }, 160);
-        }
-      });
     })();
   </script>
-  <script src="flutter_bootstrap.js?v=20261204_9" async></script>
+  <script src="flutter_bootstrap.js?v=20261228_1" async></script>
 </body>
 </html>

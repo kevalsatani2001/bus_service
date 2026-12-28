@@ -2612,6 +2612,13 @@
       stopLiveListener();
       if (!tripId) return;
 
+      // Completed trips & cancelled tickets do not emit new GPS fixes — skip RTDB socket.
+      const baseTripStatus = (currentTrip?.status || "").toLowerCase().trim();
+      if (currentTicket?.status === "cancelled" || baseTripStatus === "completed") {
+        updateEtaAndTimeline();
+        return;
+      }
+
       activeRtdbRef = ref(rtdb, `trips/${tripId}`);
       updateEtaAndTimeline();
 
@@ -2627,6 +2634,23 @@
           }
 
           const phase = getTripTrackingPhase();
+          if (phase === "completed") {
+            if (busMarker && map) {
+              map.removeLayer(busMarker);
+              busMarker = null;
+              currentPos = null;
+            }
+            if (activeRtdbUnsubscribe) {
+              activeRtdbUnsubscribe();
+              activeRtdbUnsubscribe = null;
+            }
+            if (activeRtdbRef) {
+              off(activeRtdbRef);
+              activeRtdbRef = null;
+            }
+            updateEtaAndTimeline();
+            return;
+          }
           if (phase !== "live" || !data || !data.currentLocation) {
             if (busMarker && map && phase !== "live") {
               map.removeLayer(busMarker);
@@ -2661,7 +2685,52 @@
       );
     }
 
-    // 9. Fetch Ticket & Related Single Documents from Firestore ('bus-service')
+    // 9. Smart TTL Cache + Single-Document Fetch from Firestore ('bus-service')
+    const _docMemCache = new Map();
+    const STATIC_TTL_MS = 20 * 60 * 1000; // 20m for agencies, routes, buses, staff
+    const DYNAMIC_TTL_MS = 45 * 1000;     // 45s for tickets, trips, requests
+
+    async function cachedGetDoc(col, id, ttlMs, persistLocal = false) {
+      if (!id) return null;
+      const cacheKey = `yp_doc_${col}_${id}`;
+      const now = Date.now();
+
+      const mem = _docMemCache.get(cacheKey);
+      if (mem && mem.expiresAt > now) {
+        return mem.data;
+      }
+
+      if (persistLocal) {
+        try {
+          const raw = localStorage.getItem(cacheKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.expiresAt > now) {
+              _docMemCache.set(cacheKey, parsed);
+              return parsed.data;
+            }
+          }
+        } catch (_) {}
+      }
+
+      const snap = await getDoc(doc(db, col, id));
+      const data = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+      if (data) {
+        const entry = { data, expiresAt: now + ttlMs };
+        _docMemCache.set(cacheKey, entry);
+        if (persistLocal) {
+          try {
+            // Avoid blowing localStorage quota on oversized embedded photo payloads
+            const serialized = JSON.stringify(entry);
+            if (serialized.length < 180000) {
+              localStorage.setItem(cacheKey, serialized);
+            }
+          } catch (_) {}
+        }
+      }
+      return data;
+    }
+
     async function loadTicketTracking(rawTicketId) {
       const cleaned = rawTicketId.trim();
       if (!cleaned) {
@@ -2684,42 +2753,40 @@
 
       try {
         // Try exact doc ID first, then uppercase fallback (e.g. tick-1042 -> TICK-1042)
-        let ticketSnap = await getDoc(doc(db, "tickets", cleaned));
-        if (!ticketSnap.exists() && cleaned !== cleaned.toUpperCase()) {
+        let ticketData = await cachedGetDoc("tickets", cleaned, DYNAMIC_TTL_MS);
+        if (!ticketData && cleaned !== cleaned.toUpperCase()) {
           const upper = cleaned.toUpperCase();
-          const upperSnap = await getDoc(doc(db, "tickets", upper));
-          if (upperSnap.exists()) {
-            ticketSnap = upperSnap;
+          const upperData = await cachedGetDoc("tickets", upper, DYNAMIC_TTL_MS);
+          if (upperData) {
+            ticketData = upperData;
             el.input.value = upper;
           }
         }
 
-        if (!ticketSnap.exists()) {
+        if (!ticketData) {
           currentTicket = null;
           showErrorState({ kind: "not_found", id: cleaned });
           return;
         }
 
-        currentTicket = { id: ticketSnap.id, ...ticketSnap.data() };
+        currentTicket = ticketData;
         const tripId = currentTicket.tripId || "TR001";
 
-        // Fetch Trip, Agency & existing request in parallel
-        const [tripSnap, agencySnap, reqSnap] = await Promise.all([
-          getDoc(doc(db, "trips", tripId)).catch(() => null),
+        // Fetch Trip, Agency & existing request in parallel (agency cached 20m in localStorage)
+        const [tripData, agencyData, reqData] = await Promise.all([
+          cachedGetDoc("trips", tripId, DYNAMIC_TTL_MS).catch(() => null),
           currentTicket.tenantId
-            ? getDoc(doc(db, "agencies", currentTicket.tenantId)).catch(() => null)
+            ? cachedGetDoc("agencies", currentTicket.tenantId, STATIC_TTL_MS, true).catch(() => null)
             : Promise.resolve(null),
-          getDoc(doc(db, "ticketRequests", `REQ_${currentTicket.id}`)).catch(() => null)
+          cachedGetDoc("ticketRequests", `REQ_${currentTicket.id}`, DYNAMIC_TTL_MS).catch(() => null)
         ]);
-        currentRequest = reqSnap && reqSnap.exists() ? { id: reqSnap.id, ...reqSnap.data() } : null;
+        currentRequest = reqData || null;
 
-        currentTrip = tripSnap && tripSnap.exists()
-          ? { id: tripSnap.id, ...tripSnap.data() }
-          : { id: tripId, tenantId: currentTicket.tenantId || "T1", busId: "B1", driverId: "D101", conductorId: "C201", routeId: "RT001" };
+        currentTrip = tripData || { id: tripId, tenantId: currentTicket.tenantId || "T1", busId: "B1", driverId: "D101", conductorId: "C201", routeId: "RT001" };
 
         // Apply Agency Branding
-        if (agencySnap && agencySnap.exists()) {
-          currentAgency = agencySnap.data();
+        if (agencyData) {
+          currentAgency = agencyData;
           const color = currentAgency.themeColorHex || currentAgency.themeColor || "#3F51B5";
           applyBrandColor(color);
           const safeLogo = safeHttpUrl(currentAgency.logoUrl);
@@ -2730,25 +2797,19 @@
           currentAgency = null;
         }
 
-        // Fetch Route, Bus, Driver, Conductor (4 single doc reads in parallel)
+        // Fetch Route, Bus, Driver, Conductor (20m persistent TTL cache avoids repeat reads)
         const routeId = currentTrip.routeId || "RT001";
-        const [routeSnap, busSnap, driverSnap, conductorSnap] = await Promise.all([
-          getDoc(doc(db, "routes", routeId)).catch(() => null),
-          currentTrip.busId ? getDoc(doc(db, "buses", currentTrip.busId)).catch(() => null) : Promise.resolve(null),
-          currentTrip.driverId ? getDoc(doc(db, "staff", currentTrip.driverId)).catch(() => null) : Promise.resolve(null),
-          currentTrip.conductorId ? getDoc(doc(db, "staff", currentTrip.conductorId)).catch(() => null) : Promise.resolve(null)
+        const [routeData, busData, driverData, conductorData] = await Promise.all([
+          cachedGetDoc("routes", routeId, STATIC_TTL_MS, true).catch(() => null),
+          currentTrip.busId ? cachedGetDoc("buses", currentTrip.busId, STATIC_TTL_MS, true).catch(() => null) : Promise.resolve(null),
+          currentTrip.driverId ? cachedGetDoc("staff", currentTrip.driverId, STATIC_TTL_MS, true).catch(() => null) : Promise.resolve(null),
+          currentTrip.conductorId ? cachedGetDoc("staff", currentTrip.conductorId, STATIC_TTL_MS, true).catch(() => null) : Promise.resolve(null)
         ]);
 
-        currentRoute = routeSnap && routeSnap.exists()
-          ? { id: routeSnap.id, ...routeSnap.data() }
-          : (FALLBACK_ROUTES[routeId] || FALLBACK_ROUTES.RT001);
-
-        currentBus = busSnap && busSnap.exists()
-          ? { id: busSnap.id, ...busSnap.data() }
-          : FALLBACK_BUS;
-
-        currentDriver = driverSnap && driverSnap.exists() ? driverSnap.data() : { name: "", phone: "" };
-        currentConductor = conductorSnap && conductorSnap.exists() ? conductorSnap.data() : { name: "", phone: "" };
+        currentRoute = routeData || (FALLBACK_ROUTES[routeId] || FALLBACK_ROUTES.RT001);
+        currentBus = busData || FALLBACK_BUS;
+        currentDriver = driverData || { name: "", phone: "" };
+        currentConductor = conductorData || { name: "", phone: "" };
 
         // Populate UI
         renderLoadedTicketMeta();
@@ -2943,6 +3004,10 @@
       el.submitModifyBtn.disabled = true;
       try {
         await setDoc(doc(db, "ticketRequests", payload.id), payload);
+        _docMemCache.set(`yp_doc_ticketRequests_${payload.id}`, {
+          data: payload,
+          expiresAt: Date.now() + DYNAMIC_TTL_MS
+        });
         currentRequest = payload;
         renderLoadedTicketMeta();
         el.modifyModal.classList.remove("open");

@@ -1,0 +1,47 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "All Roles (Testing Hub)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_all.dart",
+      "args": ["--flavor", "all"]
+    },
+    {
+      "name": "All Roles — Web (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_all.dart",
+      "args": ["-d", "chrome"]
+    },
+    {
+      "name": "Passenger App",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_passenger.dart",
+      "args": ["--flavor", "passenger"]
+    },
+    {
+      "name": "Driver / Conductor App",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_driver.dart",
+      "args": ["--flavor", "driver"]
+    },
+    {
+      "name": "Travel Agency App",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_agency.dart",
+      "args": ["--flavor", "agency"]
+    },
+    {
+      "name": "App Owner / Sub-Admin",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_admin.dart",
+      "args": ["--flavor", "admin"]
+    }
+  ]
+}

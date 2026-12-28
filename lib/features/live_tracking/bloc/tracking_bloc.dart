@@ -10,7 +10,8 @@ abstract class TrackingEvent {}
 
 class TrackingStartRequested extends TrackingEvent {
   final String tripId;
-  TrackingStartRequested(this.tripId);
+  final bool updateTripStatus;
+  TrackingStartRequested(this.tripId, {this.updateTripStatus = true});
 }
 
 class TrackingStopRequested extends TrackingEvent {}
@@ -51,7 +52,7 @@ class TrackingBloc extends Bloc<TrackingEvent, TrackingState> {
       final success = await DriverTrackingService.startTracking(event.tripId);
       if (success) {
         final isTesting = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
-        if (!isTesting) {
+        if (!isTesting && event.updateTripStatus) {
           try {
             await FirestoreService.instance.updateTripStatus(
               event.tripId,

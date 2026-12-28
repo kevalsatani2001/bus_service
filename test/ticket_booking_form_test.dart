@@ -251,8 +251,8 @@ void main() {
       tripId: 'TR001',
       boardingPoint: 'વરાછા',
       dropPoint: 'ધારી',
-      trackingUrl: 'https://building-guard-app.web.app/track.html?ticket=TICK-9042',
-      qrData: 'https://building-guard-app.web.app/track.html?ticket=TICK-9042',
+      trackingUrl: 'https://yatra-pulse.web.app/track.html?ticket=TICK-9042',
+      qrData: 'https://yatra-pulse.web.app/track.html?ticket=TICK-9042',
       agencyName: 'Patel Travels',
       busNumber: 'GJ-05-BT-9999',
       routeName: 'Surat -> Dhari',
@@ -266,7 +266,7 @@ void main() {
     expect(pdfHeader, '%PDF-');
     // Embedded URI link annotation for direct tap-to-track inside PDF
     final pdfBody = String.fromCharCodes(bytes);
-    expect(pdfBody, contains('https://building-guard-app.web.app/track.html?ticket=TICK-9042'));
+    expect(pdfBody, contains('https://yatra-pulse.web.app/track.html?ticket=TICK-9042'));
   });
 
   testWidgets('TicketBookingForm allows alternate WhatsApp number and shows PDF + WA options in dialog',

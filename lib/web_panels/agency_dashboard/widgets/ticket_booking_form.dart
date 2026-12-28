@@ -116,7 +116,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   Future<void> _onTripSelected(String tripId) async {
     final trip = _trips.where((t) => t.id == tripId).firstOrNull;
-    final seats = await FirestoreService.instance.getBookedSeats(tripId);
+    final seats = await FirestoreService.instance
+        .getBookedSeats(tripId, tenantId: widget.tenantId);
     BusRoute? route;
     if (trip != null) {
       route = _routes.where((r) => r.id == trip.routeId).firstOrNull ??
@@ -377,8 +378,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     try {
       final chosenList = _sortedSelectedSeats();
       if (!_isTesting) {
-        final latestBooked = await FirestoreService.instance
-            .getBookedSeats(_selectedTripId!, forceRefresh: true);
+        final latestBooked = await FirestoreService.instance.getBookedSeats(
+          _selectedTripId!,
+          tenantId: widget.tenantId,
+          forceRefresh: true,
+        );
         final conflict = chosenList.where(latestBooked.contains).toList();
         if (conflict.isNotEmpty) {
           if (!mounted) return;
@@ -393,9 +397,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       }
 
       final bookedSeatLabel = chosenList.join(', ');
-      final ticketId = _isTesting
-          ? 'TICK-${DateTime.now().millisecondsSinceEpoch % 100000}'
-          : await FirestoreService.instance.generateTicketId();
+      final ticketId = await FirestoreService.instance
+          .generateTicketId(tenantId: widget.tenantId);
 
       final trackingUrl = AppConfig.trackingUrl(ticketId);
       final passengerName = _nameController.text.trim();

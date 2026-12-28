@@ -4,12 +4,17 @@ enum UserRole {
   driver,
   conductor,
   agent,
+  subAdmin,
   admin;
 
   /// Parses a string into a [UserRole], defaulting to [UserRole.agent] if unmatched.
   static UserRole fromString(String value) {
+    final normalized = value.toLowerCase().trim();
+    if (normalized == 'sub_admin' || normalized == 'subadmin') {
+      return UserRole.subAdmin;
+    }
     return UserRole.values.firstWhere(
-      (e) => e.name == value.toLowerCase().trim(),
+      (e) => e.name.toLowerCase() == normalized,
       orElse: () => UserRole.agent,
     );
   }

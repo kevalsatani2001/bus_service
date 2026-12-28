@@ -24,6 +24,7 @@ class AdminLoginScreen extends StatelessWidget {
       accentColor: Colors.deepPurple,
       expectedRole: UserRole.admin,
       successRoute: '/admin/dashboard',
+      alsoAllowRoles: const [UserRole.subAdmin],
     );
   }
 }
@@ -41,7 +42,7 @@ class AgencyLoginScreen extends StatelessWidget {
       accentColor: Colors.teal,
       expectedRole: UserRole.agent,
       successRoute: '/agency/dashboard',
-      alsoAllowRoles: const [UserRole.admin],
+      alsoAllowRoles: const [UserRole.admin, UserRole.subAdmin],
     );
   }
 }
@@ -646,6 +647,134 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
+  bool get _isOwnerAdmin {
+    try {
+      return context.watch<AuthBloc>().state.role != UserRole.subAdmin;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> _showAddSubAdminDialog() async {
+    if (!_isOwnerAdmin) return;
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final pinCtrl = TextEditingController(text: '123456');
+    var saving = false;
+    String? dialogError;
+
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            const subAccent = Colors.deepPurple;
+            final l10n = AppL10n.of(ctx);
+            return PremiumFormScreen(
+              title: l10n.subAdminDialogTitle,
+              subtitle: l10n.subAdminDialogSubtitle,
+              badgeLabel: l10n.subAdminRole.toUpperCase(),
+              icon: Icons.admin_panel_settings_rounded,
+              accentColor: subAccent,
+              submitLabel: l10n.addSubAdmin,
+              submitIcon: Icons.shield_rounded,
+              isSubmitting: saving,
+              errorText: dialogError,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
+                if (nameCtrl.text.trim().isEmpty || phoneCtrl.text.trim().isEmpty) {
+                  setDialogState(() => dialogError = l10n.requiredFieldsError);
+                  return;
+                }
+                if (pinCtrl.text.trim().length < 6) {
+                  setDialogState(() => dialogError = l10n.passwordMin6Error);
+                  return;
+                }
+                setDialogState(() {
+                  saving = true;
+                  dialogError = null;
+                });
+                try {
+                  final subAdmin = UserStaff(
+                    uid: 'SA${DateTime.now().millisecondsSinceEpoch % 100000}',
+                    name: nameCtrl.text.trim(),
+                    phone: phoneCtrl.text.trim(),
+                    role: UserRole.subAdmin,
+                    tenantId: '',
+                    email: emailCtrl.text.trim(),
+                    status: 'approved',
+                  );
+                  await FirestoreService.instance
+                      .saveStaffWithPin(subAdmin, pinCtrl.text.trim());
+                  if (ctx.mounted) {
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.subAdminCreatedSnack)),
+                    );
+                  }
+                  _load();
+                } catch (e) {
+                  setDialogState(() {
+                    saving = false;
+                    dialogError = e.toString().replaceFirst('Exception: ', '');
+                  });
+                }
+              },
+              child: PremiumFormSection(
+                title: l10n.staffIdentityAccessSection,
+                icon: Icons.badge_outlined,
+                accent: subAccent,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.nameReq,
+                      prefixIcon: Icons.person_outline,
+                      accent: subAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.mobileReq,
+                      prefixIcon: Icons.phone_outlined,
+                      accent: subAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.emailLabel,
+                      prefixIcon: Icons.email_outlined,
+                      accent: subAccent,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pinCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.passwordReq6,
+                      prefixIcon: Icons.lock_outline_rounded,
+                      accent: subAccent,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String userName = 'Admin';
@@ -747,6 +876,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         NavigationRailDestination(icon: const Icon(Icons.dashboard_rounded), label: Text(AppL10n.of(context).overviewTab)),
                         NavigationRailDestination(icon: const Icon(Icons.business_rounded), label: Text(AppL10n.of(context).agenciesTab)),
                         NavigationRailDestination(icon: const Icon(Icons.people_rounded), label: Text(AppL10n.of(context).driversTab)),
+                        if (_isOwnerAdmin)
+                          NavigationRailDestination(icon: const Icon(Icons.admin_panel_settings_rounded), label: Text(AppL10n.of(context).subAdminsTab)),
                       ],
                     ),
                     Expanded(
@@ -779,6 +910,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: AppL10n.of(context).overviewTab),
                   NavigationDestination(icon: const Icon(Icons.business_rounded), label: AppL10n.of(context).agenciesTab),
                   NavigationDestination(icon: const Icon(Icons.people_rounded), label: AppL10n.of(context).driversTab),
+                  if (_isOwnerAdmin)
+                    NavigationDestination(icon: const Icon(Icons.admin_panel_settings_rounded), label: AppL10n.of(context).subAdminsTab),
                 ],
               ),
             )
@@ -799,7 +932,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   backgroundColor: Colors.deepPurple,
                   foregroundColor: Colors.white,
                 )
-              : null,
+              : (_tabIndex == 3 && _isOwnerAdmin)
+                  ? FloatingActionButton.extended(
+                      onPressed: _showAddSubAdminDialog,
+                      icon: const Icon(Icons.shield_rounded),
+                      label: Text(AppL10n.of(context).addSubAdmin),
+                      backgroundColor: Colors.deepPurple,
+                      foregroundColor: Colors.white,
+                    )
+                  : null,
     );
   }
 
@@ -811,6 +952,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         return _agenciesTab();
       case 2:
         return _driverTab();
+      case 3:
+        return _isOwnerAdmin ? _subAdminsTab() : _overviewTab();
       default:
         return const SizedBox.shrink();
     }
@@ -1140,12 +1283,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 runSpacing: 8,
                 children: [
                   if (t.status == 'pending') ...[
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                      onPressed: () => _deleteAgency(t.id),
-                      icon: const Icon(Icons.delete),
-                      label: Text(AppL10n.of(context).rejectAndDelete),
-                    ),
+                    if (_isOwnerAdmin)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                        onPressed: () => _deleteAgency(t.id),
+                        icon: const Icon(Icons.delete),
+                        label: Text(AppL10n.of(context).rejectAndDelete),
+                      ),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
                       onPressed: () => _approveAgency(t.id),
@@ -1159,12 +1303,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       icon: const Icon(Icons.block),
                       label: Text(AppL10n.of(context).block),
                     ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                      onPressed: () => _deleteAgency(t.id),
-                      icon: const Icon(Icons.delete),
-                      label: Text(AppL10n.of(context).delete),
-                    ),
+                    if (_isOwnerAdmin)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                        onPressed: () => _deleteAgency(t.id),
+                        icon: const Icon(Icons.delete),
+                        label: Text(AppL10n.of(context).delete),
+                      ),
                   ] else if (t.status == 'blocked') ...[
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
@@ -1172,12 +1317,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       icon: const Icon(Icons.check),
                       label: Text(AppL10n.of(context).unblockAndApprove),
                     ),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                      onPressed: () => _deleteAgency(t.id),
-                      icon: const Icon(Icons.delete),
-                      label: Text(AppL10n.of(context).delete),
-                    ),
+                    if (_isOwnerAdmin)
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                        onPressed: () => _deleteAgency(t.id),
+                        icon: const Icon(Icons.delete),
+                        label: Text(AppL10n.of(context).delete),
+                      ),
                   ],
                 ],
               )
@@ -1193,7 +1339,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _driverTab() {
-    final drivers = _allStaff.where((s) => s.role == UserRole.driver).toList();
+    final drivers = _allStaff
+        .where((s) => s.role == UserRole.driver || s.role == UserRole.conductor)
+        .toList();
     final isMobile = MediaQuery.of(context).size.width < 640;
 
     // Filter drivers
@@ -1327,6 +1475,96 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               ),
                             );
                           }).toList(),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _subAdminsTab() {
+    final subAdmins =
+        _allStaff.where((s) => s.role == UserRole.subAdmin).toList();
+    final l10n = AppL10n.of(context);
+    final isMobile = MediaQuery.of(context).size.width < 640;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 16 : 24,
+        isMobile ? 16 : 24,
+        isMobile ? 16 : 24,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  l10n.subAdminsManagement,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                ElevatedButton.icon(
+                  onPressed: _showAddSubAdminDialog,
+                  icon: const Icon(Icons.shield_rounded),
+                  label: Text(l10n.addSubAdmin),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: subAdmins.isEmpty
+                ? Center(child: Text(l10n.noSubAdminsFound))
+                : ListView.separated(
+                    padding: const EdgeInsets.only(bottom: 84),
+                    itemCount: subAdmins.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 12),
+                    itemBuilder: (_, i) {
+                      final sa = subAdmins[i];
+                      return Container(
+                        decoration: AppDesign.cardDecorationOf(
+                          context,
+                          radius: 18,
+                          shadowColor: Colors.deepPurple,
+                        ),
+                        child: ListTile(
+                          leading: AppDesign.iconBadge(
+                            icon: Icons.admin_panel_settings_rounded,
+                            color: Colors.deepPurple,
+                            size: 44,
+                            iconSize: 22,
+                            radius: 12,
+                          ),
+                          title: Text(
+                            sa.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppDesign.inkOf(context),
+                            ),
+                          ),
+                          subtitle: Text(
+                            '${sa.phone}${(sa.email ?? '').isNotEmpty ? " • ${sa.email}" : ""}',
+                            style: TextStyle(color: AppDesign.inkMutedOf(context)),
+                          ),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
+                            onPressed: () => _deleteStaff(sa.uid),
+                            tooltip: l10n.delete,
+                          ),
                         ),
                       );
                     },

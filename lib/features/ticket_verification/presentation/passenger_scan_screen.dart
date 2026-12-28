@@ -8,6 +8,7 @@ import 'dart:io' show Platform;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
 import 'package:bus_service/core/config/app_config.dart';
+import 'package:bus_service/core/config/app_flavor.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
@@ -22,13 +23,24 @@ class PassengerScanScreen extends StatefulWidget {
 }
 
 class _PassengerScanScreenState extends State<PassengerScanScreen> {
-  final MobileScannerController _scannerController = MobileScannerController();
+  MobileScannerController? _scannerController;
   final TextEditingController _ticketIdController = TextEditingController();
   bool _isProcessing = false;
 
+  bool get _supportsNativeCameraScanner =>
+      kIsWeb || Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isTesting && _supportsNativeCameraScanner) {
+      _scannerController = MobileScannerController();
+    }
+  }
+
   @override
   void dispose() {
-    _scannerController.dispose();
+    _scannerController?.dispose();
     _ticketIdController.dispose();
     super.dispose();
   }
@@ -230,42 +242,44 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => context.canPop()
-                                    ? context.pop()
-                                    : context.go('/'),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 7),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.arrow_back_rounded,
-                                        size: 16,
-                                        color: AppDesign.inkOf(context),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        l10n.hubBackBtn,
-                                        style: TextStyle(
+                              if (!AppFlavorConfig.isSingleRole || context.canPop()) ...[
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: () => context.canPop()
+                                      ? context.pop()
+                                      : context.go('/'),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 7),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.arrow_back_rounded,
+                                          size: 16,
                                           color: AppDesign.inkOf(context),
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          l10n.hubBackBtn,
+                                          style: TextStyle(
+                                            color: AppDesign.inkOf(context),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Container(
-                                width: 1,
-                                height: 18,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 10),
-                                color: AppDesign.borderOf(context),
-                              ),
+                                Container(
+                                  width: 1,
+                                  height: 18,
+                                  margin:
+                                      const EdgeInsets.symmetric(horizontal: 10),
+                                  color: AppDesign.borderOf(context),
+                                ),
+                              ],
                               AppDesign.brandLogoBadge(
                                 size: 28,
                                 radius: 8,
@@ -588,10 +602,13 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       backgroundColor: AppDesign.obsidian,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
-        ),
+        automaticallyImplyLeading: false,
+        leading: (!AppFlavorConfig.isSingleRole || context.canPop())
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+              )
+            : null,
         title: Text(l10n.scanQrTicketTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
         actions: const [
           Padding(
@@ -772,8 +789,37 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       );
     }
 
+    if (!_supportsNativeCameraScanner || _scannerController == null) {
+      return Container(
+        color: AppDesign.obsidian,
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.qr_code_2_rounded,
+                color: Colors.white.withValues(alpha: 0.72),
+                size: 52,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                AppL10n.of(context).enterTicketIdManuallyHint,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.8),
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return MobileScanner(
-      controller: _scannerController,
+      controller: _scannerController!,
       onDetect: (capture) {
         final List<Barcode> barcodes = capture.barcodes;
         for (final barcode in barcodes) {

@@ -4,6 +4,12 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Yatra Pulse</string>
+	<key>NSCameraUsageDescription</key>
+	<string>This app requires camera access to scan QR boarding tickets.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>This app uses location access to broadcast live bus tracking details.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>

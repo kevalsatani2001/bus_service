@@ -48,6 +48,7 @@
     "rules": "database.rules.json"
   },
   "hosting": {
+    "site": "yatra-pulse",
     "public": "build/web",
     "ignore": [
       "firebase.json",

@@ -1270,7 +1270,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         departedAt: DateTime.now(),
       );
       if (mounted) {
-        context.read<TrackingBloc>().add(TrackingStartRequested(_tripId));
+        context.read<TrackingBloc>().add(
+              TrackingStartRequested(_tripId, updateTripStatus: false),
+            );
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(AppL10n.read(context).tripStartedLiveSnack),
