@@ -37,7 +37,7 @@
 <body>
   <script>
     (function () {
-      var targetVer = '20261228_1';
+      var targetVer = '20261228_2';
       var hadOldCache = false;
       try {
         hadOldCache = localStorage.getItem('yp_web_ver') !== targetVer;
@@ -48,9 +48,11 @@
 
       if (hadOldCache && 'serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function (regs) {
-          var hadSw = regs && regs.length > 0;
-          if (!hadSw) return false;
-          var tasks = regs.map(function (r) { return r.unregister(); });
+          var appRegs = (regs || []).filter(function (r) {
+            return !r.scope || r.scope.indexOf('firebase-cloud-messaging-push-scope') === -1;
+          });
+          if (appRegs.length === 0) return false;
+          var tasks = appRegs.map(function (r) { return r.unregister(); });
           if ('caches' in window) {
             tasks.push(
               caches.keys().then(function (keys) {
@@ -67,6 +69,6 @@
       }
     })();
   </script>
-  <script src="flutter_bootstrap.js?v=20261228_1" async></script>
+  <script src="flutter_bootstrap.js?v=20261228_2" async></script>
 </body>
 </html>

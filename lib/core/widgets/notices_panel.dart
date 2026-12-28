@@ -1,0 +1,438 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/blocs/auth_bloc.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
+import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/notice_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
+
+/// Shared two-way Notice & Support panel:
+/// - Owner/SubAdmin mode (`isAdminMode == true`): sends notices to all/one agency & resolves incoming issues.
+/// - Agency mode (`isAdminMode == false`): reads Owner notices & sends support/bug issues to App Owner.
+class PlatformNoticesPanel extends StatefulWidget {
+  final bool isAdminMode;
+  final Color accentColor;
+  final List<Tenant> agencies;
+  final String currentTenantId;
+  final String currentAgencyName;
+
+  const PlatformNoticesPanel({
+    super.key,
+    required this.isAdminMode,
+    required this.accentColor,
+    this.agencies = const [],
+    this.currentTenantId = '',
+    this.currentAgencyName = '',
+  });
+
+  @override
+  State<PlatformNoticesPanel> createState() => _PlatformNoticesPanelState();
+}
+
+class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
+  final _titleCtrl = TextEditingController();
+  final _messageCtrl = TextEditingController();
+
+  late String _targetTenantId;
+  late NoticeCategory _selectedCategory;
+  bool _sending = false;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _targetTenantId = widget.isAdminMode ? '__ALL__' : widget.currentTenantId;
+    _selectedCategory =
+        widget.isAdminMode ? NoticeCategory.announcement : NoticeCategory.support;
+    _loadInitial();
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _messageCtrl.dispose();
+    super.dispose();
+  }
+
+  AuthUserSession? _readSession() {
+    try {
+      return context.read<AuthBloc>().state.session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _loadInitial({bool forceRefresh = false}) async {
+    final session = _readSession();
+    if (session != null) {
+      await NoticeService.instance.loadNoticesForSession(
+        session,
+        forceRefresh: forceRefresh,
+      );
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _submitNotice(AppL10n l10n) async {
+    final session = _readSession();
+    if (session == null || _sending) return;
+    final title = _titleCtrl.text.trim();
+    final msg = _messageCtrl.text.trim();
+    if (title.isEmpty || msg.isEmpty) return;
+
+    setState(() => _sending = true);
+    try {
+      final direction = widget.isAdminMode
+          ? NoticeDirection.ownerToAgency
+          : NoticeDirection.agencyToOwner;
+      final selectedAgency = widget.agencies
+          .where((a) => a.id == _targetTenantId)
+          .firstOrNull;
+      final agencyName = widget.isAdminMode
+          ? (_targetTenantId == '__ALL__'
+              ? l10n.allAgenciesTarget
+              : (selectedAgency?.name ?? _targetTenantId))
+          : (widget.currentAgencyName.isNotEmpty
+              ? widget.currentAgencyName
+              : session.name);
+
+      await NoticeService.instance.sendNotice(
+        session: session,
+        direction: direction,
+        targetTenantId:
+            widget.isAdminMode ? _targetTenantId : session.tenantId,
+        agencyName: agencyName,
+        category: _selectedCategory,
+        title: title,
+        message: msg,
+      );
+
+      _titleCtrl.clear();
+      _messageCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n.noticeSentSnack),
+            backgroundColor: Colors.green.shade700,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    final session = _readSession();
+    final categories = widget.isAdminMode
+        ? const [
+            NoticeCategory.announcement,
+            NoticeCategory.billing,
+            NoticeCategory.maintenance,
+            NoticeCategory.urgent,
+          ]
+        : const [
+            NoticeCategory.support,
+            NoticeCategory.bug,
+            NoticeCategory.billing,
+            NoticeCategory.urgent,
+          ];
+
+    final composerCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: AppDesign.cardDecorationOf(
+        context,
+        radius: 22,
+        shadowColor: widget.accentColor,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppDesign.iconBadge(
+                icon: widget.isAdminMode
+                    ? Icons.campaign_rounded
+                    : Icons.support_agent_rounded,
+                color: widget.accentColor,
+                size: 40,
+                iconSize: 20,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  widget.isAdminMode
+                      ? l10n.ownerToAgencyTitle
+                      : l10n.agencyToOwnerTitle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    color: AppDesign.inkOf(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (widget.isAdminMode) ...[
+            DropdownButtonFormField<String>(
+              value: _targetTenantId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: l10n.selectTargetAgencyLabel,
+                prefixIcon: const Icon(Icons.storefront_outlined),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: '__ALL__',
+                  child: Text(l10n.allAgenciesTarget),
+                ),
+                ...widget.agencies.map(
+                  (a) => DropdownMenuItem(
+                    value: a.id,
+                    child: Text(
+                      '${a.name} (${a.id})',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => _targetTenantId = v);
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+          DropdownButtonFormField<NoticeCategory>(
+            value: _selectedCategory,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: l10n.noticeCategoryLabel,
+              prefixIcon: const Icon(Icons.category_outlined),
+            ),
+            items: categories
+                .map(
+                  (c) => DropdownMenuItem(
+                    value: c,
+                    child: Text(l10n.noticeCategoryText(c.name)),
+                  ),
+                )
+                .toList(),
+            onChanged: (v) {
+              if (v != null) setState(() => _selectedCategory = v);
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _titleCtrl,
+            maxLength: 90,
+            decoration: InputDecoration(
+              labelText: l10n.noticeTitleLabel,
+              prefixIcon: const Icon(Icons.title_rounded),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _messageCtrl,
+            maxLines: 3,
+            maxLength: 500,
+            decoration: InputDecoration(
+              labelText: l10n.noticeMessageLabel,
+              alignLabelWithHint: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          AppDesign.primaryButton(
+            label: l10n.sendNoticeBtn,
+            color: widget.accentColor,
+            icon: Icons.send_rounded,
+            loading: _sending,
+            onPressed: () => _submitNotice(l10n),
+          ),
+        ],
+      ),
+    );
+
+    final feedCard = Container(
+      padding: const EdgeInsets.all(20),
+      decoration: AppDesign.cardDecorationOf(context, radius: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.isAdminMode
+                      ? '${l10n.incomingIssuesTitle} / ${l10n.sentNoticesHistoryTitle}'
+                      : l10n.ownerNoticesTitle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    color: AppDesign.inkOf(context),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: l10n.refresh,
+                icon: const Icon(Icons.refresh_rounded),
+                onPressed: () => _loadInitial(forceRefresh: true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_loading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else
+            ValueListenableBuilder<List<PlatformNotice>>(
+              valueListenable: NoticeService.instance.noticesNotifier,
+              builder: (context, notices, _) {
+                if (notices.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        l10n.noNoticesYet,
+                        style: TextStyle(color: AppDesign.inkMutedOf(context)),
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  children: notices.map((n) {
+                    final isIncoming = widget.isAdminMode
+                        ? n.direction == NoticeDirection.agencyToOwner
+                        : n.direction == NoticeDirection.ownerToAgency;
+                    final chipColor = n.category == NoticeCategory.urgent
+                        ? Colors.redAccent
+                        : (isIncoming ? widget.accentColor : Colors.blueGrey);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppDesign.surfaceSubtleOf(context),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isIncoming && !n.isRead
+                              ? chipColor.withValues(alpha: 0.55)
+                              : AppDesign.borderOf(context),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              AppDesign.statusBadge(
+                                label: l10n.noticeCategoryText(n.category.name),
+                                color: chipColor,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  n.agencyName.isNotEmpty
+                                      ? n.agencyName
+                                      : n.senderName,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppDesign.inkMutedOf(context),
+                                  ),
+                                ),
+                              ),
+                              if (n.resolved)
+                                AppDesign.statusBadge(
+                                  label: l10n.resolvedBadge,
+                                  color: AppDesign.emerald,
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            n.title,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
+                              color: AppDesign.inkOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            n.message,
+                            style: TextStyle(
+                              fontSize: 12.8,
+                              color: AppDesign.inkOf(context),
+                              height: 1.35,
+                            ),
+                          ),
+                          if (session != null && (isIncoming || widget.isAdminMode)) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                if (isIncoming && !n.isRead)
+                                  TextButton.icon(
+                                    onPressed: () => NoticeService.instance
+                                        .markRead(session, n),
+                                    icon: const Icon(Icons.done_all_rounded, size: 16),
+                                    label: Text(l10n.markReadBtn),
+                                  ),
+                                if (widget.isAdminMode &&
+                                    n.direction == NoticeDirection.agencyToOwner &&
+                                    !n.resolved)
+                                  TextButton.icon(
+                                    onPressed: () => NoticeService.instance
+                                        .markResolved(session, n),
+                                    icon: const Icon(Icons.check_circle_outline, size: 16),
+                                    label: Text(l10n.resolveIssueBtn),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+        return SingleChildScrollView(
+          padding: EdgeInsets.all(isWide ? 20 : 12),
+          child: isWide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 5, child: composerCard),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 6, child: feedCard),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    composerCard,
+                    const SizedBox(height: 16),
+                    feedCard,
+                  ],
+                ),
+        );
+      },
+    );
+  }
+}

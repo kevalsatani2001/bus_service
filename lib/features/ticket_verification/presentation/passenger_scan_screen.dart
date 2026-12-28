@@ -98,6 +98,9 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
       if (!_isTesting) {
         final tenant = await FirestoreService.instance.getTenant(tenantId);
         if (tenant != null) {
+          if (tenant.status == 'blocked' || !tenant.isActive) {
+            throw Exception(AppL10n.read(context).ticketAgencySuspendedTitle);
+          }
           themeColorHex = tenant.themeColorHex.isNotEmpty ? tenant.themeColorHex : '#3F51B5';
           logoUrl = tenant.logoUrl;
           tenantName = tenant.name;
@@ -168,6 +171,9 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
 
         final tenant = await FirestoreService.instance.getTenant(tenantId);
         if (tenant != null) {
+          if (tenant.status == 'blocked' || !tenant.isActive) {
+            throw Exception(AppL10n.read(context).ticketAgencySuspendedTitle);
+          }
           themeColorHex = tenant.themeColorHex.isNotEmpty ? tenant.themeColorHex : '#3F51B5';
           logoUrl = tenant.logoUrl;
           tenantName = tenant.name;

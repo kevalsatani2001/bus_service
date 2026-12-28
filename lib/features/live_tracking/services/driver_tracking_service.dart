@@ -9,6 +9,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:bus_service/firebase_options.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
 
 /// A production-ready background location tracking service for the Driver's role.
 ///
@@ -83,7 +84,7 @@ class DriverTrackingService {
 
   /// Shared helper to capture current GPS coordinates & push live speed/location
   /// to Firebase Realtime Database (with motion-adaptive throttling & offline queue).
-  static Future<void> _pushGpsFix(String tripId) async {
+  static Future<void> _pushGpsFix(String tripId, {AppLanguage? language}) async {
     try {
       Position? position;
       try {
@@ -99,6 +100,16 @@ class DriverTrackingService {
         }
       }
       if (position == null) return;
+
+      // Evaluate local pickup/drop proximity alerts on every GPS fix even if RTDB write is throttled
+      unawaited(
+        CrewStopAlertService.instance.checkProximityAndNotify(
+          tripId: tripId,
+          lat: position.latitude,
+          lng: position.longitude,
+          language: language,
+        ),
+      );
 
       final speedKmh = (position.speed.isFinite && position.speed >= 0)
           ? (position.speed * 3.6).clamp(0.0, 140.0)
@@ -328,6 +339,8 @@ void onStart(ServiceInstance service) async {
   String? activeTripId;
   Timer? trackingTimer;
 
+  await CrewStopAlertService.instance.initializeForBackgroundIsolate();
+
   // Listen for the start tracking event containing the trip ID
   service.on('startTracking').listen((event) {
     if (event == null) return;
@@ -347,13 +360,13 @@ void onStart(ServiceInstance service) async {
 
       // Configure location periodic updates (immediate initial fix + every 6 seconds)
       trackingTimer?.cancel();
-      unawaited(DriverTrackingService._pushGpsFix(activeTripId!));
+      unawaited(DriverTrackingService._pushGpsFix(activeTripId!, language: lang));
       trackingTimer = Timer.periodic(const Duration(seconds: 6), (timer) async {
         if (activeTripId == null) {
           timer.cancel();
           return;
         }
-        await DriverTrackingService._pushGpsFix(activeTripId!);
+        await DriverTrackingService._pushGpsFix(activeTripId!, language: lang);
       });
     }
   });

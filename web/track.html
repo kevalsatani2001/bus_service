@@ -1311,7 +1311,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-    import { getDatabase, ref, onValue, off } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+    import { getDatabase, ref, onValue, off, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
     const firebaseConfig = {
@@ -1521,6 +1521,8 @@
         statusOffline: "OFFLINE",
         statusNotFound: "NOT FOUND",
         errNotFoundTitle: "Ticket Not Found",
+        errAgencySuspendedTitle: "Bus Service Temporarily Paused",
+        errAgencySuspendedDesc: "Live tracking and ticket access for this agency are currently disabled. Service will resume automatically once restored by the platform.",
         errNotFoundDesc: (id) => `No ticket matching "${id}" was found. Please check the ticket number and try again.`,
         errLoadTitle: "Error Loading Tracking Data",
         errPermDenied: "Firestore public read is disabled for this document (permission-denied).",
@@ -1561,6 +1563,14 @@
         mapParking: "🅿️ Bus is at parking — waiting for departure",
         mapGpsLost: "⚠️ GPS signal lost — showing last known location",
         mapOffline: "Unable to connect to live location stream",
+        serviceUpdateTitle: (kind) =>
+          kind === "traffic"
+            ? "Highway Traffic Update"
+            : kind === "medical"
+              ? "Medical Stop Update"
+              : "Bus Service Update",
+        serviceUpdateBody: (mins) =>
+          `Assistance is underway (estimated delay ~${mins || 30} min). Updated arrival times are shown below.`,
         etaCompletedDesc: "Trip has finished",
         etaExpectedAt: (stop) => `Expected at ${stop}`,
         etaEstimatedDefault: "Estimated arrival time",
@@ -1641,6 +1651,8 @@
         statusOffline: "ઓફલાઇન",
         statusNotFound: "નથી મળ્યું",
         errNotFoundTitle: "ટિકિટ મળી નથી",
+        errAgencySuspendedTitle: "બસ સર્વિસ હાલ બંધ છે",
+        errAgencySuspendedDesc: "આ ટ્રાવેલ એજન્સીની બસ, સ્ટાફ અને ટિકિટ ટ્રેકિંગ સેવા હાલ બ્લોક/સસ્પેન્ડ હોવાથી બંધ છે. અનબ્લોક થતાં જ ફરી ચાલુ થઈ જશે.",
         errNotFoundDesc: (id) => `"${id}" નંબરની ટિકિટ સિસ્ટમમાં મળી નથી. ટિકિટ નંબર ફરી તપાસો.`,
         errLoadTitle: "ડેટા લોડ કરવામાં ભૂલ આવી",
         errPermDenied: "Firebase Firestore નિયમોમાં પબ્લિક રીડની મંજૂરી નથી (permission-denied).",
@@ -1681,6 +1693,14 @@
         mapParking: "🅿️ બસ હજી પાર્કિંગમાં છે — ઉપડવાની રાહ જોવાઈ રહી છે",
         mapGpsLost: "⚠️ GPS સિગ્નલ ખોવાયું છે — છેલ્લું લોકેશન દેખાય છે",
         mapOffline: "લાઇવ લોકેશન કનેક્શનમાં સમસ્યા છે",
+        serviceUpdateTitle: (kind) =>
+          kind === "traffic"
+            ? "હાઇવે ટ્રાફિક અપડેટ"
+            : kind === "medical"
+              ? "મેડિકલ સહાય સ્ટોપ"
+              : "બસ સર્વિસ અપડેટ",
+        serviceUpdateBody: (mins) =>
+          `સહાય ચાલુ છે (અંદાજે ${mins || 30} મિનિટ મોડું). નીચે અપડેટ કરેલો સમય દેખાય છે.`,
         etaCompletedDesc: "ટ્રિપ પૂર્ણ થઈ ગઈ છે",
         etaExpectedAt: (stop) => `${stop} પર અંદાજિત સમય`,
         etaEstimatedDefault: "અંદાજિત પહોંચવાનો સમય",
@@ -1761,6 +1781,8 @@
         statusOffline: "ऑफ़लाइन",
         statusNotFound: "नहीं मिला",
         errNotFoundTitle: "टिकट नहीं मिला",
+        errAgencySuspendedTitle: "बस सेवा अस्थायी रूप से बंद है",
+        errAgencySuspendedDesc: "इस एजेंसी की बस, स्टाफ और टिकट ट्रैकिंग सेवा वर्तमान में निलंबित है। अनब्लॉक होते ही सेवा फिर से शुरू हो जाएगी।",
         errNotFoundDesc: (id) => `"${id}" नंबर का टिकट सिस्टम में नहीं मिला। कृपया टिकट नंबर जाँचें।`,
         errLoadTitle: "डेटा लोड करने में त्रुटि",
         errPermDenied: "Firestore नियमों में पब्लिक रीड की अनुमति नहीं है (permission-denied)।",
@@ -1801,6 +1823,14 @@
         mapParking: "🅿️ बस पार्किंग में है — प्रस्थान की प्रतीक्षा",
         mapGpsLost: "⚠️ GPS सिग्नल खो गया — अंतिम लोकेशन दिख रही है",
         mapOffline: "लाइव लोकेशन कनेक्शन में समस्या है",
+        serviceUpdateTitle: (kind) =>
+          kind === "traffic"
+            ? "हाईवे ट्रैफिक अपडेट"
+            : kind === "medical"
+              ? "मेडिकल सहायता स्टॉप"
+              : "बस सेवा अपडेट",
+        serviceUpdateBody: (mins) =>
+          `सहायता जारी है (अनुमानित देरी ~${mins || 30} मिनट)। नीचे अपडेट समय दिखाया गया है।`,
         etaCompletedDesc: "यात्रा समाप्त हुई",
         etaExpectedAt: (stop) => `${stop} पर अनुमानित आगमन`,
         etaEstimatedDefault: "अनुमानित आगमन समय",
@@ -1886,6 +1916,7 @@
     let liveCompletedAt = null;
     let liveLastUpdatedIso = null;
     let isGpsLost = false;
+    let rtdbEmergency = null;
     let rtdbConnectionError = false;
     let currentEtaStr = "";
     let lastErrorState = null;
@@ -1993,6 +2024,10 @@
         el.errorTitle.textContent = tr.errNotFoundTitle;
         el.errorDesc.textContent = tr.errNotFoundDesc(lastErrorState.id || "");
         setStatus("lost", tr.statusNotFound);
+      } else if (lastErrorState.kind === "agency_suspended") {
+        el.errorTitle.textContent = tr.errAgencySuspendedTitle;
+        el.errorDesc.textContent = tr.errAgencySuspendedDesc;
+        setStatus("lost", tr.statusOffline);
       } else {
         el.errorTitle.textContent = tr.errLoadTitle;
         el.errorDesc.textContent = lastErrorState.code === "permission-denied"
@@ -2429,7 +2464,17 @@
     function renderLifecycleBanner(phase) {
       const tr = t();
       el.lifecycleBanner.className = "lifecycle-card hidden";
-      if (phase === "live") return;
+      if (phase === "live") {
+        if (rtdbEmergency && rtdbEmergency.active) {
+          el.lifecycleBanner.className = "lifecycle-card parking";
+          el.lifecycleIcon.textContent = "🛟";
+          el.lifecycleTitle.textContent = tr.serviceUpdateTitle(rtdbEmergency.type);
+          el.lifecycleDesc.textContent =
+            (rtdbEmergency.message || "").trim() ||
+            tr.serviceUpdateBody(rtdbEmergency.delayMinutes);
+        }
+        return;
+      }
 
       const start = currentTrip?.startDateTime ? new Date(currentTrip.startDateTime) : null;
       const startStr = start ? formatDateTime(start) : "";
@@ -2605,6 +2650,7 @@
       liveCompletedAt = null;
       liveLastUpdatedIso = null;
       isGpsLost = false;
+      rtdbEmergency = null;
       rtdbConnectionError = false;
     }
 
@@ -2631,6 +2677,9 @@
             if (data.status) liveRtdbStatus = String(data.status);
             if (data.departedAt) liveDepartedAt = data.departedAt;
             if (data.completedAt) liveCompletedAt = data.completedAt;
+            rtdbEmergency = data.emergency && data.emergency.active ? data.emergency : null;
+          } else {
+            rtdbEmergency = null;
           }
 
           const phase = getTripTrackingPhase();
@@ -2784,9 +2833,13 @@
 
         currentTrip = tripData || { id: tripId, tenantId: currentTicket.tenantId || "T1", busId: "B1", driverId: "D101", conductorId: "C201", routeId: "RT001" };
 
-        // Apply Agency Branding
+        // Apply Agency Branding & Check live block/suspension status
+        let agencySuspended = false;
         if (agencyData) {
           currentAgency = agencyData;
+          if (agencyData.status === "blocked" || agencyData.isActive === false) {
+            agencySuspended = true;
+          }
           const color = currentAgency.themeColorHex || currentAgency.themeColor || "#3F51B5";
           applyBrandColor(color);
           const safeLogo = safeHttpUrl(currentAgency.logoUrl);
@@ -2795,6 +2848,23 @@
           }
         } else {
           currentAgency = null;
+        }
+
+        if (!agencySuspended && currentTicket.tenantId) {
+          try {
+            const stSnap = await get(ref(rtdb, `tenantStatus/${currentTicket.tenantId}`));
+            const stVal = stSnap.exists() ? stSnap.val() : null;
+            if (stVal && (stVal.status === "blocked" || stVal.isActive === false)) {
+              agencySuspended = true;
+            }
+          } catch (_) {}
+        }
+
+        if (agencySuspended) {
+          currentTicket = null;
+          stopLiveListener();
+          showErrorState({ kind: "agency_suspended" });
+          return;
         }
 
         // Fetch Route, Bus, Driver, Conductor (20m persistent TTL cache avoids repeat reads)

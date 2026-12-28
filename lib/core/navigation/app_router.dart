@@ -208,7 +208,16 @@ class AppRouter {
         path: '/driver/chart/:tripId',
         pageBuilder: (context, state) {
           final tripId = state.pathParameters['tripId'] ?? '';
-          return _motionPage(state, PassengerChartScreen(tripId: tripId));
+          final initialTab = state.uri.queryParameters['tab'] == 'drop' ? 1 : 0;
+          final highlightStop = state.uri.queryParameters['stop'] ?? '';
+          return _motionPage(
+            state,
+            PassengerChartScreen(
+              tripId: tripId,
+              initialTab: initialTab,
+              highlightStop: highlightStop,
+            ),
+          );
         },
       ),
     ],

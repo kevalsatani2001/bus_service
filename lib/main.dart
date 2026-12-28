@@ -14,6 +14,10 @@ import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/auth_service.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/widgets/animated_splash_screen.dart';
+import 'package:bus_service/core/widgets/sos_alarm_banner_overlay.dart';
+import 'package:bus_service/core/models/user_staff.dart';
+import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
+import 'package:bus_service/features/driver/widgets/crew_stop_alert_banner.dart';
 import 'package:app_links/app_links.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 
@@ -47,6 +51,33 @@ Future<void> bootstrapApp([AppFlavor? flavor]) async {
     restoredSession = await AuthService.instance.restoreSession();
   } catch (_) {}
 
+  try {
+    CrewStopAlertService.instance.onSosNotificationTapped = (_) {
+      final role = AppRouter.authService.role;
+      if (role == UserRole.agent) {
+        AppRouter.router.go('/agency/dashboard');
+      } else if (role == UserRole.admin || role == UserRole.subAdmin) {
+        AppRouter.router.go('/admin/dashboard');
+      }
+    };
+    CrewStopAlertService.instance.onNoticeNotificationTapped = (_) {
+      final role = AppRouter.authService.role;
+      if (role == UserRole.agent) {
+        AppRouter.router.go('/agency/dashboard');
+      } else if (role == UserRole.admin || role == UserRole.subAdmin) {
+        AppRouter.router.go('/admin/dashboard');
+      }
+    };
+    await CrewStopAlertService.instance.initialize(
+      onTap: (alert) {
+        final stopParam = Uri.encodeComponent(alert.stopName);
+        AppRouter.router.go(
+          '/driver/chart/${alert.tripId}?tab=${alert.kind.name}&stop=$stopParam',
+        );
+      },
+    );
+  } catch (_) {}
+
   final authBloc = AuthBloc(initialSession: restoredSession);
 
   // Link GoRouter redirects to AuthBloc transitions
@@ -73,6 +104,15 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     _initDeepLinks();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pendingAlert = CrewStopAlertService.instance.consumePendingLaunchAlert();
+      if (pendingAlert != null) {
+        final stopParam = Uri.encodeComponent(pendingAlert.stopName);
+        AppRouter.router.go(
+          '/driver/chart/${pendingAlert.tripId}?tab=${pendingAlert.kind.name}&stop=$stopParam',
+        );
+      }
+    });
   }
 
   Future<void> _initDeepLinks() async {
@@ -145,7 +185,11 @@ class _MyAppState extends State<MyApp> {
                   setState(() => _splashCompleted = true);
                 }
               },
-              child: child ?? const SizedBox.shrink(),
+              child: SosAlarmBannerOverlay(
+                child: CrewStopAlertBannerOverlay(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
             ),
           );
         },

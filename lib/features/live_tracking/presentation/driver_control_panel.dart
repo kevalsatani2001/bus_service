@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
+import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/features/driver/widgets/driver_sos_sheet.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 
 /// A clean UI overlay wrapper for the Driver Screen.
@@ -13,11 +18,39 @@ class DriverControlPanel extends StatelessWidget {
   /// The active trip ID being verified/tracked.
   final String tripId;
 
+  /// Optional custom handler for the 1-tap SOS button.
+  final VoidCallback? onSosPressed;
+
   const DriverControlPanel({
     super.key,
     required this.child,
     required this.tripId,
+    this.onSosPressed,
   });
+
+  Future<void> _defaultOpenSos(BuildContext context) async {
+    final session = context.read<AuthBloc>().state.session;
+    final loaded = await FirestoreService.instance.getTrip(tripId);
+    if (!context.mounted) return;
+    final trip = loaded ??
+        Trip(
+          id: tripId,
+          tenantId: session?.tenantId.isNotEmpty == true
+              ? session!.tenantId
+              : SeedDataService.defaultTenantId,
+          busId: '',
+          driverId: session?.uid ?? '',
+          routeId: '',
+          status: TripStatus.live,
+          startDateTime: DateTime.now(),
+        );
+    await showDriverSosSheet(
+      context,
+      trip: trip,
+      driverName: session?.name ?? AppL10n.read(context).driverRole,
+      driverPhone: session?.phone ?? '',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +124,26 @@ class DriverControlPanel extends StatelessWidget {
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+
+                            // Quick 1-Tap SOS Trigger
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: onSosPressed ?? () => _defaultOpenSos(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDC2626),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.sos_rounded, color: Colors.white, size: 17),
+                                  ],
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),

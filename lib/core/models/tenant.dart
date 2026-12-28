@@ -15,12 +15,37 @@ class Tenant {
   final String? ownerName;
   final String? email;
   final String? phone;
+  final String? nightEmergencyPhone;
+  final String? backupHelplinePhone;
   final String? businessLicenseNo;
   final String status; // 'pending', 'approved', 'blocked'
   final CancellationPolicy cancellationPolicy;
 
+  // Subscription / Plan tracking (maxBuses == 0 means Unlimited)
+  final String planId; // e.g. 'starter', 'growth', 'custom', or ''
+  final String planName;
+  final int maxBuses;
+  final int planPriceInr;
+  final DateTime? planExpiresAt;
+
   /// Getter for backward compatibility referencing the theme color hex.
   String get themeColor => themeColorHex;
+
+  /// Returns 24x7 night emergency phone if configured, otherwise falls back to agency phone.
+  String? get effectiveEmergencyPhone {
+    final night = nightEmergencyPhone?.trim() ?? '';
+    if (night.isNotEmpty) return night;
+    final main = phone?.trim() ?? '';
+    return main.isNotEmpty ? main : null;
+  }
+
+  bool get hasBusLimit => maxBuses > 0;
+  bool get isCustomPlan => planId == 'custom';
+  bool get isPlanExpired =>
+      planExpiresAt != null && DateTime.now().isAfter(planExpiresAt!);
+
+  int? get daysRemaining =>
+      planExpiresAt == null ? null : planExpiresAt!.difference(DateTime.now()).inDays;
 
   const Tenant({
     required this.id,
@@ -32,9 +57,16 @@ class Tenant {
     this.ownerName,
     this.email,
     this.phone,
+    this.nightEmergencyPhone,
+    this.backupHelplinePhone,
     this.businessLicenseNo,
     this.status = 'pending',
     this.cancellationPolicy = const CancellationPolicy(),
+    this.planId = '',
+    this.planName = '',
+    this.maxBuses = 0,
+    this.planPriceInr = 0,
+    this.planExpiresAt,
   });
 
   /// Returns a new [Tenant] instance with optionally modified fields.
@@ -48,9 +80,17 @@ class Tenant {
     String? ownerName,
     String? email,
     String? phone,
+    String? nightEmergencyPhone,
+    String? backupHelplinePhone,
     String? businessLicenseNo,
     String? status,
     CancellationPolicy? cancellationPolicy,
+    String? planId,
+    String? planName,
+    int? maxBuses,
+    int? planPriceInr,
+    DateTime? planExpiresAt,
+    bool clearPlanExpiresAt = false,
   }) {
     return Tenant(
       id: id ?? this.id,
@@ -62,9 +102,17 @@ class Tenant {
       ownerName: ownerName ?? this.ownerName,
       email: email ?? this.email,
       phone: phone ?? this.phone,
+      nightEmergencyPhone: nightEmergencyPhone ?? this.nightEmergencyPhone,
+      backupHelplinePhone: backupHelplinePhone ?? this.backupHelplinePhone,
       businessLicenseNo: businessLicenseNo ?? this.businessLicenseNo,
       status: status ?? this.status,
       cancellationPolicy: cancellationPolicy ?? this.cancellationPolicy,
+      planId: planId ?? this.planId,
+      planName: planName ?? this.planName,
+      maxBuses: maxBuses ?? this.maxBuses,
+      planPriceInr: planPriceInr ?? this.planPriceInr,
+      planExpiresAt:
+          clearPlanExpiresAt ? null : (planExpiresAt ?? this.planExpiresAt),
     );
   }
 
@@ -83,11 +131,18 @@ class Tenant {
       ownerName: json['ownerName'] as String?,
       email: json['email'] as String?,
       phone: json['phone'] as String?,
+      nightEmergencyPhone: json['nightEmergencyPhone'] as String?,
+      backupHelplinePhone: json['backupHelplinePhone'] as String?,
       businessLicenseNo: json['businessLicenseNo'] as String?,
       status: statusVal,
       cancellationPolicy: rawPolicy is Map
           ? CancellationPolicy.fromJson(Map<String, dynamic>.from(rawPolicy))
           : const CancellationPolicy(),
+      planId: json['planId'] as String? ?? '',
+      planName: json['planName'] as String? ?? '',
+      maxBuses: (json['maxBuses'] as num?)?.toInt() ?? 0,
+      planPriceInr: (json['planPriceInr'] as num?)?.toInt() ?? 0,
+      planExpiresAt: parseDateTime(json['planExpiresAt']),
     );
   }
 
@@ -104,10 +159,19 @@ class Tenant {
       if (ownerName != null) 'ownerName': ownerName,
       if (email != null) 'email': email,
       if (phone != null) 'phone': phone,
+      if (nightEmergencyPhone != null && nightEmergencyPhone!.isNotEmpty)
+        'nightEmergencyPhone': nightEmergencyPhone,
+      if (backupHelplinePhone != null && backupHelplinePhone!.isNotEmpty)
+        'backupHelplinePhone': backupHelplinePhone,
       if (businessLicenseNo != null) 'businessLicenseNo': businessLicenseNo,
       'status': status,
       if (cancellationPolicy != const CancellationPolicy())
         'cancellationPolicy': cancellationPolicy.toJson(),
+      if (planId.isNotEmpty) 'planId': planId,
+      if (planName.isNotEmpty) 'planName': planName,
+      if (maxBuses > 0) 'maxBuses': maxBuses,
+      if (planPriceInr > 0) 'planPriceInr': planPriceInr,
+      if (planExpiresAt != null) 'planExpiresAt': planExpiresAt!.toIso8601String(),
     };
   }
 
@@ -124,9 +188,16 @@ class Tenant {
         other.ownerName == ownerName &&
         other.email == email &&
         other.phone == phone &&
+        other.nightEmergencyPhone == nightEmergencyPhone &&
+        other.backupHelplinePhone == backupHelplinePhone &&
         other.businessLicenseNo == businessLicenseNo &&
         other.status == status &&
-        other.cancellationPolicy == cancellationPolicy;
+        other.cancellationPolicy == cancellationPolicy &&
+        other.planId == planId &&
+        other.planName == planName &&
+        other.maxBuses == maxBuses &&
+        other.planPriceInr == planPriceInr &&
+        other.planExpiresAt == planExpiresAt;
   }
 
   @override
@@ -141,9 +212,16 @@ class Tenant {
       ownerName,
       email,
       phone,
+      nightEmergencyPhone,
+      backupHelplinePhone,
       businessLicenseNo,
       status,
       cancellationPolicy,
+      planId,
+      planName,
+      maxBuses,
+      planPriceInr,
+      planExpiresAt,
     );
   }
 

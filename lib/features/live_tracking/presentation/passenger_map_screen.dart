@@ -62,7 +62,13 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   DateTime? _liveDepartedAt;
   DateTime? _liveCompletedAt;
   int? _liveDelayMinutes;
+  bool _hasEmergencyUpdate = false;
+  String _emergencyType = '';
+  String _emergencyPublicMessage = '';
+  int _emergencyDelayMinutes = 0;
+  bool _isAgencySuspended = false;
   StreamSubscription<DatabaseEvent>? _rtdbSubscription;
+  StreamSubscription<DatabaseEvent>? _tenantStatusSubscription;
 
   @override
   void initState() {
@@ -72,7 +78,10 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   void _attachRtdbListenerIfNeeded(Trip trip) {
     if (_isTesting) return;
-    if (trip.status == TripStatus.completed || widget.ticket?.isCancelled == true) {
+    _attachTenantStatusWatch(widget.ticket?.tenantId ?? trip.tenantId);
+    if (_isAgencySuspended ||
+        trip.status == TripStatus.completed ||
+        widget.ticket?.isCancelled == true) {
       _rtdbSubscription?.cancel();
       _rtdbSubscription = null;
       return;
@@ -86,6 +95,34 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     } catch (e) {
       debugPrint('FirebaseDatabase initialization failed: $e');
     }
+  }
+
+  void _attachTenantStatusWatch(String tenantId) {
+    if (_isTesting || tenantId.isEmpty || _tenantStatusSubscription != null) {
+      return;
+    }
+    try {
+      _tenantStatusSubscription = FirebaseDatabase.instance
+          .ref('tenantStatus/$tenantId')
+          .onValue
+          .listen((event) {
+        final raw = event.snapshot.value;
+        if (raw is Map && mounted) {
+          final st = (raw['status'] as String? ?? '').toLowerCase().trim();
+          final active = raw['isActive'] as bool? ?? true;
+          final suspended = st == 'blocked' || !active;
+          if (suspended != _isAgencySuspended) {
+            setState(() => _isAgencySuspended = suspended);
+            if (suspended) {
+              _rtdbSubscription?.cancel();
+              _rtdbSubscription = null;
+            } else if (_trip != null) {
+              _attachRtdbListenerIfNeeded(_trip!);
+            }
+          }
+        }
+      }, onError: (_) {});
+    } catch (_) {}
   }
 
   void _handleRtdbEvent(DatabaseEvent event) {
@@ -115,13 +152,29 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       final completedAt = parseDateTime(data['completedAt']);
       final delayMin = (data['delayMinutes'] as num?)?.toInt();
 
+      var hasEmerg = false;
+      var emergType = '';
+      var emergMsg = '';
+      var emergDelay = 0;
+      final rawEmerg = data['emergency'];
+      if (rawEmerg is Map) {
+        final em = Map<String, dynamic>.from(rawEmerg);
+        hasEmerg = em['active'] == true;
+        emergType = (em['type'] as String? ?? '').trim();
+        emergMsg = (em['message'] as String? ?? '').trim();
+        emergDelay = (em['delayMinutes'] as num?)?.toInt() ?? 0;
+      }
+
       if (_speed != speed ||
           _activeStopIndex != stopIdx ||
           _isGpsLost != gpsLost ||
           _liveStreamStatus != parsedStatus ||
           _liveDepartedAt != departedAt ||
           _liveCompletedAt != completedAt ||
-          _liveDelayMinutes != delayMin) {
+          _liveDelayMinutes != delayMin ||
+          _hasEmergencyUpdate != hasEmerg ||
+          _emergencyType != emergType ||
+          _emergencyPublicMessage != emergMsg) {
         setState(() {
           _speed = speed;
           _activeStopIndex = stopIdx;
@@ -130,6 +183,10 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           _liveDepartedAt = departedAt ?? _liveDepartedAt;
           _liveCompletedAt = completedAt ?? _liveCompletedAt;
           _liveDelayMinutes = delayMin ?? _liveDelayMinutes;
+          _hasEmergencyUpdate = hasEmerg;
+          _emergencyType = emergType;
+          _emergencyPublicMessage = emergMsg;
+          _emergencyDelayMinutes = emergDelay;
         });
         _recalculateEta();
       }
@@ -196,6 +253,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     final reqs = results[5] as List<TicketModificationRequest>;
 
     if (mounted) {
+      final suspendedFromTenant =
+          tenant != null && (tenant.status == 'blocked' || !tenant.isActive);
       setState(() {
         _trip = trip;
         _bus = bus;
@@ -204,7 +263,14 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         _route = route;
         _tenant = tenant;
         _latestRequest = reqs.firstOrNull;
+        if (suspendedFromTenant) {
+          _isAgencySuspended = true;
+        }
       });
+      if (suspendedFromTenant) {
+        _rtdbSubscription?.cancel();
+        _rtdbSubscription = null;
+      }
       _recalculateEta();
     }
   }
@@ -306,6 +372,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   @override
   void dispose() {
     _rtdbSubscription?.cancel();
+    _tenantStatusSubscription?.cancel();
     _markerAnimationController?.dispose();
     super.dispose();
   }
@@ -569,6 +636,55 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   @override
   Widget build(BuildContext context) {
+    if (_isAgencySuspended) {
+      final l10n = AppL10n.of(context);
+      return Scaffold(
+        backgroundColor: AppDesign.canvasOf(context),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: AppDesign.cardDecorationOf(context, radius: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppDesign.iconBadge(
+                      icon: Icons.pause_circle_filled_rounded,
+                      color: Colors.redAccent,
+                      size: 56,
+                      iconSize: 30,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.ticketAgencySuspendedTitle,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: AppDesign.inkOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.ticketAgencySuspendedBody,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: AppDesign.inkMutedOf(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final media = MediaQuery.sizeOf(context);
     final screenHeight = media.height;
     final isDesktopSplit = media.width >= 900;
@@ -915,6 +1031,56 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     final formattedEffective = EtaService.formatClockTime(effDep);
 
     if (phase == TripTrackingPhase.live) {
+      if (_hasEmergencyUpdate) {
+        final calmTitle = l10n.sosPublicUpdateTitle(_emergencyType);
+        final calmDesc = _emergencyPublicMessage.isNotEmpty
+            ? _emergencyPublicMessage
+            : l10n.sosPublicCalmMessage(
+                _emergencyType,
+                _emergencyDelayMinutes > 0 ? _emergencyDelayMinutes : delayMin,
+              );
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFBEB).withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.amber.shade400),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8)],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline_rounded, color: Colors.amber.shade900, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      calmTitle,
+                      style: TextStyle(
+                        color: Colors.amber.shade900,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      calmDesc,
+                      style: TextStyle(
+                        color: Colors.amber.shade900.withValues(alpha: 0.88),
+                        fontSize: 11.2,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }
       if (delayMin <= 0) return null;
       return Container(
         width: double.infinity,

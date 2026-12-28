@@ -43,6 +43,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   String? _selectedTripId;
   final Set<String> _selectedSeats = {};
+  bool _usePerSeatStops = false;
+  final Map<String, String> _perSeatBoarding = {};
+  final Map<String, String> _perSeatDrop = {};
   String? _selectedBoarding;
   String? _selectedDrop;
   List<Trip> _trips = [];
@@ -116,13 +119,18 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   Future<void> _onTripSelected(String tripId) async {
     final trip = _trips.where((t) => t.id == tripId).firstOrNull;
-    final seats = await FirestoreService.instance
-        .getBookedSeats(tripId, tenantId: widget.tenantId);
     BusRoute? route;
     if (trip != null) {
       route = _routes.where((r) => r.id == trip.routeId).firstOrNull ??
           await FirestoreService.instance.getRoute(trip.routeId);
     }
+    final seats = await FirestoreService.instance.getBookedSeats(
+      tripId,
+      tenantId: widget.tenantId,
+      route: route,
+      boardingPoint: _selectedBoarding,
+      dropPoint: _selectedDrop,
+    );
     if (!mounted) return;
     setState(() {
       _bookedSeats = seats;
@@ -135,6 +143,27 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       if (_selectedDrop == null || !validDrops.contains(_selectedDrop)) {
         _selectedDrop = null;
       }
+      _perSeatBoarding.clear();
+      _perSeatDrop.clear();
+    });
+  }
+
+  Future<void> _refreshSegmentBookedSeats() async {
+    final tripId = _selectedTripId;
+    if (tripId == null) return;
+    final seats = await FirestoreService.instance.getBookedSeats(
+      tripId,
+      tenantId: widget.tenantId,
+      route: _activeRoute,
+      boardingPoint: _selectedBoarding,
+      dropPoint: _selectedDrop,
+      seatBoardings: _usePerSeatStops ? _perSeatBoarding : null,
+      seatDrops: _usePerSeatStops ? _perSeatDrop : null,
+    );
+    if (!mounted) return;
+    setState(() {
+      _bookedSeats = seats;
+      _selectedSeats.removeWhere(seats.contains);
     });
   }
 
@@ -377,10 +406,29 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
     try {
       final chosenList = _sortedSelectedSeats();
+      final seatBoardingOverrides = <String, String>{};
+      final seatDropOverrides = <String, String>{};
+      if (_usePerSeatStops && chosenList.length >= 2) {
+        for (final s in chosenList) {
+          final b = _perSeatBoarding[s]?.trim() ?? '';
+          final d = _perSeatDrop[s]?.trim() ?? '';
+          if (b.isNotEmpty && b != _selectedBoarding) {
+            seatBoardingOverrides[s] = b;
+          }
+          if (d.isNotEmpty && d != _selectedDrop) {
+            seatDropOverrides[s] = d;
+          }
+        }
+      }
       if (!_isTesting) {
         final latestBooked = await FirestoreService.instance.getBookedSeats(
           _selectedTripId!,
           tenantId: widget.tenantId,
+          route: _activeRoute,
+          boardingPoint: _selectedBoarding,
+          dropPoint: _selectedDrop,
+          seatBoardings: seatBoardingOverrides.isNotEmpty ? seatBoardingOverrides : null,
+          seatDrops: seatDropOverrides.isNotEmpty ? seatDropOverrides : null,
           forceRefresh: true,
         );
         final conflict = chosenList.where(latestBooked.contains).toList();
@@ -438,6 +486,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         isScanned: false,
         bookedAt: now,
         fareAmount: totalFare,
+        seatBoardings: seatBoardingOverrides,
+        seatDrops: seatDropOverrides,
         modificationHistory: [
           TicketChangeLog(
             timestamp: now,
@@ -463,6 +513,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _whatsappPhoneController.clear();
       setState(() {
         _hasSeparateWhatsapp = false;
+        _usePerSeatStops = false;
+        _perSeatBoarding.clear();
+        _perSeatDrop.clear();
         _bookedSeats = [..._bookedSeats, ...chosenList];
         _selectedSeats.clear();
         _selectedBoarding = null;
@@ -919,6 +972,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                       _selectedDrop = null;
                     }
                   });
+                  _refreshSegmentBookedSeats();
                 }
               : null,
         ),
@@ -943,6 +997,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                       _selectedDrop = null;
                     }
                   });
+                  _refreshSegmentBookedSeats();
                 },
               ),
             ),
@@ -980,7 +1035,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     ),
                   ))
               .toList(),
-          onChanged: hasRoute ? (v) => setState(() => _selectedDrop = v) : null,
+          onChanged: hasRoute
+              ? (v) {
+                  setState(() => _selectedDrop = v);
+                  _refreshSegmentBookedSeats();
+                }
+              : null,
         ),
         if (hasRoute && dropStops.length > 8)
           Align(
@@ -994,7 +1054,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 title: l10n.searchDropStopTitle,
                 stops: dropStops,
                 trip: activeTrip,
-                onSelected: (v) => setState(() => _selectedDrop = v),
+                onSelected: (v) {
+                  setState(() => _selectedDrop = v);
+                  _refreshSegmentBookedSeats();
+                },
               ),
             ),
           ),
@@ -1383,6 +1446,132 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     ),
                   ),
                 ),
+              ],
+              if (hasRoute && _selectedSeats.length >= 2) ...[
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () {
+                    setState(() => _usePerSeatStops = !_usePerSeatStops);
+                    _refreshSegmentBookedSeats();
+                  },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        value: _usePerSeatStops,
+                        visualDensity: VisualDensity.compact,
+                        activeColor: _primaryColor,
+                        onChanged: (v) {
+                          setState(() => _usePerSeatStops = v ?? false);
+                          _refreshSegmentBookedSeats();
+                        },
+                      ),
+                      Flexible(
+                        child: Text(
+                          l10n.differentStopsPerSeatQuestion,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: _primaryColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_usePerSeatStops)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppDesign.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppDesign.borderOf(context)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final seat in _sortedSelectedSeats()) ...[
+                          Text(
+                            l10n.perSeatStopsTitle(seat),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: AppDesign.inkOf(context),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: boardingValues.contains(_perSeatBoarding[seat])
+                                      ? _perSeatBoarding[seat]
+                                      : safeBoarding,
+                                  isExpanded: true,
+                                  decoration: premiumInputDecoration(
+                                    context,
+                                    label: l10n.boardingPointLabel,
+                                    prefixIcon: Icons.location_on_outlined,
+                                    accent: _primaryColor,
+                                  ),
+                                  items: boardingStops
+                                      .map((s) => DropdownMenuItem(
+                                            value: _stopValue(s),
+                                            child: Text(
+                                              _stopDisplayLabel(s, activeTrip),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (val) {
+                                    if (val == null) return;
+                                    setState(() => _perSeatBoarding[seat] = val);
+                                    _refreshSegmentBookedSeats();
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _sortedRouteStops(_activeRoute)
+                                          .map(_stopValue)
+                                          .contains(_perSeatDrop[seat])
+                                      ? _perSeatDrop[seat]
+                                      : safeDrop,
+                                  isExpanded: true,
+                                  decoration: premiumInputDecoration(
+                                    context,
+                                    label: l10n.dropPointLabel,
+                                    prefixIcon: Icons.flag_outlined,
+                                    accent: _primaryColor,
+                                  ),
+                                  items: _sortedRouteStops(_activeRoute)
+                                      .map((s) => DropdownMenuItem(
+                                            value: _stopValue(s),
+                                            child: Text(
+                                              _stopDisplayLabel(s, activeTrip),
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12),
+                                            ),
+                                          ))
+                                      .toList(),
+                                  onChanged: (val) {
+                                    if (val == null) return;
+                                    setState(() => _perSeatDrop[seat] = val);
+                                    _refreshSegmentBookedSeats();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                      ],
+                    ),
+                  ),
               ],
               const SizedBox(height: 16),
 

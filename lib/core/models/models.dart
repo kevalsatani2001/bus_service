@@ -6,3 +6,6 @@ export 'trip.dart';
 export 'route_stop.dart';
 export 'ticket.dart';
 export 'ticket_policy.dart';
+export 'subscription_plan.dart';
+export 'sos_alert.dart';
+export 'platform_notice.dart';

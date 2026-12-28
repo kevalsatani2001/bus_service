@@ -2936,6 +2936,331 @@ class AppL10n {
         'એકાઉન્ટ માત્ર તમારી એજન્સી અથવા એપ ઓનર દ્વારા જ બનાવવામાં આવે છે',
         'खाते केवल आपकी एजेंसी या ऐप ओनर द्वारा बनाए जाते हैं',
       );
+
+  // ---------------------------------------------------------------------------
+  // Subscription Plans & Bus Quota Enforcement
+  // ---------------------------------------------------------------------------
+  String get plansTab => pick('Plans', 'પ્લાન્સ', 'प्लान');
+  String get plansManagement =>
+      pick('Subscription Plans (CRUD)', 'સબ્સ્ક્રિપ્શન પ્લાન્સ (CRUD)', 'सब्सक्रिप्शन प्लान (CRUD)');
+  String get addPlan => pick('Add Plan', 'નવો પ્લાન ઉમેરો', 'नया प्लान जोड़ें');
+  String get editPlan => pick('Edit Plan', 'પ્લાન સુધારો', 'प्लान संपादित करें');
+  String get createPlanTitle =>
+      pick('Create Subscription Plan', 'નવો પ્લાન બનાવો', 'नया प्लान बनाएं');
+  String get editPlanTitle =>
+      pick('Edit Subscription Plan', 'પ્લાન એડિટ કરો', 'प्लान संपादित करें');
+  String get customPlanLabel => pick('Custom Plan', 'કસ્ટમ પ્લાન', 'कस्टम प्लान');
+  String get unlimitedBuses => pick('Unlimited Buses', 'અનલિમિટેડ બસ', 'अनलिमिटेड बसें');
+  String get unlimitedCrew =>
+      pick('Unlimited Drivers & Conductors', 'અનલિમિટેડ ડ્રાઇવર અને કંડક્ટર', 'अनलिमिटेड ड्राइवर व कंडक्टर');
+  String maxBusesCount(int count) => count <= 0
+      ? unlimitedBuses
+      : pick('$count Buses Max', 'મહત્તમ $count બસ', 'अधिकतम $count बसें');
+  String get assignSubscriptionPlanSection =>
+      pick('SUBSCRIPTION & BUS LIMIT', 'સબ્સ્ક્રિપ્શન અને બસ લિમિટ', 'सब्सक्रिप्शन व बस लिमिट');
+  String get changePlanBtn =>
+      pick('Assign / Custom Plan', 'પ્લાન બદલો / Custom', 'प्लान बदलें / Custom');
+  String get noPlansFound =>
+      pick('No plans configured yet.', 'હજુ સુધી કોઈ પ્લાન નથી.', 'अभी तक कोई प्लान नहीं है।');
+  String get planExpiredBadge =>
+      pick('Plan Expired', 'પ્લાન પૂરો થયો', 'प्लान समाप्त');
+  String get busLimitReachedTitle =>
+      pick('Bus Limit Reached', 'બસ લિમિટ પૂરી થઈ', 'बस सीमा पूरी हो गई');
+  String busLimitReachedMsg(int current, int max, String planName) => pick(
+        'Your "$planName" plan allows up to $max buses ($current/$max used). Contact App Owner to upgrade or switch to a Custom Plan.',
+        'તમારા "$planName" પ્લાનમાં મહત્તમ $max બસની લિમિટ છે ($current/$max વપરાઈ ગઈ છે). વધુ બસ ઉમેરવા એપ ઓનર પાસે પ્લાન અપગ્રેડ કે Custom Plan કરાવો.',
+        'आपके "$planName" प्लान में अधिकतम $max बसों की सीमा है ($current/$max उपयोग)। अधिक बसों के लिए ऐप ओनर से प्लान अपग्रेड कराएं।',
+      );
+
+  // ---------------------------------------------------------------------------
+  // Per-Seat Boarding/Drop Overrides & Local Crew Stop Proximity Alerts
+  // ---------------------------------------------------------------------------
+  String get differentStopsPerSeatQuestion => pick(
+        'Different pickup/drop stop per seat?',
+        'દરેક સીટ માટે અલગ પિકઅપ/ડ્રોપ સ્ટોપ છે?',
+        'प्रत्येक सीट के लिए अलग पिकअप/ड्रॉप स्टॉप है?',
+      );
+  String perSeatStopsTitle(String seat) => pick(
+        'Seat $seat Stops',
+        'સીટ $seat ના સ્ટોપ',
+        'सीट $seat के स्टॉप',
+      );
+  String get markPickedBtn => pick('Mark Picked', 'બેસાડ્યા ✓', 'पिकअप ✓');
+  String get pickedLabel => pick('Picked', 'બેઠા', 'पिकअप हुआ');
+  String get markDroppedBtn => pick('Mark Dropped', 'ઉતાર્યા ✓', 'ड्रॉप ✓');
+  String get droppedLabel => pick('Dropped', 'ઉતર્યા', 'ड्रॉप हुआ');
+  String get nextPickupBadge => pick('NEXT PICKUP', 'આગળ પિકઅપ', 'अगला पिकअप');
+  String get nextDropBadge => pick('NEXT DROP', 'આગળ ડ્રોપ', 'अगला ड्रॉप');
+  String get openMemoBtn => pick('Open Memo', 'મેમો ખોલો', 'मेमो खोलें');
+  String get dismissBtn => pick('Dismiss', 'બંધ કરો', 'बंद करें');
+  String get callPassengerTooltip =>
+      pick('Call Passenger', 'યાત્રીને કોલ કરો', 'यात्री को कॉल करें');
+  String pickupAlertTitle(String stopName) => pick(
+        'Next Pickup: $stopName',
+        'આગળ પિકઅપ: $stopName',
+        'अगला पिकअप: $stopName',
+      );
+  String dropAlertTitle(String stopName) => pick(
+        'Next Drop: $stopName',
+        'આગળ ડ્રોપ: $stopName',
+        'अगला ड्रॉप: $stopName',
+      );
+  String pickupAlertSummary(int count, String passengerList) => pick(
+        '$count pending to board • $passengerList',
+        '$count યાત્રી બેસાડવાના બાકી • $passengerList',
+        '$count यात्री बैठाने बाकी • $passengerList',
+      );
+  String dropAlertSummary(int count, String passengerList) => pick(
+        '$count to drop here • $passengerList',
+        '$count યાત્રી અહીં ઉતારવાના છે • $passengerList',
+        '$count यात्री यहाँ उतारने हैं • $passengerList',
+      );
+  String seatAndNameChip(String seat, String name) => pick(
+        'Seat $seat — $name',
+        'સીટ/સોફા $seat — $name',
+        'सीट $seat — $name',
+      );
+  String get previewStopAlertBtn =>
+      pick('Test Stop Alert', 'ટેસ્ટ એલર્ટ', 'टेस्ट अलर्ट');
+
+  // ---------------------------------------------------------------------------
+  // Highway SOS / 24x7 Night Emergency Alerts & Watch Mode
+  // ---------------------------------------------------------------------------
+  String get busLabel => pick('Bus', 'બસ', 'बस');
+  String get routeLabel => pick('Route', 'રૂટ', 'रूट');
+  String get sosAlarmHeader => pick(
+        'URGENT BUS SOS ALERT',
+        'તાત્કાલિક બસ SOS અલાર્મ',
+        'तत्काल बस SOS अलार्म',
+      );
+  String sosNotificationTitle(String bus, String type) => pick(
+        '🚨 SOS: $bus — $type',
+        '🚨 SOS: $bus — $type',
+        '🚨 SOS: $bus — $type',
+      );
+  String sosTypeLabel(String type) => switch (type.toLowerCase()) {
+        'accident' => pick('Highway Accident', 'હાઇવે એક્સિડેન્ટ', 'हाईवे दुर्घटना'),
+        'medical' => pick('Medical Emergency', 'મેડિકલ ઇમરજન્સી', 'मेडिकल इमरजेंसी'),
+        'traffic' => pick('Highway Block / Traffic', 'હાઇવે ટ્રાફિક બ્લોક', 'हाईवे ट्रैफिक ब्लॉक'),
+        _ => pick('Bus Breakdown / Puncture', 'બસ બ્રેકડાઉન / પંચર', 'बस ब्रेकडाउन / पंचर'),
+      };
+  String sosPublicUpdateTitle(String type) => switch (type.toLowerCase()) {
+        'traffic' => pick('Highway Traffic Update', 'હાઇવે ટ્રાફિક અપડેટ', 'हाईवे ट्रैफिक अपडेट'),
+        'medical' => pick('Medical Stop Update', 'મેડિકલ સહાય સ્ટોપ', 'मेडिकल सहायता स्टॉप'),
+        _ => pick('Bus Service Update', 'બસ સર્વિસ અપડેટ', 'बस सेवा अपडेट'),
+      };
+  String sosPublicCalmMessage(String type, int delayMinutes) => switch (type.toLowerCase()) {
+        'traffic' => pick(
+            'Heavy highway traffic ahead. Expected delay ~$delayMinutes min. Crew is monitoring live.',
+            'આગળ હાઇવે પર ટ્રાફિક છે. અંદાજે $delayMinutes મિનિટ મોડું થઈ શકે છે. બસ સ્ટાફ લાઇવ અપડેટ રાખી રહ્યો છે.',
+            'आगे हाईवे पर ट्रैफिक है। लगभग $delayMinutes मिनट देरी हो सकती है। बस स्टाफ अपडेट कर रहा है।',
+          ),
+        'medical' => pick(
+            'Brief halt for passenger medical assistance (~$delayMinutes min delay). Agency team is coordinating.',
+            'યાત્રીની મેડિકલ સહાય માટે બસ રોકાયેલ છે (~$delayMinutes મિનિટ મોડું). એજન્સી ટીમ મદદમાં છે.',
+            'यात्री की मेडिकल सहायता के लिए बस रुकी है (~$delayMinutes मिनट देरी). एजेंसी टीम मदद कर रही है।',
+          ),
+        _ => pick(
+            'Technical assistance underway. Estimated delay ~$delayMinutes min; backup arrangements active if needed.',
+            'ટેકનિકલ સહાય ચાલુ છે. અંદાજે $delayMinutes મિનિટ મોડું થઈ શકે છે; જરૂર પડ્યે બેકઅપ બસની વ્યવસ્થા થઈ રહી છે.',
+            'तकनीकी सहायता जारी है। अनुमानित देरी ~$delayMinutes मिनट; आवश्यकता पड़ने पर बैकअप बस की व्यवस्था की जा रही है।',
+          ),
+      };
+  String get sosButtonLabel => pick('SOS / Help', 'SOS / ઇમરજન્સી', 'SOS / आपातकाल');
+  String get sosSheetTitle => pick(
+        'Highway Emergency SOS',
+        'હાઇવે ઇમરજન્સી SOS',
+        'हाईवे आपातकालीन SOS',
+      );
+  String get sosSheetSubtitle => pick(
+        '1-tap alarm to agency 24x7 with live GPS pin & direct calls',
+        'લાઇવ GPS પિન સાથે એજન્સીને ૧-ટેપ ૨૪x૭ અલાર્મ અને સીધો કોલ',
+        'लाइव GPS पिन के साथ एजेंसी को 1-टैप 24x7 अलार्म और सीधी कॉल',
+      );
+  String sosLocationCaptured(double lat, double lng) => pick(
+        'Live GPS Ready: ${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
+        'લાઇવ GPS તૈયાર: ${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
+        'लाइव GPS तैयार: ${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}',
+      );
+  String get sosLocationPending => pick(
+        'Capturing live GPS coordinates...',
+        'લાઇવ GPS લોકેશન મેળવી રહ્યા છીએ...',
+        'लाइव GPS लोकेशन प्राप्त हो रही है...',
+      );
+  String get sosLocationUnavailable => pick(
+        'GPS unavailable (call agency directly)',
+        'GPS ઉપલબ્ધ નથી (સીધો એજન્સીને કોલ કરો)',
+        'GPS उपलब्ध नहीं (एजेंसी को सीधे कॉल करें)',
+      );
+  String get sosNoteLabel => pick('Quick Note (Optional)', 'ટૂંકી વિગત (વૈકલ્પિક)', 'संक्षिप्त विवरण (वैकल्पिक)');
+  String get sosNoteHint => pick(
+        'e.g. Rear tyre puncture near toll plaza',
+        'દા.ત. ટોલ પ્લાઝા પાસે ટાયર પંચર થયું છે',
+        'जैसे टोल प्लाजा के पास टायर पंचर',
+      );
+  String get sosPresetTyre => pick('Tyre puncture', 'ટાયર પંચર', 'टायर पंचर');
+  String get sosPresetEngine => pick('Engine issue', 'એન્જિન ખામી', 'इंजन समस्या');
+  String get sosPresetTraffic => pick('Highway jam', 'હાઇવે ટ્રાફિક જામ', 'हाईवे जाम');
+  String get sosPresetMedical => pick('Medical help', 'મેડિકલ મદદ', 'मेडिकल मदद');
+  String get sosSendBtn => pick('Send Live SOS Alarm', 'લાઇવ SOS અલાર્મ મોકલો', 'लाइव SOS अलार्म भेजें');
+  String get sosSentTitle => pick(
+        'SOS Alarm Active — Agency Alerted!',
+        'SOS અલાર્મ ચાલુ — એજન્સીને જાણ થઈ ગઈ!',
+        'SOS अलार्म सक्रिय — एजेंसी को अलर्ट भेजा गया!',
+      );
+  String get sosCallNightHelpline => pick(
+        'Call Night / 24x7 Helpline',
+        'રાત્રિ / ૨૪x૭ હેલ્પલાઇન કોલ',
+        'रात्रि / 24x7 हेल्पलाइन कॉल',
+      );
+  String get sosCallBackupHelpline => pick(
+        'Call Backup Helpline',
+        'બેકઅપ હેલ્પલાઇન કોલ',
+        'बैकअप हेल्पलाइन कॉल',
+      );
+  String get sosShareWhatsAppBtn => pick(
+        'WhatsApp Live Pin',
+        'WhatsApp લાઇવ પિન',
+        'WhatsApp लाइव पिन',
+      );
+  String get sosShareSmsBtn => pick(
+        'SMS Pin (Low Net)',
+        'SMS પિન (ઓછું નેટ)',
+        'SMS पिन (कम नेटवर्क)',
+      );
+  String get sosCallPolice112 => pick('Call 112 Police', '૧૧૨ પોલીસ', '112 पुलिस');
+  String get sosCallAmbulance108 => pick('Call 108 Medical', '૧૦૮ એમ્બ્યુલન્સ', '108 एम्बुलेंस');
+  String get sosResolveBtn => pick('Mark Resolved', 'સમસ્યા ઉકેલાઈ', 'समस्या हल हुई');
+  String get sosResolvedSnack => pick(
+        'SOS alert marked resolved.',
+        'SOS અલાર્મ પૂર્ણ/ઉકેલાયેલ જાહેર થયો.',
+        'SOS अलार्म हल किया गया।',
+      );
+  String get sosAcknowledgeBtn => pick('Acknowledge', 'સ્વીકારો', 'स्वीकार करें');
+  String get sosMuteAlarmBtn => pick('Mute Ring', 'અવાજ બંધ', 'आवाज़ बंद');
+  String get sosOpenMapPinBtn => pick('Open Map Pin', 'મેપ પિન ખોલો', 'मैप पिन खोलें');
+  String get sosCallDriverBtn => pick('Call Driver', 'ડ્રાઇવરને કોલ', 'ड्राइवर को कॉल');
+  String get sosActiveBadge => pick('LIVE SOS', 'લાઇવ SOS', 'लाइव SOS');
+  String get sosAcknowledgedBadge => pick('ACKNOWLEDGED', 'સ્વીકારેલ', 'स्वीकृत');
+  String get nightWatchToggleLabel => pick('Night SOS Watch', 'નાઇટ SOS વોચ', 'नाइट SOS वॉच');
+  String get nightWatchOnSnack => pick(
+        'Night SOS Watch ON — high-priority push & red alarm ring active.',
+        'નાઇટ SOS વોચ ચાલુ — ૨૪x૭ લાલ અલાર્મ અને પુશ એલર્ટ સક્રિય.',
+        'नाइट SOS वॉच चालू — 24x7 लाल अलार्म और पुश अलर्ट सक्रिय।',
+      );
+  String get nightWatchOffSnack => pick(
+        'Night SOS Watch turned off.',
+        'નાઇટ SOS વોચ બંધ કરાયું.',
+        'नाइट SOS वॉच बंद किया गया।',
+      );
+  String get nightEmergencySectionTitle => pick(
+        '24x7 NIGHT EMERGENCY & SOS HELPLINE',
+        '૨૪x૭ રાત્રિ ઇમરજન્સી અને SOS હેલ્પલાઇન',
+        '24x7 रात्रि आपातकालीन व SOS हेल्पलाइन',
+      );
+  String get nightEmergencyPhoneLabel => pick(
+        'Night / 24x7 Emergency Phone',
+        'રાત્રિ / ૨૪x૭ ઇમરજન્સી ફોન',
+        'रात्रि / 24x7 आपातकालीन फ़ोन',
+      );
+  String get nightEmergencyPhoneHint => pick(
+        'Owner or night supervisor mobile (fallback: Agency Phone)',
+        'માલિક કે રાત્રિ સુપરવાઇઝર નંબર (ખાલી હોય તો એજન્સી ફોન)',
+        'मालिक या नाइट सुपरवाइजर नंबर (खाली हो तो एजेंसी फ़ोन)',
+      );
+  String get backupHelplinePhoneLabel => pick(
+        'Backup / Garage Helpline (Optional)',
+        'બેકઅપ / ગેરેજ હેલ્પલાઇન (વૈકલ્પિક)',
+        'बैकअप / गैरेज हेल्पलाइन (वैकल्पिक)',
+      );
+  String get nightEmergencyHintBanner => pick(
+        'When your office is closed at night, Crew SOS sends high-priority push alerts, rings Night Watch devices, and opens 1-tap Call + WhatsApp GPS Pin to this number.',
+        'રાત્રે ઓફિસ બંધ હોય ત્યારે ડ્રાઇવર SOS દબાવતાં જ આ નંબર પર સીધો કોલ, WhatsApp GPS પિન, Night Watch રિંગ અને પુશ નોટિફિકેશન જશે.',
+        'रात में ऑफिस बंद होने पर क्रू SOS दबाने से इस नंबर पर सीधी कॉल, WhatsApp GPS पिन, नाइट वॉच रिंग और पुश नोटिफिकेशन जाएगा।',
+      );
+  String get sosLivePinLabel => pick('Live GPS Pin', 'લાઇવ GPS પિન', 'लाइव GPS पिन');
+  String get sosNoAgencyPhoneErr => pick(
+        'Emergency helpline phone not configured in Agency Profile.',
+        'એજન્સી પ્રોફાઇલમાં ઇમરજન્સી ફોન નંબર સેટ નથી.',
+        'एजेंसी प्रोफ़ाइल में आपातकालीन फ़ोन सेट नहीं है।',
+      );
+
+  // ---------------------------------------------------------------------------
+  // Two-Way Owner <-> Agency Notices & Strict Agency Block Lockdown
+  // ---------------------------------------------------------------------------
+  String get noticesTabLabel => pick('Notices', 'સૂચનાઓ', 'सूचनाएं');
+  String get ownerToAgencyTitle => pick(
+        'Send Notice to Agencies',
+        'એજન્સીને સૂચના મોકલો',
+        'एजेंसी को सूचना भेजें',
+      );
+  String get agencyToOwnerTitle => pick(
+        'Contact App Owner / Report Issue',
+        'એપ ઓનરને ફરિયાદ / મુશ્કેલી મોકલો',
+        'ऐप ओनर को समस्या / सहायता भेजें',
+      );
+  String get allAgenciesTarget => pick('All Active Agencies', 'બધી એજન્સીઓ', 'सभी एजेंसियां');
+  String get selectTargetAgencyLabel => pick('Recipient Agency', 'કઈ એજન્સીને મોકલવું છે', 'लक्षित एजेंसी');
+  String get noticeCategoryLabel => pick('Category', 'પ્રકાર', 'श्रेणी');
+  String noticeCategoryText(String cat) => switch (cat) {
+        'billing' => pick('Billing / Plan', 'બિલિંગ / પ્લાન', 'बिलिंग / प्लान'),
+        'maintenance' => pick('Maintenance', 'મેન્ટેનન્સ', 'रखरखाव'),
+        'urgent' => pick('Urgent Alert', 'તાત્કાલિક અલાર્મ', 'तत्काल अलर्ट'),
+        'bug' => pick('Technical / Bug', 'ટેકનિકલ ખામી', 'तकनीकी समस्या'),
+        'support' => pick('Help / Support', 'મદદ / સપોર્ટ', 'सहायता / सपोर्ट'),
+        _ => pick('Announcement', 'જાહેરાત', 'घोषणा'),
+      };
+  String get noticeTitleLabel => pick('Subject / Title', 'વિષય / શીર્ષક', 'विषय / शीर्षक');
+  String get noticeMessageLabel => pick('Message / Details', 'વિગતવાર સંદેશ', 'विस्तृत संदेश');
+  String get sendNoticeBtn => pick('Send Notification', 'નોટિફિકેશન મોકલો', 'सूचना भेजें');
+  String get noticeSentSnack => pick(
+        'Notification sent successfully.',
+        'નોટિફિકેશન સફળતાપૂર્વક મોકલાઈ ગયું.',
+        'सूचना सफलतापूर्वक भेज दी गई।',
+      );
+  String get incomingIssuesTitle => pick(
+        'Agency Support Issues',
+        'એજન્સીઓ તરફથી આવેલી સમસ્યાઓ',
+        'एजेंसियों की समस्याएं व शिकायतें',
+      );
+  String get ownerNoticesTitle => pick(
+        'Notices from App Owner',
+        'એપ ઓનર તરફથી સૂચનાઓ',
+        'ऐप ओनर की सूचनाएं',
+      );
+  String get sentNoticesHistoryTitle => pick(
+        'Sent History',
+        'મોકલેલા મેસેજ',
+        'भेजे गए संदेश',
+      );
+  String get noNoticesYet => pick(
+        'No notices or support messages yet.',
+        'હજી સુધી કોઈ સૂચના કે મેસેજ નથી.',
+        'अभी तक कोई सूचना या संदेश नहीं है।',
+      );
+  String get markReadBtn => pick('Mark Read', 'વાંચેલું ગણો', 'पढ़ा हुआ मानें');
+  String get resolvedBadge => pick('RESOLVED', 'ઉકેલાયેલ', 'हल किया गया');
+  String get resolveIssueBtn => pick('Resolve', 'ઉકેલાયું', 'हल करें');
+  String get agencyBlockedLockTitle => pick(
+        'Agency Account Suspended',
+        'એજન્સી એકાઉન્ટ બ્લોક / સસ્પેન્ડ છે',
+        'एजेंसी खाता अस्थायी रूप से बंद है',
+      );
+  String get agencyBlockedLockBody => pick(
+        'All drivers, conductors, bookings, and live ticket tracking for this agency have been disabled by the Platform Administrator. Access will automatically resume once unblocked.',
+        'એપ ઓનર દ્વારા આ એજન્સી બ્લોક કરવામાં આવી હોવાથી તેના બધા ડ્રાઇવર, કંડક્ટર, બુકિંગ અને ટિકિટ ટ્રેકિંગ બંધ થઈ ગયા છે. ફરીથી અનબ્લોક થતાં જ બધું આપમેળે ચાલુ થઈ જશે.',
+        'ऐप ओनर द्वारा इस एजेंसी को ब्लॉक करने के कारण इसके सभी ड्राइवर, कंडक्टर, बुकिंग और लाइव टिकट ट्रैकिंग बंद कर दिए गए हैं। अनब्लॉक होते ही सब कुछ फिर से चालू हो जाएगा।',
+      );
+  String get ticketAgencySuspendedTitle => pick(
+        'Bus Service Temporarily Paused',
+        'બસ સર્વિસ હાલ બંધ કરવામાં આવી છે',
+        'बस सेवा अस्थायी रूप से बंद है',
+      );
+  String get ticketAgencySuspendedBody => pick(
+        'Live tracking & ticket verification for this agency are currently disabled because the agency is suspended. Please contact your travel agency or support.',
+        'આ ટિકિટની એજન્સી હાલ બ્લોક / સસ્પેન્ડ હોવાથી લાઇવ ટ્રેકિંગ અને ટિકિટ વેરિફિકેશન બંધ છે. કૃપા કરીને તમારી ટ્રાવેલ એજન્સીનો સંપર્ક કરો.',
+        'इस टिकट की एजेंसी वर्तमान में ब्लॉक होने के कारण लाइव ट्रैकिंग और टिकट सत्यापन बंद है। कृपया अपनी ट्रैवल एजेंसी से संपर्क करें।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

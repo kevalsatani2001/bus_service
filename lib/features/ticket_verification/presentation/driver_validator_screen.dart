@@ -121,6 +121,10 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
         if (ticket == null) {
           throw Exception(AppL10n.read(context).invalidTicketError);
         }
+        final tenant = await FirestoreService.instance.getTenant(ticket.tenantId);
+        if (tenant != null && (tenant.status == 'blocked' || !tenant.isActive)) {
+          throw Exception(AppL10n.read(context).ticketAgencySuspendedTitle);
+        }
         passengerName = ticket.passengerName;
         seatNumber = ticket.seatNumber;
         ticketTripId = ticket.tripId;

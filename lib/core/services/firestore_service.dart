@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -253,6 +254,7 @@ class FirestoreService {
   static List<BusRoute> _localRoutes = [];
   static List<Ticket> _localTickets = [];
   static List<TicketModificationRequest> _localTicketRequests = [];
+  static List<SubscriptionPlan> _localPlans = [];
   static bool _localDbInitialized = false;
 
   Future<void> _ensureLocalDbInitialized() async {
@@ -284,6 +286,7 @@ class FirestoreService {
       ];
       _localTickets = [];
       _localTicketRequests = [];
+      _localPlans = List.from(SubscriptionPlan.defaultPlans);
       _localDbInitialized = true;
       return;
     }
@@ -389,6 +392,17 @@ class FirestoreService {
         });
       }
 
+      final plansJson = prefs.getString('local_plans');
+      if (plansJson != null) {
+        final List<dynamic> list = jsonDecode(plansJson);
+        _localPlans = list
+            .map((item) =>
+                SubscriptionPlan.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+      } else {
+        _localPlans = List.from(SubscriptionPlan.defaultPlans);
+      }
+
       _localDbInitialized = true;
     } catch (_) {
       if (_localTenants.isEmpty) {
@@ -426,11 +440,26 @@ class FirestoreService {
           SeedDataService.suratRirampurRoute,
         ];
       }
+      if (_localPlans.isEmpty) {
+        _localPlans = List.from(SubscriptionPlan.defaultPlans);
+      }
       _localDbInitialized = true;
     }
   }
 
+  Future<void> _saveLocalPlans() async {
+    if (_isTesting) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'local_plans',
+        jsonEncode(_localPlans.map((p) => p.toJson()).toList()),
+      );
+    } catch (_) {}
+  }
+
   Future<void> _saveLocalTenants() async {
+    if (_isTesting) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('local_tenants', jsonEncode(_localTenants.map((t) => t.toJson()).toList()));
@@ -563,6 +592,28 @@ class FirestoreService {
 
   Future<void> addBus(Bus bus) async {
     await _ensureLocalDbInitialized();
+    final isExisting = _localBuses.any((b) => b.id == bus.id);
+    if (!isExisting) {
+      final tenant =
+          _localTenants.where((t) => t.id == bus.tenantId).firstOrNull ??
+              await getTenant(bus.tenantId);
+      if (tenant != null) {
+        if (tenant.isPlanExpired) {
+          throw Exception(
+            'Subscription plan expired (${tenant.planName.isNotEmpty ? tenant.planName : "Agency"}). Please contact App Owner to renew.',
+          );
+        }
+        if (tenant.hasBusLimit) {
+          final existingCount =
+              _localBuses.where((b) => b.tenantId == bus.tenantId).length;
+          if (existingCount >= tenant.maxBuses) {
+            throw Exception(
+              'Bus limit reached ($existingCount/${tenant.maxBuses} buses on ${tenant.planName.isNotEmpty ? tenant.planName : "current"} plan). Upgrade plan with App Owner to add more buses.',
+            );
+          }
+        }
+      }
+    }
     _localBuses.removeWhere((b) => b.id == bus.id);
     _localBuses.add(bus);
     await _saveLocalBuses();
@@ -1194,7 +1245,11 @@ class FirestoreService {
     }
 
     if (knownTicket != null) {
-      final updated = knownTicket.copyWith(isScanned: true);
+      final allSeats = knownTicket.seatList;
+      final updated = knownTicket.copyWith(
+        isScanned: true,
+        pickedSeats: allSeats.isNotEmpty ? allSeats : knownTicket.pickedSeats,
+      );
       if (idx != -1) {
         _localTickets[idx] = updated;
       } else {
@@ -1210,7 +1265,64 @@ class FirestoreService {
     }
     final db = _db;
     if (db != null) {
-      await db.collection('tickets').doc(ticketId).update({'isScanned': true});
+      await db.collection('tickets').doc(ticketId).update({
+        'isScanned': true,
+        if (knownTicket != null && knownTicket.seatList.isNotEmpty)
+          'pickedSeats': knownTicket.seatList,
+      });
+    }
+  }
+
+  /// Marks or unmarks an individual seat on a multi-seat ticket as picked up
+  /// by Driver/Conductor in the Trip Memo; sets `isScanned = true` once all
+  /// seats on the ticket are picked up.
+  Future<void> markSeatPicked(
+    String ticketId,
+    String seat, {
+    bool picked = true,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final trimmedSeat = seat.trim();
+    if (trimmedSeat.isEmpty) return;
+
+    final ticket = await getTicket(ticketId);
+    if (ticket == null) return;
+
+    final updatedSeats = Set<String>.from(ticket.pickedSeats);
+    if (ticket.isScanned && updatedSeats.isEmpty) {
+      updatedSeats.addAll(ticket.seatList);
+    }
+    if (picked) {
+      updatedSeats.add(trimmedSeat);
+    } else {
+      updatedSeats.remove(trimmedSeat);
+    }
+    final orderedPicked = ticket.seatList.where(updatedSeats.contains).toList();
+    for (final s in updatedSeats) {
+      if (!orderedPicked.contains(s)) orderedPicked.add(s);
+    }
+    final fullyPicked =
+        ticket.seatList.isNotEmpty && ticket.seatList.every(orderedPicked.contains);
+
+    final updated = ticket.copyWith(
+      pickedSeats: orderedPicked,
+      isScanned: fullyPicked,
+    );
+    final idx = _localTickets.indexWhere((t) => t.id == ticketId);
+    if (idx != -1) {
+      _localTickets[idx] = updated;
+    } else {
+      _localTickets.add(updated);
+    }
+    _patchTicketIntoCaches(updated);
+    await _saveLocalTickets();
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('tickets').doc(ticketId).update({
+        'pickedSeats': orderedPicked,
+        'isScanned': fullyPicked,
+      });
     }
   }
 
@@ -1526,8 +1638,21 @@ class FirestoreService {
     if (cleanedSeats.isEmpty) {
       throw StateError('At least one seat must be selected');
     }
-    final currentlyBooked =
-        await getBookedSeats(ticket.tripId, forceRefresh: true);
+    final effectiveBoarding = newBoardingPoint ?? ticket.boardingPoint;
+    final effectiveDrop = newDropPoint ?? ticket.dropPoint;
+    final trip = _localTrips.where((t) => t.id == ticket.tripId).firstOrNull;
+    final route = trip == null
+        ? null
+        : (_localRoutes.where((r) => r.id == trip.routeId).firstOrNull ??
+            await getRoute(trip.routeId));
+    final currentlyBooked = await getBookedSeats(
+      ticket.tripId,
+      tenantId: ticket.tenantId,
+      route: route,
+      boardingPoint: effectiveBoarding,
+      dropPoint: effectiveDrop,
+      forceRefresh: true,
+    );
     final ownSeats = ticket.seatList.toSet();
     final conflict = cleanedSeats
         .where((s) => currentlyBooked.contains(s) && !ownSeats.contains(s))
@@ -1593,8 +1718,19 @@ class FirestoreService {
     if (cleanedSeats.isEmpty) {
       throw StateError('At least one seat must be selected');
     }
-    final currentlyBooked =
-        await getBookedSeats(newTripId, forceRefresh: true);
+    final trip = _localTrips.where((t) => t.id == newTripId).firstOrNull;
+    final route = trip == null
+        ? null
+        : (_localRoutes.where((r) => r.id == trip.routeId).firstOrNull ??
+            await getRoute(trip.routeId));
+    final currentlyBooked = await getBookedSeats(
+      newTripId,
+      tenantId: ticket.tenantId,
+      route: route,
+      boardingPoint: newBoardingPoint ?? ticket.boardingPoint,
+      dropPoint: newDropPoint ?? ticket.dropPoint,
+      forceRefresh: true,
+    );
     final ownSeats = newTripId == ticket.tripId ? ticket.seatList.toSet() : <String>{};
     final conflict = cleanedSeats
         .where((s) => currentlyBooked.contains(s) && !ownSeats.contains(s))
@@ -1816,11 +1952,114 @@ class FirestoreService {
         .toList();
   }
 
+  /// Resolves a passenger stop label (`name`, `nameGuj`, or phonetic key) to its
+  /// ordered index on [route], returning `null` if [route] or label cannot match.
+  static int? resolveStopOrderIndex(BusRoute? route, String? stopLabel) {
+    if (route == null || route.stops.isEmpty || stopLabel == null) return null;
+    final clean = stopLabel.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    for (final s in route.stops) {
+      if (s.name.trim().toLowerCase() == clean ||
+          s.nameGuj.trim().toLowerCase() == clean) {
+        return s.orderIndex;
+      }
+    }
+    final targetKey = RouteDiscoveryService.phoneticKey(clean);
+    if (targetKey.isEmpty) return null;
+    for (final s in route.stops) {
+      if (RouteDiscoveryService.phoneticKey(s.name) == targetKey ||
+          RouteDiscoveryService.phoneticKey(s.nameGuj) == targetKey) {
+        return s.orderIndex;
+      }
+    }
+    return null;
+  }
+
+  /// Segment-aware seat conflict engine:
+  /// If Ticket A occupies seat `L3` from Surat (0) -> Vadodara (5), then `L3`
+  /// is free for Vadodara (5) -> Rajkot (10) (`[0, 5)` and `[5, 10)` do not overlap).
+  /// Falls back to blocking the seat whenever [route] or stops are unspecified.
+  static List<String> computeBookedSeatsForSegment({
+    required List<Ticket> tickets,
+    BusRoute? route,
+    String? boardingPoint,
+    String? dropPoint,
+    Map<String, String>? seatBoardings,
+    Map<String, String>? seatDrops,
+  }) {
+    final activeTickets = tickets.where((t) => !t.isCancelled).toList();
+    if (route == null ||
+        route.stops.isEmpty ||
+        (boardingPoint == null && (seatBoardings == null || seatBoardings.isEmpty)) ||
+        (dropPoint == null && (seatDrops == null || seatDrops.isEmpty))) {
+      return activeTickets.expand((t) => _expandSeatTokens(t.seatNumber)).toList();
+    }
+
+    final baseReqB = resolveStopOrderIndex(route, boardingPoint);
+    final baseReqD = resolveStopOrderIndex(route, dropPoint);
+    final booked = <String>[];
+
+    for (final t in activeTickets) {
+      for (final seat in _expandSeatTokens(t.seatNumber)) {
+        final reqB = seatBoardings?[seat] != null
+            ? resolveStopOrderIndex(route, seatBoardings![seat])
+            : baseReqB;
+        final reqD = seatDrops?[seat] != null
+            ? resolveStopOrderIndex(route, seatDrops![seat])
+            : baseReqD;
+        final tb = resolveStopOrderIndex(route, t.boardingForSeat(seat));
+        final td = resolveStopOrderIndex(route, t.dropForSeat(seat));
+
+        if (reqB == null ||
+            reqD == null ||
+            tb == null ||
+            td == null ||
+            reqB >= reqD ||
+            tb >= td) {
+          booked.add(seat);
+          continue;
+        }
+        // Half-open interval overlap: [tb, td) intersects [reqB, reqD)
+        if (tb < reqD && reqB < td) {
+          booked.add(seat);
+        }
+      }
+    }
+    return booked;
+  }
+
   Future<List<String>> getBookedSeats(
     String tripId, {
     String? tenantId,
+    BusRoute? route,
+    String? boardingPoint,
+    String? dropPoint,
+    Map<String, String>? seatBoardings,
+    Map<String, String>? seatDrops,
     bool forceRefresh = false,
-  }) {
+  }) async {
+    final hasSegmentFilter = route != null &&
+        boardingPoint != null &&
+        boardingPoint.isNotEmpty &&
+        dropPoint != null &&
+        dropPoint.isNotEmpty;
+
+    if (hasSegmentFilter) {
+      final tripTickets = await getTicketsForTrip(
+        tripId,
+        tenantId: tenantId,
+        forceRefresh: forceRefresh,
+      );
+      return computeBookedSeatsForSegment(
+        tickets: tripTickets,
+        route: route,
+        boardingPoint: boardingPoint,
+        dropPoint: dropPoint,
+        seatBoardings: seatBoardings,
+        seatDrops: seatDrops,
+      );
+    }
+
     if (!forceRefresh) {
       final tripTicketsEntry = _ttlCache['tripTickets:$tripId'];
       if (tripTicketsEntry != null &&
@@ -1831,7 +2070,7 @@ class FirestoreService {
             .where((t) => !t.isCancelled)
             .expand((t) => _expandSeatTokens(t.seatNumber))
             .toList();
-        return Future.value(derived);
+        return derived;
       }
     }
     return _cachedFetch<List<String>>(
@@ -2080,6 +2319,149 @@ class FirestoreService {
     }
   }
 
+  Future<void> updateTenantPlan(
+    String tenantId, {
+    required String planId,
+    required String planName,
+    required int maxBuses,
+    required int planPriceInr,
+    DateTime? planExpiresAt,
+    bool clearPlanExpiresAt = false,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final idx = _localTenants.indexWhere((t) => t.id == tenantId);
+    if (idx != -1) {
+      final updated = _localTenants[idx].copyWith(
+        planId: planId,
+        planName: planName,
+        maxBuses: maxBuses,
+        planPriceInr: planPriceInr,
+        planExpiresAt: planExpiresAt,
+        clearPlanExpiresAt: clearPlanExpiresAt,
+      );
+      _localTenants[idx] = updated;
+      _ttlCache['tenant:$tenantId'] =
+          _CacheEntry<Tenant>(updated, DateTime.now().add(_staticDataTtl));
+      await _saveLocalTenants();
+    } else {
+      _ttlCache.remove('tenant:$tenantId');
+      _persistentExpiries.remove('tenant:$tenantId');
+    }
+    _patchListCache<Tenant>('tenants:all', (list) {
+      final tIdx = list.indexWhere((t) => t.id == tenantId);
+      if (tIdx != -1) {
+        list[tIdx] = list[tIdx].copyWith(
+          planId: planId,
+          planName: planName,
+          maxBuses: maxBuses,
+          planPriceInr: planPriceInr,
+          planExpiresAt: planExpiresAt,
+          clearPlanExpiresAt: clearPlanExpiresAt,
+        );
+      }
+      return list;
+    });
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.collection('agencies').doc(tenantId).update({
+          'planId': planId,
+          'planName': planName,
+          'maxBuses': maxBuses,
+          'planPriceInr': planPriceInr,
+          if (clearPlanExpiresAt)
+            'planExpiresAt': FieldValue.delete()
+          else if (planExpiresAt != null)
+            'planExpiresAt': planExpiresAt.toIso8601String(),
+        });
+      } catch (e) {
+        print("FIRESTORE ERROR in updateTenantPlan: $e");
+      }
+    }
+  }
+
+  // ── Subscription Plans CRUD (Owner Admin) ──────────────────────────
+
+  static List<SubscriptionPlan> _sortPlans(List<SubscriptionPlan> list) {
+    final sorted = List<SubscriptionPlan>.from(list);
+    sorted.sort((a, b) {
+      final cmp = a.sortOrder.compareTo(b.sortOrder);
+      return cmp != 0 ? cmp : a.monthlyPriceInr.compareTo(b.monthlyPriceInr);
+    });
+    return sorted;
+  }
+
+  Future<List<SubscriptionPlan>> getSubscriptionPlans({bool forceRefresh = false}) {
+    return _cachedFetch<List<SubscriptionPlan>>(
+      key: 'plans:all',
+      ttl: _staticDataTtl,
+      forceRefresh: forceRefresh,
+      loader: () async {
+        await _ensureLocalDbInitialized();
+        if (!forceRefresh && _isPersistentFresh('plans:all')) {
+          metrics.cacheHits++;
+          return _sortPlans(_localPlans);
+        }
+        final db = _db;
+        if (db != null) {
+          try {
+            metrics.networkQueries++;
+            final snap = await db.collection('plans').limit(100).get();
+            final list = snap.docs
+                .map((d) => SubscriptionPlan.fromJson({...d.data(), 'id': d.id}))
+                .toList();
+            if (list.isNotEmpty) {
+              _localPlans = _sortPlans(list);
+              await _saveLocalPlans();
+              await _markPersistentFresh('plans:all', _persistentStaticTtl);
+              return _localPlans;
+            }
+          } catch (_) {}
+        }
+        return _sortPlans(_localPlans);
+      },
+    );
+  }
+
+  Future<void> saveSubscriptionPlan(SubscriptionPlan plan) async {
+    await _ensureLocalDbInitialized();
+    _localPlans.removeWhere((p) => p.id == plan.id);
+    _localPlans.add(plan);
+    _localPlans = _sortPlans(_localPlans);
+    await _saveLocalPlans();
+    _patchListCache<SubscriptionPlan>('plans:all', (list) {
+      list.removeWhere((p) => p.id == plan.id);
+      list.add(plan);
+      return _sortPlans(list);
+    });
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.collection('plans').doc(plan.id).set(plan.toJson());
+      } catch (e) {
+        print("FIRESTORE ERROR in saveSubscriptionPlan: $e");
+      }
+    }
+  }
+
+  Future<void> deleteSubscriptionPlan(String planId) async {
+    await _ensureLocalDbInitialized();
+    _localPlans.removeWhere((p) => p.id == planId);
+    await _saveLocalPlans();
+    _patchListCache<SubscriptionPlan>('plans:all', (list) {
+      list.removeWhere((p) => p.id == planId);
+      return list;
+    });
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.collection('plans').doc(planId).delete();
+      } catch (e) {
+        print("FIRESTORE ERROR in deleteSubscriptionPlan: $e");
+      }
+    }
+  }
+
   Future<void> deleteTenant(String tenantId) async {
     await _ensureLocalDbInitialized();
     _localTenants.removeWhere((t) => t.id == tenantId);
@@ -2139,6 +2521,16 @@ class FirestoreService {
         await db.collection('agencies').doc(tenantId).update({
           'status': status,
           'isActive': status == 'approved',
+        });
+      } catch (_) {}
+    }
+
+    if (!_isTesting) {
+      try {
+        await FirebaseDatabase.instance.ref('tenantStatus/$tenantId').set({
+          'status': status,
+          'isActive': status == 'approved',
+          'updatedAt': DateTime.now().toIso8601String(),
         });
       } catch (_) {}
     }

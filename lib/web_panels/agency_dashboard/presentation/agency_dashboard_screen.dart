@@ -9,9 +9,13 @@ import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
+import 'package:bus_service/core/services/notice_service.dart';
+import 'package:bus_service/core/services/sos_service.dart';
+import 'package:bus_service/core/widgets/notices_panel.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/premium_form_dialog.dart';
@@ -50,6 +54,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   final _profileOwnerCtrl = TextEditingController();
   final _profileEmailCtrl = TextEditingController();
   final _profilePhoneCtrl = TextEditingController();
+  final _profileNightPhoneCtrl = TextEditingController();
+  final _profileBackupPhoneCtrl = TextEditingController();
   final _profileLicenseCtrl = TextEditingController();
   final _profileLogoUrlCtrl = TextEditingController();
   final _policy24PlusCtrl = TextEditingController();
@@ -86,6 +92,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         {'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
         {'title': l10n.navTripMemoBookings, 'icon': Icons.fact_check_outlined},
         {'title': l10n.driversTab, 'icon': Icons.people_outline},
+        {'title': l10n.noticesTabLabel, 'icon': Icons.campaign_outlined},
         {'title': l10n.navAgencyProfile, 'icon': Icons.settings_outlined},
       ];
 
@@ -101,6 +108,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _profileOwnerCtrl.dispose();
     _profileEmailCtrl.dispose();
     _profilePhoneCtrl.dispose();
+    _profileNightPhoneCtrl.dispose();
+    _profileBackupPhoneCtrl.dispose();
     _profileLicenseCtrl.dispose();
     _profileLogoUrlCtrl.dispose();
     _policy24PlusCtrl.dispose();
@@ -162,6 +171,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _profileOwnerCtrl.text = _agencyTenant!.ownerName ?? '';
     _profileEmailCtrl.text = _agencyTenant!.email ?? '';
     _profilePhoneCtrl.text = _agencyTenant!.phone ?? '';
+    _profileNightPhoneCtrl.text = _agencyTenant!.nightEmergencyPhone ?? '';
+    _profileBackupPhoneCtrl.text = _agencyTenant!.backupHelplinePhone ?? '';
     _profileLicenseCtrl.text = _agencyTenant!.businessLicenseNo ?? '';
     _profileLogoUrlCtrl.text = _agencyTenant!.logoUrl ?? '';
     _profileColorHex = _agencyTenant!.themeColorHex;
@@ -193,6 +204,115 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     context.go('/');
   }
 
+  Widget _buildNoticesBell({bool onDarkSurface = false}) {
+    return ValueListenableBuilder<int>(
+      valueListenable: NoticeService.instance.unreadCountNotifier,
+      builder: (context, unread, _) {
+        return IconButton(
+          tooltip: context.l10n.noticesTabLabel,
+          onPressed: () => setState(() => _activeTabIndex = 8),
+          icon: Badge(
+            isLabelVisible: unread > 0,
+            label: Text('$unread'),
+            child: Icon(
+              Icons.notifications_none_rounded,
+              color: onDarkSurface ? Colors.white : AppDesign.inkOf(context),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildNightWatchToggle({
+    bool onDarkSurface = false,
+    bool compact = false,
+  }) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: SosService.instance.nightWatchEnabledNotifier,
+      builder: (context, enabled, _) {
+        final l10n = AppL10n.of(context);
+        AuthUserSession? session;
+        try {
+          session = context.read<AuthBloc>().state.session;
+        } catch (_) {}
+        final activeColor = const Color(0xFFDC2626);
+        return Tooltip(
+          message: l10n.nightWatchToggleLabel,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: session == null
+                ? null
+                : () async {
+                    final activeSession = session!;
+                    final next = !enabled;
+                    await SosService.instance.setNightWatchEnabled(
+                      activeSession,
+                      enabled: next,
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            next ? l10n.nightWatchOnSnack : l10n.nightWatchOffSnack,
+                          ),
+                          backgroundColor: next ? activeColor : null,
+                        ),
+                      );
+                    }
+                  },
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 8 : 11,
+                vertical: 6,
+              ),
+              decoration: BoxDecoration(
+                color: enabled
+                    ? activeColor.withValues(alpha: onDarkSurface ? 0.35 : 0.14)
+                    : (onDarkSurface
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : AppDesign.surfaceSubtleOf(context)),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: enabled
+                      ? activeColor
+                      : (onDarkSurface
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : AppDesign.borderOf(context)),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    enabled ? Icons.notifications_active_rounded : Icons.nights_stay_outlined,
+                    size: 15,
+                    color: enabled
+                        ? (onDarkSurface ? Colors.white : activeColor)
+                        : (onDarkSurface ? Colors.white70 : AppDesign.inkMutedOf(context)),
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.nightWatchToggleLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: enabled
+                            ? (onDarkSurface ? Colors.white : activeColor)
+                            : (onDarkSurface ? Colors.white70 : AppDesign.inkOf(context)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -216,6 +336,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               foregroundColor: Colors.white,
               elevation: 0,
               actions: [
+                _buildNoticesBell(onDarkSurface: true),
+                _buildNightWatchToggle(onDarkSurface: true, compact: true),
                 const LanguageSwitchButton(onDarkSurface: true, compact: true),
                 const ThemeModeButton(onDarkSurface: true, compact: true),
                 IconButton(
@@ -286,6 +408,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   Widget _buildDesktopHeader() {
     final l10n = context.l10n;
     final navItems = _navItems(l10n);
+    final compactControls = MediaQuery.sizeOf(context).width < 1240;
     String userName = l10n.agencyUserFallback;
     try {
       final name = context.watch<AuthBloc>().state.userName;
@@ -303,6 +426,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               children: [
                 Text(
                   navItems[_activeTabIndex]['title'] as String,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.w800,
@@ -313,31 +437,38 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 const SizedBox(height: 2),
                 Text(
                   l10n.agencyWelcomeSummary,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, color: AppDesign.inkMutedOf(context)),
                 ),
               ],
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const LanguageSwitchButton(),
-              const SizedBox(width: 8),
-              const ThemeModeButton(),
-              const SizedBox(width: 10),
-              AppDesign.statusBadge(
-                label: userName,
-                color: _primaryColor,
-                icon: Icons.verified_user_outlined,
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                icon: const Icon(Icons.refresh),
-                onPressed: () => _loadData(forceRefresh: true),
-                tooltip: l10n.refresh,
-              ),
-              IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: l10n.logout),
-            ],
+          const SizedBox(width: 12),
+          Flexible(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                _buildNoticesBell(),
+                _buildNightWatchToggle(compact: compactControls),
+                LanguageSwitchButton(compact: compactControls),
+                ThemeModeButton(compact: compactControls),
+                if (!compactControls)
+                  AppDesign.statusBadge(
+                    label: userName,
+                    color: _primaryColor,
+                    icon: Icons.verified_user_outlined,
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => _loadData(forceRefresh: true),
+                  tooltip: l10n.refresh,
+                ),
+                IconButton(icon: const Icon(Icons.logout), onPressed: _logout, tooltip: l10n.logout),
+              ],
+            ),
           ),
         ],
       ),
@@ -545,6 +676,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       case 7:
         return _buildDriversTab();
       case 8:
+        return PlatformNoticesPanel(
+          isAdminMode: false,
+          accentColor: _primaryColor,
+          currentTenantId: _tenantId,
+          currentAgencyName: _agencyTenant?.name ?? '',
+        );
+      case 9:
         return _buildProfileTab();
       default:
         return const SizedBox.shrink();
@@ -604,6 +742,20 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       AppDesign.statusBadge(label: l10n.totalCoachesBadge(_buses.length), color: _primaryColor),
                       AppDesign.statusBadge(label: l10n.sleeperCountBadge(sleeperCount), color: AppDesign.inkMutedOf(context)),
                       AppDesign.statusBadge(label: l10n.seaterCountBadge(seaterCount), color: AppDesign.inkMutedOf(context)),
+                      if (_agencyTenant != null &&
+                          (_agencyTenant!.planName.isNotEmpty ||
+                              _agencyTenant!.hasBusLimit ||
+                              _agencyTenant!.isPlanExpired))
+                        AppDesign.statusBadge(
+                          label: _agencyTenant!.isPlanExpired
+                              ? l10n.planExpiredBadge
+                              : '${_agencyTenant!.planName.isNotEmpty ? _agencyTenant!.planName : l10n.customPlanLabel}: ${_buses.length}/${_agencyTenant!.hasBusLimit ? _agencyTenant!.maxBuses : "∞"}',
+                          color: (_agencyTenant!.isPlanExpired ||
+                                  (_agencyTenant!.hasBusLimit &&
+                                      _buses.length >= _agencyTenant!.maxBuses))
+                              ? Colors.redAccent
+                              : Colors.teal,
+                        ),
                     ],
                   ),
                 ],
@@ -1862,6 +2014,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         ownerName: _profileOwnerCtrl.text.trim(),
         email: _profileEmailCtrl.text.trim(),
         phone: _profilePhoneCtrl.text.trim(),
+        nightEmergencyPhone: _profileNightPhoneCtrl.text.trim(),
+        backupHelplinePhone: _profileBackupPhoneCtrl.text.trim(),
         businessLicenseNo: _profileLicenseCtrl.text.trim(),
         logoUrl: _profileLogoUrlCtrl.text.trim().isEmpty
             ? null
@@ -1925,6 +2079,27 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         label: l10n.emailLabel,
         prefixIcon: Icons.email_outlined,
         accent: _primaryColor,
+      ),
+    );
+    final nightPhoneField = TextField(
+      controller: _profileNightPhoneCtrl,
+      keyboardType: TextInputType.phone,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.nightEmergencyPhoneLabel,
+        hint: l10n.nightEmergencyPhoneHint,
+        prefixIcon: Icons.sos_rounded,
+        accent: const Color(0xFFDC2626),
+      ),
+    );
+    final backupPhoneField = TextField(
+      controller: _profileBackupPhoneCtrl,
+      keyboardType: TextInputType.phone,
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.backupHelplinePhoneLabel,
+        prefixIcon: Icons.support_agent_rounded,
+        accent: const Color(0xFFDC2626),
       ),
     );
     final licenseField = TextField(
@@ -2006,6 +2181,62 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     licenseField,
                     const SizedBox(height: 12),
                     logoField,
+                  ],
+                  const SizedBox(height: 18),
+                  Text(
+                    l10n.nightEmergencySectionTitle,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                      color: Color(0xFFDC2626),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDC2626).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFDC2626).withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.nights_stay_rounded,
+                          size: 16,
+                          color: Color(0xFFDC2626),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.nightEmergencyHintBanner,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: AppDesign.inkOf(context),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (isPairedFields)
+                    Row(
+                      children: [
+                        Expanded(child: nightPhoneField),
+                        const SizedBox(width: 14),
+                        Expanded(child: backupPhoneField),
+                      ],
+                    )
+                  else ...[
+                    nightPhoneField,
+                    const SizedBox(height: 12),
+                    backupPhoneField,
                   ],
                   const SizedBox(height: 18),
                   Text(
@@ -2531,6 +2762,31 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   void _showAddBusDialog({Bus? initialBus}) {
     final isEdit = initialBus != null;
+    final tenant = _agencyTenant;
+    if (!isEdit && tenant != null) {
+      if (tenant.isPlanExpired || (tenant.hasBusLimit && _buses.length >= tenant.maxBuses)) {
+        final l10n = context.l10n;
+        final planTitle = tenant.planName.isNotEmpty ? tenant.planName : l10n.customPlanLabel;
+        showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(tenant.isPlanExpired ? l10n.planExpiredBadge : l10n.busLimitReachedTitle),
+            content: Text(
+              tenant.isPlanExpired
+                  ? l10n.planExpiredBadge
+                  : l10n.busLimitReachedMsg(_buses.length, tenant.maxBuses, planTitle),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.gotItOk),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    }
     final numberCtrl = TextEditingController(text: initialBus?.busNumber ?? '');
     final seatsCtrl = TextEditingController(text: '${initialBus?.totalSeats ?? 36}');
     var exteriorPhotoUrl = initialBus?.exteriorPhotoUrl ?? '';

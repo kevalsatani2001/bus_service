@@ -31,7 +31,75 @@
           "lastUpdated": {
             ".validate": "newData.isString() && newData.val().length <= 40"
           }
+        },
+        "emergency": {
+          ".validate": "newData.hasChildren(['active', 'type', 'updatedAt'])",
+          "active": {
+            ".validate": "newData.isBoolean()"
+          },
+          "type": {
+            ".validate": "newData.isString() && (newData.val() == 'breakdown' || newData.val() == 'accident' || newData.val() == 'medical' || newData.val() == 'traffic')"
+          },
+          "delayMinutes": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1440"
+          },
+          "message": {
+            ".validate": "newData.isString() && newData.val().length <= 200"
+          },
+          "updatedAt": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          }
         }
+      }
+    },
+    "sosAlerts": {
+      "$tenantId": {
+        ".read": "auth != null",
+        "$tripId": {
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren(['tripId', 'tenantId', 'type', 'status', 'createdAt']) && newData.child('tenantId').val() == $tenantId && newData.child('tripId').val() == $tripId",
+          "type": {
+            ".validate": "newData.isString() && (newData.val() == 'breakdown' || newData.val() == 'accident' || newData.val() == 'medical' || newData.val() == 'traffic')"
+          },
+          "status": {
+            ".validate": "newData.isString() && (newData.val() == 'active' || newData.val() == 'acknowledged' || newData.val() == 'resolved')"
+          },
+          "note": {
+            ".validate": "newData.isString() && newData.val().length <= 300"
+          },
+          "delayMinutes": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1440"
+          },
+          "latitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+          },
+          "longitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+          }
+        }
+      }
+    },
+    "tenantStatus": {
+      "$tenantId": {
+        ".read": true,
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['status', 'isActive', 'updatedAt'])",
+        "status": {
+          ".validate": "newData.isString() && (newData.val() == 'pending' || newData.val() == 'approved' || newData.val() == 'blocked')"
+        },
+        "isActive": {
+          ".validate": "newData.isBoolean()"
+        },
+        "updatedAt": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        }
+      }
+    },
+    "noticePing": {
+      "$scope": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['latestId', 'updatedAt'])"
       }
     }
   }

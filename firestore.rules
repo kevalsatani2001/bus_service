@@ -29,7 +29,12 @@ service cloud.firestore {
     function isActiveAgency(tenantId) {
       let agencyPath = /databases/$(database)/documents/agencies/$(tenantId);
       return exists(agencyPath)
+        && get(agencyPath).data.status != 'blocked'
         && (get(agencyPath).data.isActive == true || get(agencyPath).data.status == 'approved');
+    }
+
+    function isActiveTenantMember(tenantId) {
+      return isTenantMember(tenantId) && isActiveAgency(tenantId);
     }
 
     function isAgentFor(tenantId) {
@@ -50,25 +55,29 @@ service cloud.firestore {
       return hasStaffProfile() && callerStaff().tenantId == tenantId;
     }
 
-    // Public single-document lookup for live bus tracking (blocks listing all tickets)
+    // Public single-document lookup for live bus tracking (blocks listing all tickets & blocked agency ops)
     match /tickets/{ticketId} {
       allow get: if true;
       allow list: if isAdmin()
-        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+        || (hasStaffProfile()
+            && resource.data.tenantId == callerStaff().tenantId
+            && isActiveAgency(callerStaff().tenantId));
       allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
       allow update: if isAdmin()
         || (isAgentFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId)
         || (isCrewFor(resource.data.tenantId)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isScanned']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isScanned', 'pickedSeats']));
     }
 
-    // Trip details: public single-document read for tracking; writes scoped by role & tenant
+    // Trip details: public single-document read for tracking; writes scoped by role & active tenant
     match /trips/{tripId} {
       allow get: if true;
       allow list: if isAdmin()
-        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+        || (hasStaffProfile()
+            && resource.data.tenantId == callerStaff().tenantId
+            && isActiveAgency(callerStaff().tenantId));
       allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
       allow update: if isAdmin()
@@ -107,8 +116,23 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (isAgentFor(agencyId)
             && !request.resource.data.diff(resource.data).affectedKeys()
-                .hasAny(['status', 'isActive', 'id']));
+                .hasAny([
+                  'status',
+                  'isActive',
+                  'id',
+                  'planId',
+                  'planName',
+                  'maxBuses',
+                  'planPriceInr',
+                  'planExpiresAt'
+                ]));
       allow delete: if isSuperAdmin();
+    }
+
+    // Subscription plans: signed-in users can read; ONLY App Owner (admin) can CRUD
+    match /plans/{planId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     // Staff profiles: zero public signup; never store plaintext PINs.
@@ -119,9 +143,11 @@ service cloud.firestore {
       allow get: if isSignedIn()
         && (request.auth.uid == staffId
             || isAdmin()
-            || isTenantMember(resource.data.tenantId));
+            || isActiveTenantMember(resource.data.tenantId));
       allow list: if isAdmin()
-        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+        || (hasStaffProfile()
+            && resource.data.tenantId == callerStaff().tenantId
+            && isActiveAgency(callerStaff().tenantId));
       allow create: if !('pin' in request.resource.data)
         && ((isSuperAdmin()
                 && request.resource.data.role in ['subAdmin', 'agent', 'driver', 'conductor'])
@@ -153,18 +179,80 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
-    // Passenger modification/cancellation requests (validated against real ticket & tenant)
+    // Passenger modification/cancellation requests (validated against real active agency ticket)
     match /ticketRequests/{requestId} {
       allow get: if true;
       allow create: if request.resource.data.status == 'pending'
         && request.resource.data.ticketId is string
         && request.resource.data.tenantId is string
+        && isActiveAgency(request.resource.data.tenantId)
         && requestId == ('REQ_' + request.resource.data.ticketId)
         && exists(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId))
         && get(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId)).data.tenantId == request.resource.data.tenantId;
       allow list: if isAdmin()
-        || (hasStaffProfile() && resource.data.tenantId == callerStaff().tenantId);
+        || (hasStaffProfile()
+            && resource.data.tenantId == callerStaff().tenantId
+            && isActiveAgency(callerStaff().tenantId));
       allow update, delete: if isAdmin() || isAgentFor(resource.data.tenantId);
+    }
+
+    // Highway SOS / Emergency alerts (1 create triggers isolated FCM push; no public read)
+    match /sosAlerts/{alertId} {
+      allow get, list: if isAdmin()
+        || (hasStaffProfile()
+            && resource.data.tenantId == callerStaff().tenantId
+            && isActiveAgency(callerStaff().tenantId));
+      allow create: if isAdmin()
+        || (hasStaffProfile()
+            && request.resource.data.tenantId == callerStaff().tenantId
+            && request.resource.data.status == 'active'
+            && (isAgentFor(request.resource.data.tenantId)
+                || isCrewFor(request.resource.data.tenantId)));
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId)
+        || (isCrewFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId);
+      allow delete: if isSuperAdmin();
+    }
+
+    // FCM push tokens scoped strictly to caller UID & verified tenant (or __OWNER__ for admins)
+    match /fcmTokens/{tokenId} {
+      allow get: if isSignedIn()
+        && (resource == null || resource.data.uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn()
+        && hasStaffProfile()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == callerStaff().role
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 10
+        && (
+          (callerStaff().role in ['admin', 'subAdmin']
+              && request.resource.data.tenantId == '__OWNER__')
+          || (callerStaff().role == 'agent'
+              && request.resource.data.tenantId == callerStaff().tenantId)
+        );
+      allow delete: if isSignedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // Two-way Admin <-> Agency notices/issues (1 create triggers isolated FCM push)
+    match /notices/{noticeId} {
+      allow get, list: if isAdmin()
+        || (hasStaffProfile()
+            && callerStaff().role == 'agent'
+            && isActiveAgency(callerStaff().tenantId)
+            && (resource.data.tenantId == callerStaff().tenantId
+                || resource.data.tenantId == '__ALL__'));
+      allow create: if (isAdmin()
+            && request.resource.data.direction == 'owner_to_agency')
+        || (isAgentFor(request.resource.data.tenantId)
+            && request.resource.data.direction == 'agency_to_owner');
+      allow update: if isAdmin()
+        || (isAgentFor(resource.data.tenantId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']));
+      allow delete: if isSuperAdmin();
     }
   }
 }

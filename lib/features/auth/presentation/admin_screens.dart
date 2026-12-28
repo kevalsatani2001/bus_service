@@ -5,9 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/notice_service.dart';
+import 'package:bus_service/core/services/sos_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
+import 'package:bus_service/core/widgets/notices_panel.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/auth/presentation/role_login_screen.dart';
 
@@ -77,6 +81,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _tabIndex = 0;
   List<Tenant> _tenants = [];
   List<UserStaff> _allStaff = [];
+  List<SubscriptionPlan> _plans = [];
   int _totalTicketCount = 0;
   bool _loading = true;
 
@@ -97,12 +102,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       fs.getTenants(forceRefresh: forceRefresh),
       fs.getAllStaff(forceRefresh: forceRefresh),
       fs.getTicketCount(forceRefresh: forceRefresh),
+      fs.getSubscriptionPlans(forceRefresh: forceRefresh),
     ]);
     if (mounted) {
       setState(() {
         _tenants = results[0] as List<Tenant>;
         _allStaff = results[1] as List<UserStaff>;
         _totalTicketCount = results[2] as int;
+        _plans = results[3] as List<SubscriptionPlan>;
         _loading = false;
       });
     }
@@ -203,6 +210,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final phoneCtrl = TextEditingController();
     final licenseCtrl = TextEditingController();
     final passwordCtrl = TextEditingController(text: '123456');
+    final activePlans = _plans.where((p) => p.isActive).toList();
+    String selectedPlanId = activePlans.any((p) => p.id == 'starter')
+        ? 'starter'
+        : (activePlans.isNotEmpty ? activePlans.first.id : 'custom');
+    final initialPlan = activePlans.where((p) => p.id == selectedPlanId).firstOrNull;
+    final customPlanNameCtrl = TextEditingController(text: initialPlan?.name ?? 'Custom Plan');
+    final customMaxBusesCtrl = TextEditingController(text: '${initialPlan?.maxBuses ?? 3}');
+    final customPriceCtrl = TextEditingController(text: '${initialPlan?.monthlyPriceInr ?? 999}');
+    final validityDaysCtrl = TextEditingController(text: '${initialPlan?.durationDays ?? 30}');
     var colorHex = '#3F51B5';
     var autoApprove = true;
     var saving = false;
@@ -260,6 +276,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               try {
                 final tenantId = 'T${DateTime.now().millisecondsSinceEpoch % 100000}';
                 final agentId = 'A${DateTime.now().millisecondsSinceEpoch % 100000}';
+                final validityDays = int.tryParse(validityDaysCtrl.text.trim()) ?? 0;
+                final maxBusesVal = int.tryParse(customMaxBusesCtrl.text.trim()) ?? 0;
+                final priceVal = int.tryParse(customPriceCtrl.text.trim()) ?? 0;
 
                 final tenant = Tenant(
                   id: tenantId,
@@ -272,6 +291,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   isActive: autoApprove,
                   status: autoApprove ? 'approved' : 'pending',
                   createdAt: DateTime.now(),
+                  planId: selectedPlanId,
+                  planName: customPlanNameCtrl.text.trim().isEmpty
+                      ? l10n.customPlanLabel
+                      : customPlanNameCtrl.text.trim(),
+                  maxBuses: maxBusesVal < 0 ? 0 : maxBusesVal,
+                  planPriceInr: priceVal < 0 ? 0 : priceVal,
+                  planExpiresAt: validityDays > 0
+                      ? DateTime.now().add(Duration(days: validityDays))
+                      : null,
                 );
 
                 final agent = UserStaff(
@@ -452,6 +480,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                _buildAgencyPlanSelectorSection(
+                  ctx,
+                  accent: accent,
+                  plans: activePlans,
+                  selectedPlanId: selectedPlanId,
+                  nameCtrl: customPlanNameCtrl,
+                  maxBusesCtrl: customMaxBusesCtrl,
+                  priceCtrl: customPriceCtrl,
+                  validityDaysCtrl: validityDaysCtrl,
+                  onPlanSelected: (newId) {
+                    setDialogState(() {
+                      selectedPlanId = newId;
+                      if (newId == 'custom') {
+                        customPlanNameCtrl.text = l10n.customPlanLabel;
+                      } else {
+                        final p = activePlans.where((item) => item.id == newId).firstOrNull;
+                        if (p != null) {
+                          customPlanNameCtrl.text = p.name;
+                          customMaxBusesCtrl.text = '${p.maxBuses}';
+                          customPriceCtrl.text = '${p.monthlyPriceInr}';
+                          validityDaysCtrl.text = '${p.durationDays}';
+                        }
+                      }
+                    });
+                  },
+                ),
               ],
             ),
           );
@@ -550,7 +605,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         accent: staffAccent,
                       ),
                       items: _tenants
-                          .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name, overflow: TextOverflow.ellipsis)))
+                          .map((t) => DropdownMenuItem(value: t.id, child: Text(_agencyDisplayLabel(t), overflow: TextOverflow.ellipsis)))
                           .toList(),
                       onChanged: (v) => setDialogState(() => tenantId = v),
                     ),
@@ -797,12 +852,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppDesign.brandLogoBadge(
-              size: 32,
-              radius: 9,
-              accent: Colors.deepPurple,
-            ),
-            const SizedBox(width: 10),
+            if (!isMobile) ...[
+              AppDesign.brandLogoBadge(
+                size: 32,
+                radius: 9,
+                accent: Colors.deepPurple,
+              ),
+              const SizedBox(width: 10),
+            ],
             Flexible(
               child: Text(AppL10n.of(context).superAdminPanel, overflow: TextOverflow.ellipsis),
             ),
@@ -811,14 +868,74 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         backgroundColor: AppDesign.obsidian,
         foregroundColor: Colors.white,
         actions: [
-          const ThemeModeButton(onDarkSurface: true, compact: true),
-          const SizedBox(width: 6),
-          const LanguageSwitchButton(onDarkSurface: true, compact: true),
-          IconButton(
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => _load(forceRefresh: true),
-            tooltip: AppL10n.of(context).refresh,
+          ValueListenableBuilder<int>(
+            valueListenable: NoticeService.instance.unreadCountNotifier,
+            builder: (context, unread, _) {
+              final noticesIndex = _isOwnerAdmin ? 5 : 3;
+              return IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                tooltip: AppL10n.of(context).noticesTabLabel,
+                onPressed: () => setState(() => _tabIndex = noticesIndex),
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.notifications_none_rounded, size: 20),
+                ),
+              );
+            },
           ),
+          ValueListenableBuilder<bool>(
+            valueListenable: SosService.instance.nightWatchEnabledNotifier,
+            builder: (context, enabled, _) {
+              final l10n = AppL10n.of(context);
+              AuthUserSession? session;
+              try {
+                session = context.read<AuthBloc>().state.session;
+              } catch (_) {}
+              return IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                tooltip: l10n.nightWatchToggleLabel,
+                icon: Icon(
+                  enabled ? Icons.sos_rounded : Icons.nights_stay_outlined,
+                  size: 20,
+                  color: enabled ? Colors.redAccent : Colors.white70,
+                ),
+                onPressed: session == null
+                    ? null
+                    : () async {
+                        final activeSession = session!;
+                        final next = !enabled;
+                        await SosService.instance.setNightWatchEnabled(
+                          activeSession,
+                          enabled: next,
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                next ? l10n.nightWatchOnSnack : l10n.nightWatchOffSnack,
+                              ),
+                              backgroundColor: next ? Colors.red.shade700 : null,
+                            ),
+                          );
+                        }
+                      },
+              );
+            },
+          ),
+          const ThemeModeButton(onDarkSurface: true, compact: true),
+          const SizedBox(width: 4),
+          const LanguageSwitchButton(onDarkSurface: true, compact: true),
+          if (!isMobile)
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: () => _load(forceRefresh: true),
+              tooltip: AppL10n.of(context).refresh,
+            ),
           if (!isMobile)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -841,7 +958,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-          IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: AppL10n.of(context).logout),
+          IconButton(
+            visualDensity: isMobile ? VisualDensity.compact : VisualDensity.standard,
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: _logout,
+            tooltip: AppL10n.of(context).logout,
+          ),
         ],
       ),
       body: _loading
@@ -876,8 +998,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         NavigationRailDestination(icon: const Icon(Icons.dashboard_rounded), label: Text(AppL10n.of(context).overviewTab)),
                         NavigationRailDestination(icon: const Icon(Icons.business_rounded), label: Text(AppL10n.of(context).agenciesTab)),
                         NavigationRailDestination(icon: const Icon(Icons.people_rounded), label: Text(AppL10n.of(context).driversTab)),
-                        if (_isOwnerAdmin)
+                        if (_isOwnerAdmin) ...[
                           NavigationRailDestination(icon: const Icon(Icons.admin_panel_settings_rounded), label: Text(AppL10n.of(context).subAdminsTab)),
+                          NavigationRailDestination(icon: const Icon(Icons.workspace_premium_rounded), label: Text(AppL10n.of(context).plansTab)),
+                        ],
+                        NavigationRailDestination(icon: const Icon(Icons.campaign_rounded), label: Text(AppL10n.of(context).noticesTabLabel)),
                       ],
                     ),
                     Expanded(
@@ -910,8 +1035,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: AppL10n.of(context).overviewTab),
                   NavigationDestination(icon: const Icon(Icons.business_rounded), label: AppL10n.of(context).agenciesTab),
                   NavigationDestination(icon: const Icon(Icons.people_rounded), label: AppL10n.of(context).driversTab),
-                  if (_isOwnerAdmin)
+                  if (_isOwnerAdmin) ...[
                     NavigationDestination(icon: const Icon(Icons.admin_panel_settings_rounded), label: AppL10n.of(context).subAdminsTab),
+                    NavigationDestination(icon: const Icon(Icons.workspace_premium_rounded), label: AppL10n.of(context).plansTab),
+                  ],
+                  NavigationDestination(icon: const Icon(Icons.campaign_rounded), label: AppL10n.of(context).noticesTabLabel),
                 ],
               ),
             )
@@ -940,7 +1068,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       backgroundColor: Colors.deepPurple,
                       foregroundColor: Colors.white,
                     )
-                  : null,
+                  : (_tabIndex == 4 && _isOwnerAdmin)
+                      ? FloatingActionButton.extended(
+                          onPressed: () => _showPlanFormDialog(),
+                          icon: const Icon(Icons.add_card_rounded),
+                          label: Text(AppL10n.of(context).addPlan),
+                          backgroundColor: Colors.deepPurple,
+                          foregroundColor: Colors.white,
+                        )
+                      : null,
     );
   }
 
@@ -953,10 +1089,22 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       case 2:
         return _driverTab();
       case 3:
-        return _isOwnerAdmin ? _subAdminsTab() : _overviewTab();
+        return _isOwnerAdmin ? _subAdminsTab() : _noticesTab();
+      case 4:
+        return _isOwnerAdmin ? _plansTab() : _overviewTab();
+      case 5:
+        return _isOwnerAdmin ? _noticesTab() : _overviewTab();
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  Widget _noticesTab() {
+    return PlatformNoticesPanel(
+      isAdminMode: true,
+      accentColor: Colors.deepPurple,
+      agencies: _tenants,
+    );
   }
 
   Widget _overviewTab() {
@@ -1240,13 +1388,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text('ID: ${t.id}', style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12, fontWeight: FontWeight.w600)),
+                          Text('ID: ${t.id}${(t.phone ?? "").isNotEmpty ? " • ${t.phone}" : ""}', style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12, fontWeight: FontWeight.w600)),
                           AppDesign.statusBadge(
                             label: t.status.toUpperCase(),
                             color: t.status == 'approved'
                                 ? Colors.green.shade700
                                 : (t.status == 'blocked' ? Colors.red.shade700 : Colors.orange.shade800),
                           ),
+                          if (t.planName.isNotEmpty || t.hasBusLimit || t.isPlanExpired)
+                            AppDesign.statusBadge(
+                              label: t.isPlanExpired
+                                  ? '${t.planName} • ${AppL10n.of(context).planExpiredBadge}'
+                                  : '${t.planName.isNotEmpty ? t.planName : AppL10n.of(context).customPlanLabel} • ${AppL10n.of(context).maxBusesCount(t.maxBuses)}',
+                              color: t.isPlanExpired ? Colors.red.shade700 : Colors.deepPurple,
+                            ),
                         ],
                       ),
                     ),
@@ -1272,6 +1427,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     children: [
                       Text(AppL10n.of(context).staffMembersCount(agencyStaff.length)),
                       Text(AppL10n.of(context).createdDateLabel('${t.createdAt.day}/${t.createdAt.month}/${t.createdAt.year}')),
+                      Text(
+                        '${t.planName.isNotEmpty ? t.planName : "Standard"} • ${AppL10n.of(context).maxBusesCount(t.maxBuses)}${t.planPriceInr > 0 ? " (₹${t.planPriceInr}/mo)" : ""}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (t.planExpiresAt != null)
+                        Text(
+                          'Valid till: ${t.planExpiresAt!.day}/${t.planExpiresAt!.month}/${t.planExpiresAt!.year}',
+                          style: TextStyle(
+                            color: t.isPlanExpired ? Colors.red : AppDesign.inkMutedOf(context),
+                            fontWeight: t.isPlanExpired ? FontWeight.w700 : FontWeight.w500,
+                          ),
+                        ),
                     ],
                   ),
                 ],
@@ -1282,6 +1449,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 spacing: 10,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _showEditAgencyPlanDialog(t),
+                    icon: const Icon(Icons.workspace_premium_outlined, size: 18),
+                    label: Text(AppL10n.of(context).changePlanBtn),
+                  ),
                   if (t.status == 'pending') ...[
                     if (_isOwnerAdmin)
                       OutlinedButton.icon(
@@ -1360,7 +1532,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         DropdownMenuItem<String?>(value: null, child: Text(l10n.allAgencies, overflow: TextOverflow.ellipsis)),
         ..._tenants.where((t) => t.status == 'approved' || t.isActive).map((t) => DropdownMenuItem<String?>(
               value: t.id,
-              child: Text(t.name, overflow: TextOverflow.ellipsis),
+              child: Text(_agencyDisplayLabel(t), overflow: TextOverflow.ellipsis),
             )),
       ],
       onChanged: (val) => setState(() => _selectedFilterAgencyId = val),
@@ -1430,7 +1602,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           children: filteredDrivers.map((driver) {
                             final agencyName = _tenants
                                     .where((t) => t.id == driver.tenantId)
-                                    .map((t) => t.name)
+                                    .map(_agencyDisplayLabel)
                                     .firstOrNull ??
                                 driver.tenantId;
 
@@ -1573,6 +1745,628 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildAgencyPlanSelectorSection(
+    BuildContext ctx, {
+    required Color accent,
+    required List<SubscriptionPlan> plans,
+    required String selectedPlanId,
+    required TextEditingController nameCtrl,
+    required TextEditingController maxBusesCtrl,
+    required TextEditingController priceCtrl,
+    required TextEditingController validityDaysCtrl,
+    required ValueChanged<String> onPlanSelected,
+  }) {
+    final l10n = AppL10n.of(ctx);
+    final isCustom = selectedPlanId == 'custom';
+    final dropdownItems = <DropdownMenuItem<String>>[
+      ...plans.map(
+        (p) => DropdownMenuItem<String>(
+          value: p.id,
+          child: Text(
+            '${p.name} (₹${p.monthlyPriceInr}/mo • ${l10n.maxBusesCount(p.maxBuses)})',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+      DropdownMenuItem<String>(
+        value: 'custom',
+        child: Text(l10n.customPlanLabel, overflow: TextOverflow.ellipsis),
+      ),
+    ];
+    final validSelected = dropdownItems.any((e) => e.value == selectedPlanId)
+        ? selectedPlanId
+        : 'custom';
+
+    return PremiumFormSection(
+      title: l10n.assignSubscriptionPlanSection,
+      icon: Icons.workspace_premium_outlined,
+      accent: accent,
+      children: [
+        DropdownButtonFormField<String>(
+          value: validSelected,
+          isExpanded: true,
+          decoration: premiumInputDecoration(
+            ctx,
+            label: 'Plan',
+            prefixIcon: Icons.workspace_premium_rounded,
+            accent: accent,
+          ),
+          items: dropdownItems,
+          onChanged: (val) {
+            if (val != null) onPlanSelected(val);
+          },
+        ),
+        const SizedBox(height: 12),
+        if (isCustom) ...[
+          TextField(
+            controller: nameCtrl,
+            decoration: premiumInputDecoration(
+              ctx,
+              label: 'Custom Plan Name',
+              prefixIcon: Icons.label_outline,
+              accent: accent,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: maxBusesCtrl,
+                keyboardType: TextInputType.number,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: 'Max Buses (0 = Unlimited)',
+                  prefixIcon: Icons.directions_bus_outlined,
+                  accent: accent,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: priceCtrl,
+                keyboardType: TextInputType.number,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: 'Price (₹ / month)',
+                  prefixIcon: Icons.currency_rupee_rounded,
+                  accent: accent,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: validityDaysCtrl,
+          keyboardType: TextInputType.number,
+          decoration: premiumInputDecoration(
+            ctx,
+            label: 'Validity Days (0 = No Expiry)',
+            prefixIcon: Icons.event_available_outlined,
+            accent: accent,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '✓ ${l10n.unlimitedCrew}',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppDesign.emerald,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showEditAgencyPlanDialog(Tenant tenant) async {
+    final activePlans = _plans.where((p) => p.isActive).toList();
+    String selectedPlanId = activePlans.any((p) => p.id == tenant.planId)
+        ? tenant.planId
+        : 'custom';
+    final nameCtrl = TextEditingController(
+      text: tenant.planName.isNotEmpty ? tenant.planName : 'Custom Plan',
+    );
+    final maxBusesCtrl = TextEditingController(text: '${tenant.maxBuses}');
+    final priceCtrl = TextEditingController(text: '${tenant.planPriceInr}');
+    final remainingDays = tenant.daysRemaining;
+    final validityDaysCtrl = TextEditingController(
+      text: remainingDays == null ? '0' : '${remainingDays < 0 ? 0 : remainingDays}',
+    );
+    var saving = false;
+    String? dialogError;
+    final accent = _parseColor(tenant.themeColorHex);
+
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final l10n = AppL10n.of(ctx);
+            return PremiumFormScreen(
+              title: '${tenant.name} — Plan',
+              subtitle: 'Assign a preset SaaS tier or Custom Plan & Bus Limit',
+              badgeLabel: l10n.plansTab,
+              icon: Icons.workspace_premium_rounded,
+              accentColor: accent,
+              submitLabel: l10n.saveChangesBtn,
+              submitIcon: Icons.check_circle_outline,
+              isSubmitting: saving,
+              errorText: dialogError,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
+                setDialogState(() {
+                  saving = true;
+                  dialogError = null;
+                });
+                try {
+                  final maxBuses = (int.tryParse(maxBusesCtrl.text.trim()) ?? 0)
+                      .clamp(0, 10000);
+                  final price = (int.tryParse(priceCtrl.text.trim()) ?? 0)
+                      .clamp(0, 1000000);
+                  final days = int.tryParse(validityDaysCtrl.text.trim()) ?? 0;
+                  final planName = nameCtrl.text.trim().isEmpty
+                      ? l10n.customPlanLabel
+                      : nameCtrl.text.trim();
+                  await FirestoreService.instance.updateTenantPlan(
+                    tenant.id,
+                    planId: selectedPlanId,
+                    planName: planName,
+                    maxBuses: maxBuses,
+                    planPriceInr: price,
+                    planExpiresAt: days > 0 ? DateTime.now().add(Duration(days: days)) : null,
+                    clearPlanExpiresAt: days <= 0,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _load();
+                } catch (e) {
+                  setDialogState(() {
+                    saving = false;
+                    dialogError = e.toString().replaceFirst('Exception: ', '');
+                  });
+                }
+              },
+              child: _buildAgencyPlanSelectorSection(
+                ctx,
+                accent: accent,
+                plans: activePlans,
+                selectedPlanId: selectedPlanId,
+                nameCtrl: nameCtrl,
+                maxBusesCtrl: maxBusesCtrl,
+                priceCtrl: priceCtrl,
+                validityDaysCtrl: validityDaysCtrl,
+                onPlanSelected: (newId) {
+                  setDialogState(() {
+                    selectedPlanId = newId;
+                    if (newId == 'custom') {
+                      nameCtrl.text = l10n.customPlanLabel;
+                    } else {
+                      final p = activePlans.where((item) => item.id == newId).firstOrNull;
+                      if (p != null) {
+                        nameCtrl.text = p.name;
+                        maxBusesCtrl.text = '${p.maxBuses}';
+                        priceCtrl.text = '${p.monthlyPriceInr}';
+                        validityDaysCtrl.text = '${p.durationDays}';
+                      }
+                    }
+                  });
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _plansTab() {
+    final l10n = AppL10n.of(context);
+    final isMobile = MediaQuery.of(context).size.width < 640;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 16 : 24,
+        isMobile ? 16 : 24,
+        isMobile ? 16 : 24,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  l10n.plansManagement,
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                ),
+                ElevatedButton.icon(
+                  onPressed: () => _showPlanFormDialog(),
+                  icon: const Icon(Icons.add_card_rounded),
+                  label: Text(l10n.addPlan),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: _plans.isEmpty
+                ? Center(child: Text(l10n.noPlansFound))
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cols = constraints.maxWidth >= 960
+                          ? 3
+                          : (constraints.maxWidth >= 620 ? 2 : 1);
+                      const spacing = 14.0;
+                      final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.only(bottom: 84),
+                        child: Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: _plans.map((plan) {
+                            final cardColor = plan.isActive ? Colors.deepPurple : Colors.grey;
+                            return SizedBox(
+                              width: cardWidth,
+                              child: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: AppDesign.cardDecorationOf(
+                                  context,
+                                  radius: 20,
+                                  shadowColor: cardColor,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            plan.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w800,
+                                              color: AppDesign.inkOf(context),
+                                            ),
+                                          ),
+                                        ),
+                                        if (plan.badge.isNotEmpty)
+                                          AppDesign.statusBadge(
+                                            label: plan.badge,
+                                            color: Colors.deepPurple,
+                                          ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      plan.monthlyPriceInr <= 0
+                                          ? '₹0 • ${plan.durationDays}d'
+                                          : '₹${plan.monthlyPriceInr}/mo${plan.yearlyPriceInr > 0 ? " • ₹${plan.yearlyPriceInr}/yr" : ""}',
+                                      style: const TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                        color: Colors.deepPurple,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        AppDesign.statusBadge(
+                                          label: l10n.maxBusesCount(plan.maxBuses),
+                                          color: Colors.teal,
+                                        ),
+                                        AppDesign.statusBadge(
+                                          label: l10n.unlimitedCrew,
+                                          color: AppDesign.emerald,
+                                        ),
+                                        if (!plan.isActive)
+                                          AppDesign.statusBadge(
+                                            label: 'HIDDEN',
+                                            color: Colors.redAccent,
+                                          ),
+                                      ],
+                                    ),
+                                    if (plan.description.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        plan.description,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppDesign.inkMutedOf(context),
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                    const Divider(height: 22),
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: () => _showPlanFormDialog(initialPlan: plan),
+                                          icon: const Icon(Icons.edit_outlined, size: 17),
+                                          label: Text(l10n.editPlan),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+                                          onPressed: () => _deletePlan(plan.id),
+                                          icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                                          label: Text(l10n.delete),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showPlanFormDialog({SubscriptionPlan? initialPlan}) async {
+    final isEdit = initialPlan != null;
+    final nameCtrl = TextEditingController(text: initialPlan?.name ?? '');
+    final monthlyCtrl = TextEditingController(text: '${initialPlan?.monthlyPriceInr ?? 999}');
+    final yearlyCtrl = TextEditingController(text: '${initialPlan?.yearlyPriceInr ?? 9999}');
+    final maxBusesCtrl = TextEditingController(text: '${initialPlan?.maxBuses ?? 3}');
+    final durationCtrl = TextEditingController(text: '${initialPlan?.durationDays ?? 30}');
+    final badgeCtrl = TextEditingController(text: initialPlan?.badge ?? '');
+    final descCtrl = TextEditingController(text: initialPlan?.description ?? '');
+    final sortCtrl = TextEditingController(text: '${initialPlan?.sortOrder ?? _plans.length}');
+    var isActive = initialPlan?.isActive ?? true;
+    var saving = false;
+    String? dialogError;
+
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            const accent = Colors.deepPurple;
+            final l10n = AppL10n.of(ctx);
+            return PremiumFormScreen(
+              title: isEdit ? l10n.editPlanTitle : l10n.createPlanTitle,
+              subtitle: 'Drivers & Conductors remain unlimited on every plan',
+              badgeLabel: l10n.plansTab,
+              icon: Icons.workspace_premium_rounded,
+              accentColor: accent,
+              submitLabel: l10n.saveChangesBtn,
+              submitIcon: Icons.save_rounded,
+              isSubmitting: saving,
+              errorText: dialogError,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
+                if (nameCtrl.text.trim().isEmpty) {
+                  setDialogState(() => dialogError = l10n.requiredFieldsError);
+                  return;
+                }
+                setDialogState(() {
+                  saving = true;
+                  dialogError = null;
+                });
+                try {
+                  final slug = nameCtrl.text
+                      .trim()
+                      .toLowerCase()
+                      .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+                      .replaceAll(RegExp(r'^_+|_+$'), '');
+                  final plan = SubscriptionPlan(
+                    id: initialPlan?.id ??
+                        '${slug.isEmpty ? "plan" : slug}_${DateTime.now().millisecondsSinceEpoch % 10000}',
+                    name: nameCtrl.text.trim(),
+                    monthlyPriceInr: (int.tryParse(monthlyCtrl.text.trim()) ?? 0).clamp(0, 1000000),
+                    yearlyPriceInr: (int.tryParse(yearlyCtrl.text.trim()) ?? 0).clamp(0, 10000000),
+                    maxBuses: (int.tryParse(maxBusesCtrl.text.trim()) ?? 0).clamp(0, 10000),
+                    unlimitedStaff: true,
+                    durationDays: (int.tryParse(durationCtrl.text.trim()) ?? 30).clamp(1, 3650),
+                    badge: badgeCtrl.text.trim(),
+                    description: descCtrl.text.trim(),
+                    isActive: isActive,
+                    sortOrder: int.tryParse(sortCtrl.text.trim()) ?? 0,
+                  );
+                  await FirestoreService.instance.saveSubscriptionPlan(plan);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _load();
+                } catch (e) {
+                  setDialogState(() {
+                    saving = false;
+                    dialogError = e.toString().replaceFirst('Exception: ', '');
+                  });
+                }
+              },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PremiumFormSection(
+                    title: 'PLAN PRICING & QUOTA',
+                    icon: Icons.currency_rupee_rounded,
+                    accent: accent,
+                    children: [
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: 'Plan Name *',
+                          prefixIcon: Icons.label_outline,
+                          accent: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: monthlyCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Monthly ₹',
+                                prefixIcon: Icons.currency_rupee_rounded,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: yearlyCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Yearly ₹',
+                                prefixIcon: Icons.calendar_today_outlined,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: maxBusesCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Max Buses (0=∞)',
+                                prefixIcon: Icons.directions_bus_outlined,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: durationCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Duration (Days)',
+                                prefixIcon: Icons.timelapse_rounded,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: badgeCtrl,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Badge (e.g. POPULAR)',
+                                prefixIcon: Icons.auto_awesome_outlined,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: sortCtrl,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: 'Sort Order',
+                                prefixIcon: Icons.sort_rounded,
+                                accent: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: descCtrl,
+                        maxLines: 2,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: 'Features / Summary',
+                          prefixIcon: Icons.notes_rounded,
+                          accent: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          dense: true,
+                          title: const Text(
+                            'Active Plan (Visible in Agency Picker)',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+                          ),
+                          value: isActive,
+                          onChanged: (v) => setDialogState(() => isActive = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deletePlan(String planId) async {
+    final l10n = AppL10n.read(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.delete),
+        content: const Text('Remove this subscription plan? Existing agencies keep their saved limit.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      setState(() => _loading = true);
+      await FirestoreService.instance.deleteSubscriptionPlan(planId);
+      await _load();
+    }
+  }
+
+  String _agencyDisplayLabel(Tenant t) {
+    final phone = (t.phone ?? '').trim();
+    final owner = (t.ownerName ?? '').trim();
+    final qualifier = phone.isNotEmpty ? phone : owner;
+    return qualifier.isNotEmpty ? '${t.name} (${t.id} • $qualifier)' : '${t.name} (${t.id})';
   }
 
   Color _parseColor(String hex) {

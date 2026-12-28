@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
+import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
+
+/// Minimum-quota two-way notice & support service between App Owner and Agencies.
+///
+/// Uses lightweight RTDB `noticePing/{scope}` triggers (~80 bytes) so idle sessions
+/// consume ZERO Firestore reads until a new notice arrives or the user opens Notices.
+class NoticeService {
+  NoticeService._();
+  static final NoticeService instance = NoticeService._();
+
+  static const Duration _cacheTtl = Duration(minutes: 5);
+
+  final ValueNotifier<List<PlatformNotice>> noticesNotifier =
+      ValueNotifier<List<PlatformNotice>>(const []);
+  final ValueNotifier<int> unreadCountNotifier = ValueNotifier<int>(0);
+
+  StreamSubscription<DatabaseEvent>? _primaryPingSub;
+  StreamSubscription<DatabaseEvent>? _broadcastPingSub;
+  String? _listeningUid;
+  String? _lastPingId;
+  DateTime? _lastFetchAt;
+  final List<PlatformNotice> _localNotices = [];
+
+  bool get _isTesting =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  void startListening(AuthUserSession session) {
+    if (_isTesting) return;
+    final canReceive = session.role == UserRole.admin ||
+        session.role == UserRole.subAdmin ||
+        session.role == UserRole.agent;
+    if (!canReceive) {
+      stopListening();
+      return;
+    }
+    if (_listeningUid == session.uid && _primaryPingSub != null) return;
+
+    stopListening();
+    _listeningUid = session.uid;
+
+    void handlePing(DatabaseEvent event) {
+      final raw = event.snapshot.value;
+      if (raw is! Map) return;
+      final id = raw['latestId']?.toString() ?? '';
+      final title = raw['title']?.toString() ?? '';
+      if (id.isEmpty) return;
+
+      final isFirstAttach = _lastPingId == null;
+      if (_lastPingId != id) {
+        _lastPingId = id;
+        _lastFetchAt = null; // invalidate cache on new remote notice
+        if (!isFirstAttach && title.isNotEmpty) {
+          unawaited(
+            CrewStopAlertService.instance.showNoticeLocalNotification(
+              noticeId: id,
+              title: title,
+              body: raw['preview']?.toString() ?? '',
+            ),
+          );
+        }
+        unawaited(loadNoticesForSession(session, forceRefresh: true));
+      }
+    }
+
+    try {
+      if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
+        _primaryPingSub = FirebaseDatabase.instance
+            .ref('noticePing/__OWNER__')
+            .onValue
+            .listen(handlePing, onError: (_) {});
+      } else if (session.tenantId.isNotEmpty) {
+        _primaryPingSub = FirebaseDatabase.instance
+            .ref('noticePing/${session.tenantId}')
+            .onValue
+            .listen(handlePing, onError: (_) {});
+        _broadcastPingSub = FirebaseDatabase.instance
+            .ref('noticePing/__ALL__')
+            .onValue
+            .listen(handlePing, onError: (_) {});
+      }
+    } catch (_) {}
+  }
+
+  void stopListening() {
+    _primaryPingSub?.cancel();
+    _primaryPingSub = null;
+    _broadcastPingSub?.cancel();
+    _broadcastPingSub = null;
+    _listeningUid = null;
+    _lastPingId = null;
+    _lastFetchAt = null;
+    noticesNotifier.value = const [];
+    unreadCountNotifier.value = 0;
+  }
+
+  Future<List<PlatformNotice>> loadNoticesForSession(
+    AuthUserSession session, {
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh &&
+        _lastFetchAt != null &&
+        DateTime.now().difference(_lastFetchAt!) < _cacheTtl &&
+        noticesNotifier.value.isNotEmpty) {
+      return noticesNotifier.value;
+    }
+
+    if (_isTesting) {
+      final filtered = _filterForSession(session, _localNotices);
+      noticesNotifier.value = filtered;
+      _recomputeUnread(session, filtered);
+      return filtered;
+    }
+
+    try {
+      final db = FirestoreService.database;
+      final List<PlatformNotice> loaded = [];
+      if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
+        final snap = await db
+            .collection('notices')
+            .orderBy('createdAt', descending: true)
+            .limit(40)
+            .get();
+        for (final doc in snap.docs) {
+          loaded.add(PlatformNotice.fromJson({...doc.data(), 'id': doc.id}));
+        }
+      } else if (session.role == UserRole.agent && session.tenantId.isNotEmpty) {
+        final snap = await db
+            .collection('notices')
+            .where('tenantId', whereIn: [session.tenantId, '__ALL__'])
+            .limit(35)
+            .get();
+        for (final doc in snap.docs) {
+          loaded.add(PlatformNotice.fromJson({...doc.data(), 'id': doc.id}));
+        }
+        loaded.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      }
+
+      _lastFetchAt = DateTime.now();
+      noticesNotifier.value = List.unmodifiable(loaded);
+      _recomputeUnread(session, loaded);
+      return loaded;
+    } catch (_) {
+      return noticesNotifier.value;
+    }
+  }
+
+  List<PlatformNotice> _filterForSession(
+    AuthUserSession session,
+    List<PlatformNotice> source,
+  ) {
+    final list = source.where((n) {
+      if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
+        return true;
+      }
+      return n.tenantId == session.tenantId || n.tenantId == '__ALL__';
+    }).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return List.unmodifiable(list);
+  }
+
+  void _recomputeUnread(AuthUserSession session, List<PlatformNotice> list) {
+    final isOwner =
+        session.role == UserRole.admin || session.role == UserRole.subAdmin;
+    final count = list.where((n) {
+      if (isOwner) {
+        return n.direction == NoticeDirection.agencyToOwner && !n.isRead && !n.resolved;
+      }
+      return n.direction == NoticeDirection.ownerToAgency && !n.isRead;
+    }).length;
+    unreadCountNotifier.value = count;
+  }
+
+  Future<PlatformNotice> sendNotice({
+    required AuthUserSession session,
+    required NoticeDirection direction,
+    required String targetTenantId,
+    required String agencyName,
+    required NoticeCategory category,
+    required String title,
+    required String message,
+  }) async {
+    final now = DateTime.now();
+    final scopeId = direction == NoticeDirection.agencyToOwner
+        ? '__OWNER__'
+        : (targetTenantId.isEmpty ? '__ALL__' : targetTenantId);
+    final noticeId =
+        'N_${now.millisecondsSinceEpoch}_${scopeId.replaceAll(RegExp(r"[^A-Za-z0-9_]"), "")}';
+
+    final notice = PlatformNotice(
+      id: noticeId,
+      direction: direction,
+      tenantId: direction == NoticeDirection.agencyToOwner
+          ? session.tenantId
+          : (targetTenantId.isEmpty ? '__ALL__' : targetTenantId),
+      agencyName: agencyName,
+      senderUid: session.uid,
+      senderName: session.name,
+      senderRole: session.role.name,
+      category: category,
+      title: title.trim(),
+      message: message.trim(),
+      createdAt: now,
+    );
+
+    _localNotices.insert(0, notice);
+    final nextList = [notice, ...noticesNotifier.value];
+    noticesNotifier.value = List.unmodifiable(nextList);
+
+    if (!_isTesting) {
+      await FirestoreService.database
+          .collection('notices')
+          .doc(notice.id)
+          .set(notice.toJson());
+      try {
+        await FirebaseDatabase.instance.ref('noticePing/$scopeId').set({
+          'latestId': notice.id,
+          'title': notice.title,
+          'preview': notice.message.length > 90
+              ? notice.message.substring(0, 90)
+              : notice.message,
+          'updatedAt': now.toIso8601String(),
+        });
+      } catch (_) {}
+    }
+
+    return notice;
+  }
+
+  Future<void> markRead(
+    AuthUserSession session,
+    PlatformNotice notice,
+  ) async {
+    if (notice.isRead) return;
+    final updated = notice.copyWith(isRead: true);
+    _replaceInLists(session, updated);
+    if (!_isTesting) {
+      try {
+        await FirestoreService.database
+            .collection('notices')
+            .doc(notice.id)
+            .update({'isRead': true});
+      } catch (_) {}
+    }
+  }
+
+  Future<void> markResolved(
+    AuthUserSession session,
+    PlatformNotice notice,
+  ) async {
+    final updated = notice.copyWith(isRead: true, resolved: true);
+    _replaceInLists(session, updated);
+    if (!_isTesting) {
+      try {
+        await FirestoreService.database
+            .collection('notices')
+            .doc(notice.id)
+            .update({'isRead': true, 'resolved': true});
+      } catch (_) {}
+    }
+  }
+
+  void _replaceInLists(AuthUserSession session, PlatformNotice updated) {
+    final lIdx = _localNotices.indexWhere((n) => n.id == updated.id);
+    if (lIdx != -1) _localNotices[lIdx] = updated;
+    final next = noticesNotifier.value
+        .map((n) => n.id == updated.id ? updated : n)
+        .toList();
+    noticesNotifier.value = List.unmodifiable(next);
+    _recomputeUnread(session, next);
+  }
+}

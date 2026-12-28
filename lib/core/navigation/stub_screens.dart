@@ -14,6 +14,8 @@ import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 import 'package:bus_service/features/live_tracking/presentation/driver_control_panel.dart';
 import 'package:bus_service/features/live_tracking/presentation/passenger_map_screen.dart';
+import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
+import 'package:bus_service/features/driver/widgets/driver_sos_sheet.dart';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -1317,6 +1319,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     setState(() => _updatingStatus = true);
     try {
       context.read<TrackingBloc>().add(TrackingStopRequested());
+      await CrewStopAlertService.instance.clearTripAlertHistory(_tripId);
       await FirestoreService.instance.updateTripStatus(
         _tripId,
         TripStatus.completed,
@@ -1340,6 +1343,28 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     } finally {
       if (mounted) setState(() => _updatingStatus = false);
     }
+  }
+
+  Future<void> _openSosSheet() async {
+    final session = context.read<AuthBloc>().state.session;
+    final trip = _activeTrip ??
+        Trip(
+          id: _tripId,
+          tenantId: session?.tenantId.isNotEmpty == true
+              ? session!.tenantId
+              : SeedDataService.defaultTenantId,
+          busId: '',
+          driverId: session?.uid ?? '',
+          routeId: '',
+          status: TripStatus.live,
+          startDateTime: DateTime.now(),
+        );
+    await showDriverSosSheet(
+      context,
+      trip: trip,
+      driverName: session?.name ?? AppL10n.read(context).driverRole,
+      driverPhone: session?.phone ?? '',
+    );
   }
 
   String _formatDateTime(DateTime dt) {
@@ -1377,6 +1402,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       value: SystemUiOverlayStyle.light,
       child: DriverControlPanel(
         tripId: _tripId,
+        onSosPressed: _openSosSheet,
         child: Scaffold(
         backgroundColor: AppDesign.canvasOf(context),
         body: AppDesign.ambientBackdrop(
@@ -1695,6 +1721,21 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               icon: const Icon(Icons.list_alt_rounded, color: Color(0xFF0D9488)),
                               label: Text(l10n.digitalPassengerChart, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
                               onPressed: () => context.go('/driver/chart/$_tripId'),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC2626),
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.sos_rounded),
+                              label: Text(
+                                l10n.sosButtonLabel,
+                                style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5),
+                              ),
+                              onPressed: _openSosSheet,
                             ),
                           ],
                         ),

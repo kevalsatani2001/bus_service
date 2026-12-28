@@ -27,6 +27,9 @@ class Ticket {
   final String cancellationReason;
   final DateTime? cancelledAt;
   final List<TicketChangeLog> modificationHistory;
+  final Map<String, String> seatBoardings;
+  final Map<String, String> seatDrops;
+  final List<String> pickedSeats;
 
   const Ticket({
     required this.id,
@@ -52,6 +55,9 @@ class Ticket {
     this.cancellationReason = '',
     this.cancelledAt,
     this.modificationHistory = const [],
+    this.seatBoardings = const {},
+    this.seatDrops = const {},
+    this.pickedSeats = const [],
   });
 
   bool get isCancelled => status == TicketStatus.cancelled;
@@ -62,6 +68,22 @@ class Ticket {
       .map((s) => s.trim())
       .where((s) => s.isNotEmpty)
       .toList();
+
+  String boardingForSeat(String seat) {
+    final override = seatBoardings[seat.trim()]?.trim() ?? '';
+    return override.isNotEmpty ? override : boardingPoint;
+  }
+
+  String dropForSeat(String seat) {
+    final override = seatDrops[seat.trim()]?.trim() ?? '';
+    return override.isNotEmpty ? override : dropPoint;
+  }
+
+  bool isSeatPicked(String seat) =>
+      isScanned || pickedSeats.contains(seat.trim());
+
+  bool get isFullyPicked =>
+      seatList.isNotEmpty && seatList.every(isSeatPicked);
 
   /// Effective WhatsApp destination phone (alternate if provided, else calling number).
   String get effectiveWhatsappPhone =>
@@ -93,6 +115,9 @@ class Ticket {
     DateTime? cancelledAt,
     bool clearCancelledAt = false,
     List<TicketChangeLog>? modificationHistory,
+    Map<String, String>? seatBoardings,
+    Map<String, String>? seatDrops,
+    List<String>? pickedSeats,
   }) {
     return Ticket(
       id: id ?? this.id,
@@ -118,6 +143,9 @@ class Ticket {
       cancellationReason: cancellationReason ?? this.cancellationReason,
       cancelledAt: clearCancelledAt ? null : (cancelledAt ?? this.cancelledAt),
       modificationHistory: modificationHistory ?? this.modificationHistory,
+      seatBoardings: seatBoardings ?? this.seatBoardings,
+      seatDrops: seatDrops ?? this.seatDrops,
+      pickedSeats: pickedSeats ?? this.pickedSeats,
     );
   }
 
@@ -130,6 +158,25 @@ class Ticket {
             .map((m) => TicketChangeLog.fromJson(Map<String, dynamic>.from(m)))
             .toList()
         : const <TicketChangeLog>[];
+    final rawSeatBoardings = json['seatBoardings'];
+    final parsedSeatBoardings = rawSeatBoardings is Map
+        ? rawSeatBoardings.map(
+            (k, v) => MapEntry(k.toString().trim(), v?.toString().trim() ?? ''),
+          )
+        : const <String, String>{};
+    final rawSeatDrops = json['seatDrops'];
+    final parsedSeatDrops = rawSeatDrops is Map
+        ? rawSeatDrops.map(
+            (k, v) => MapEntry(k.toString().trim(), v?.toString().trim() ?? ''),
+          )
+        : const <String, String>{};
+    final rawPickedSeats = json['pickedSeats'];
+    final parsedPickedSeats = rawPickedSeats is List
+        ? rawPickedSeats
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : const <String>[];
     return Ticket(
       id: json['id'] as String? ?? '',
       tenantId: json['tenantId'] as String? ?? '',
@@ -154,6 +201,9 @@ class Ticket {
       cancellationReason: json['cancellationReason'] as String? ?? '',
       cancelledAt: parseDateTime(json['cancelledAt']),
       modificationHistory: history,
+      seatBoardings: parsedSeatBoardings,
+      seatDrops: parsedSeatDrops,
+      pickedSeats: parsedPickedSeats,
     );
   }
 
@@ -187,7 +237,28 @@ class Ticket {
       if (modificationHistory.isNotEmpty)
         'modificationHistory':
             modificationHistory.map((e) => e.toJson()).toList(),
+      if (seatBoardings.isNotEmpty) 'seatBoardings': seatBoardings,
+      if (seatDrops.isNotEmpty) 'seatDrops': seatDrops,
+      if (pickedSeats.isNotEmpty) 'pickedSeats': pickedSeats,
     };
+  }
+
+  static bool _stringMapEquals(Map<String, String> a, Map<String, String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  static bool _stringListEquals(List<String> a, List<String> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   @override
@@ -215,7 +286,10 @@ class Ticket {
         other.refundMethod == refundMethod &&
         other.cancellationReason == cancellationReason &&
         other.cancelledAt == cancelledAt &&
-        changeLogListEquals(other.modificationHistory, modificationHistory);
+        changeLogListEquals(other.modificationHistory, modificationHistory) &&
+        _stringMapEquals(other.seatBoardings, seatBoardings) &&
+        _stringMapEquals(other.seatDrops, seatDrops) &&
+        _stringListEquals(other.pickedSeats, pickedSeats);
   }
 
   @override
