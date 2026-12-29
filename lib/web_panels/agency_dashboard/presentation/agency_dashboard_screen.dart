@@ -2970,7 +2970,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 decoration: premiumInputDecoration(
                   context,
                   label: l10n.agencyLogoUrlOptLabel,
-                  hint: 'https://... or upload',
+                  hint: 'https://...',
                   prefixIcon: Icons.image_outlined,
                   accent: _primaryColor,
                 ).copyWith(

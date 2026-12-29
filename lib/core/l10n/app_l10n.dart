@@ -3794,9 +3794,9 @@ class AppL10n {
   String get uploadLogoBtn =>
       pick('Upload Logo', 'લોગો અપલોડ', 'लोगो अपलोड');
   String get logoUploadHintZeroQuota => pick(
-        '0 Firebase Storage quota — Auto-compressed to ≤28 KB or paste direct https:// .png/.jpg URL',
-        '0 Firebase સ્ટોરેજ ક્વોટા — ઇમેજ ઓટો-કોમ્પ્રેસ (≤28 KB) થશે અથવા ડાયરેક્ટ https:// .png/.jpg લિંક નાખો',
-        '0 Firebase स्टोरेज कोटा — इमेज ऑटो-कंप्रेस (≤28 KB) होगी या सीधा https:// .png/.jpg लिंक डालें',
+        'Upload your square agency logo (auto-optimized) — displayed on passenger tickets & live tracking.',
+        'તમારી ટ્રાવેલ્સનો લોગો અપલોડ કરો — મુસાફરોની ટિકિટ અને લાઇવ ટ્રેકિંગ પેજ પર દેખાશે.',
+        'अपनी ट्रैवल्स का लोगो अपलोड करें — यात्रियों के टिकट और लाइव ट्रैकिंग पर दिखाई देगा।',
       );
   String get invalidLogoUrlError => pick(
         'Enter a valid https:// image URL or upload an image file.',
