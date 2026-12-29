@@ -3365,7 +3365,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               keyboardType: TextInputType.number,
                               decoration: premiumInputDecoration(
                                 ctx,
-                                label: 'Max Buses (0=∞)',
+                                label: 'Max Buses (0 = Unlimited)',
                                 prefixIcon: Icons.directions_bus_outlined,
                                 accent: accent,
                               ),

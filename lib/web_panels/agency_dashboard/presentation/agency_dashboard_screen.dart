@@ -1062,7 +1062,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         AppDesign.statusBadge(
                           label: _agencyTenant!.isPlanExpired
                               ? l10n.planExpiredBadge
-                              : '${_agencyTenant!.planName.isNotEmpty ? _agencyTenant!.planName : l10n.customPlanLabel}: ${_buses.length}/${_agencyTenant!.hasBusLimit ? _agencyTenant!.maxBuses : "∞"}',
+                              : '${_agencyTenant!.planName.isNotEmpty ? _agencyTenant!.planName : l10n.customPlanLabel}: ${_agencyTenant!.hasBusLimit ? "${_buses.length}/${_agencyTenant!.maxBuses}" : "${_buses.length} • ${l10n.unlimitedBuses}"}',
                           color: (_agencyTenant!.isPlanExpired ||
                                   (_agencyTenant!.hasBusLimit &&
                                       _buses.length >= _agencyTenant!.maxBuses))
@@ -3480,8 +3480,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                           icon: Icons.verified_rounded,
                         ),
                         AppDesign.statusBadge(
-                          label:
-                              '${_buses.length}/${_agencyTenant!.hasBusLimit ? _agencyTenant!.maxBuses : "∞"} ${l10n.navBuses}',
+                          label: _agencyTenant!.hasBusLimit
+                              ? '${_buses.length} / ${_agencyTenant!.maxBuses} ${l10n.navBuses}'
+                              : '${_buses.length} ${l10n.navBuses} • ${l10n.unlimitedBuses}',
                           color: _primaryColor,
                         ),
                         if (_agencyTenant!.daysRemaining != null)
