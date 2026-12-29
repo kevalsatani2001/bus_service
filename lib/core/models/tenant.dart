@@ -97,6 +97,7 @@ class Tenant {
     String? id,
     String? name,
     String? logoUrl,
+    bool clearLogoUrl = false,
     String? themeColorHex,
     bool? isActive,
     DateTime? createdAt,
@@ -120,7 +121,7 @@ class Tenant {
     return Tenant(
       id: id ?? this.id,
       name: name ?? this.name,
-      logoUrl: logoUrl ?? this.logoUrl,
+      logoUrl: clearLogoUrl ? null : (logoUrl ?? this.logoUrl),
       themeColorHex: themeColorHex ?? this.themeColorHex,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,

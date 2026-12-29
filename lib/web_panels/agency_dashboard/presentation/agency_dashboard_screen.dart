@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/agency_overview_tab.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/bus_photo_uploader.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
@@ -14,6 +15,7 @@ import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/theme/tenant_theme_loader.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/services/bus_image_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
@@ -96,6 +98,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   StreamSubscription<List<TicketModificationRequest>>? _requestsCountSub;
   int _pendingRequestsCount = 0;
   bool _checkingAutoZReports = false;
+  bool _uploadingAgencyLogo = false;
 
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -739,11 +742,19 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
               child: Row(
                 children: [
-                  AppDesign.brandLogoBadge(
-                    size: 40,
-                    radius: 12,
-                    accent: _primaryColor,
-                  ),
+                  (_agencyTenant?.logoUrl != null &&
+                          _agencyTenant!.logoUrl!.trim().isNotEmpty)
+                      ? BusPhotoImage(
+                          imageUrl: _agencyTenant!.logoUrl!,
+                          width: 40,
+                          height: 40,
+                          borderRadius: BorderRadius.circular(12),
+                        )
+                      : AppDesign.brandLogoBadge(
+                          size: 40,
+                          radius: 12,
+                          accent: _primaryColor,
+                        ),
                   if (!_isSidebarCollapsed) ...[
                     const SizedBox(width: 12),
                     Expanded(
@@ -2810,6 +2821,19 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             (int.tryParse(_policyMinHoursCtrl.text.trim()) ?? 4).clamp(0, 72),
         allowPassengerRequests: _allowPassengerRequests,
       );
+      final rawLogo = _profileLogoUrlCtrl.text.trim();
+      if (rawLogo.isNotEmpty && !BusImageService.isSupportedLogoUrl(rawLogo)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.red.shade700,
+              content: Text(l10n.invalidLogoUrlError),
+            ),
+          );
+        }
+        return;
+      }
+
       final updated = _agencyTenant!.copyWith(
         name: _profileNameCtrl.text.trim(),
         ownerName: _profileOwnerCtrl.text.trim(),
@@ -2818,9 +2842,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         nightEmergencyPhone: _profileNightPhoneCtrl.text.trim(),
         backupHelplinePhone: _profileBackupPhoneCtrl.text.trim(),
         businessLicenseNo: _profileLicenseCtrl.text.trim(),
-        logoUrl: _profileLogoUrlCtrl.text.trim().isEmpty
-            ? null
-            : _profileLogoUrlCtrl.text.trim(),
+        logoUrl: rawLogo.isEmpty ? null : rawLogo,
+        clearLogoUrl: rawLogo.isEmpty,
         themeColorHex: _profileColorHex,
         cancellationPolicy: nextPolicy,
       );
@@ -2839,6 +2862,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
         context.read<ThemeBloc>().add(ThemeLoadTenant(
           color: previewAccent,
+          logoUrl: updated.logoUrl,
           tenantName: updated.name,
         ));
 
@@ -2917,15 +2941,124 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         accent: _primaryColor,
       ),
     );
-    final logoField = TextField(
-      controller: _profileLogoUrlCtrl,
-      decoration: premiumInputDecoration(
-        context,
-        label: l10n.agencyLogoUrlOptLabel,
-        hint: 'https://...',
-        prefixIcon: Icons.image_outlined,
-        accent: _primaryColor,
-      ),
+    final currentLogoUrl = _profileLogoUrlCtrl.text.trim();
+    final logoField = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (currentLogoUrl.isNotEmpty) ...[
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppDesign.borderOf(context)),
+                ),
+                child: BusPhotoImage(
+                  imageUrl: currentLogoUrl,
+                  width: 48,
+                  height: 48,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: TextField(
+                controller: _profileLogoUrlCtrl,
+                onChanged: (_) => setState(() {}),
+                decoration: premiumInputDecoration(
+                  context,
+                  label: l10n.agencyLogoUrlOptLabel,
+                  hint: 'https://... or upload',
+                  prefixIcon: Icons.image_outlined,
+                  accent: _primaryColor,
+                ).copyWith(
+                  suffixIcon: currentLogoUrl.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: l10n.clearAllBtn,
+                          icon: Icon(
+                            Icons.close_rounded,
+                            size: 16,
+                            color: AppDesign.inkMutedOf(context),
+                          ),
+                          onPressed: () {
+                            _profileLogoUrlCtrl.clear();
+                            setState(() {});
+                          },
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 48,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primaryColor,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: _primaryColor.withValues(alpha: 0.78),
+                  disabledForegroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                ),
+                onPressed: _uploadingAgencyLogo
+                    ? null
+                    : () async {
+                        setState(() => _uploadingAgencyLogo = true);
+                        try {
+                          final picked =
+                              await BusImageService.pickAndCompressAgencyLogo(
+                            source: ImageSource.gallery,
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              _profileLogoUrlCtrl.text = picked.dataUrl;
+                            });
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('$e')),
+                            );
+                          }
+                        } finally {
+                          if (mounted) {
+                            setState(() => _uploadingAgencyLogo = false);
+                          }
+                        }
+                      },
+                icon: _uploadingAgencyLogo
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.upload_rounded, size: 18),
+                label: Text(
+                  l10n.uploadLogoBtn,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          l10n.logoUploadHintZeroQuota,
+          style: TextStyle(
+            fontSize: 11,
+            color: AppDesign.inkMutedOf(context),
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ],
     );
 
     final saveBtn = AppDesign.primaryButton(
@@ -2971,6 +3104,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   ),
                   const SizedBox(height: 14),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: licenseField),
                       const SizedBox(width: 14),
@@ -3401,7 +3535,22 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 const SizedBox(height: 8),
                                 Row(
                                   children: [
-                                    const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
+                                    if (currentLogoUrl.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.2),
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: BusPhotoImage(
+                                          imageUrl: currentLogoUrl,
+                                          width: 30,
+                                          height: 30,
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                      )
+                                    else
+                                      const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
@@ -3536,13 +3685,29 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  AppDesign.glowingIconBox(
-                                    icon: Icons.storefront_rounded,
-                                    color: previewAccent,
-                                    size: 56,
-                                    iconSize: 27,
-                                    radius: 17,
-                                  ),
+                                  if (currentLogoUrl.isNotEmpty)
+                                    Container(
+                                      padding: const EdgeInsets.all(2.5),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+                                      ),
+                                      child: BusPhotoImage(
+                                        imageUrl: currentLogoUrl,
+                                        width: 52,
+                                        height: 52,
+                                        borderRadius: BorderRadius.circular(15),
+                                      ),
+                                    )
+                                  else
+                                    AppDesign.glowingIconBox(
+                                      icon: Icons.storefront_rounded,
+                                      color: previewAccent,
+                                      size: 56,
+                                      iconSize: 27,
+                                      radius: 17,
+                                    ),
                                   const SizedBox(width: 16),
                                   Flexible(
                                     child: Column(

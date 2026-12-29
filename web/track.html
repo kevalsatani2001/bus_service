@@ -2434,8 +2434,12 @@
 
     function safeHttpUrl(url) {
       if (!url || typeof url !== "string") return "";
+      const trimmed = url.trim();
+      if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+        return trimmed;
+      }
       try {
-        const parsed = new URL(url);
+        const parsed = new URL(trimmed);
         return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "";
       } catch {
         return "";

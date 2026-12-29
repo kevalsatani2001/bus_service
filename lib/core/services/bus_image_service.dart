@@ -117,6 +117,46 @@ class BusImageService {
   static const int mainPhotoTargetBytes = 125 * 1024; // ~125 KB raw (~166 KB base64)
   static const int berthPhotoMaxDim = 1120;
   static const int berthPhotoTargetBytes = 95 * 1024; // ~95 KB raw (~127 KB base64)
+  static const int agencyLogoMaxDim = 320;
+  static const int agencyLogoTargetBytes = 28 * 1024; // ~28 KB raw (~37 KB inline JPEG)
+
+  /// Picks an agency brand logo and compresses it client-side to <= 28 KB
+  /// so it stores cleanly inside `tenants/{tenantId}.logoUrl` with 0 Storage quota.
+  static Future<CompressedBusPhoto?> pickAndCompressAgencyLogo({
+    ImageSource source = ImageSource.gallery,
+  }) async {
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: kIsWeb ? null : 1024,
+      maxHeight: kIsWeb ? null : 1024,
+      imageQuality: kIsWeb ? null : 92,
+    );
+    if (picked == null) return null;
+
+    final rawBytes = await picked.readAsBytes();
+    return compressBytesToHdDataUrl(
+      rawBytes,
+      maxDimension: agencyLogoMaxDim,
+      targetMaxBytes: agencyLogoTargetBytes,
+    );
+  }
+
+  /// Validates whether [url] is a direct HTTP(S) image link or compressed safe Data URI.
+  static bool isSupportedLogoUrl(String url) {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return true;
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('data:image/jpeg;base64,') ||
+        lower.startsWith('data:image/jpg;base64,') ||
+        lower.startsWith('data:image/png;base64,') ||
+        lower.startsWith('data:image/webp;base64,')) {
+      return trimmed.indexOf(',') < trimmed.length - 4;
+    }
+    final uri = Uri.tryParse(trimmed);
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
 
   /// Picks an image from Gallery or Camera and compresses it to HD JPEG Data URI.
   /// Returns `null` if the user cancels selection.

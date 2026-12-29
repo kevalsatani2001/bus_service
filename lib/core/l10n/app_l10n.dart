@@ -3791,6 +3791,18 @@ class AppL10n {
         'તમારા ફિલ્ટર મુજબ કોઈ ડેટા મળ્યો નથી.',
         'फ़िल्टर के अनुसार कोई डेटा नहीं मिला।',
       );
+  String get uploadLogoBtn =>
+      pick('Upload Logo', 'લોગો અપલોડ', 'लोगो अपलोड');
+  String get logoUploadHintZeroQuota => pick(
+        '0 Firebase Storage quota — Auto-compressed to ≤28 KB or paste direct https:// .png/.jpg URL',
+        '0 Firebase સ્ટોરેજ ક્વોટા — ઇમેજ ઓટો-કોમ્પ્રેસ (≤28 KB) થશે અથવા ડાયરેક્ટ https:// .png/.jpg લિંક નાખો',
+        '0 Firebase स्टोरेज कोटा — इमेज ऑटो-कंप्रेस (≤28 KB) होगी या सीधा https:// .png/.jpg लिंक डालें',
+      );
+  String get invalidLogoUrlError => pick(
+        'Enter a valid https:// image URL or upload an image file.',
+        'માન્ય https:// ઇમેજ URL નાખો અથવા ફોટો અપલોડ કરો.',
+        'मान्य https:// इमेज URL दर्ज करें या फ़ोटो अपलोड करें।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

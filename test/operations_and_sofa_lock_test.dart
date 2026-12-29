@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/bus_image_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/z_report_auto_save_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
@@ -465,6 +466,23 @@ void main() {
         expect(l10n.clearFiltersBtn, isNotEmpty);
       }
       ctrl.dispose();
+    });
+
+    test('BusImageService validates direct URLs vs Data URIs and Tenant.copyWith clears logoUrl cleanly', () {
+      expect(BusImageService.isSupportedLogoUrl(''), isTrue);
+      expect(BusImageService.isSupportedLogoUrl('https://cdn.example.com/logo.png'), isTrue);
+      expect(BusImageService.isSupportedLogoUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg=='), isTrue);
+      expect(BusImageService.isSupportedLogoUrl('data:image/svg+xml;base64,PHN2Zz4='), isFalse);
+      expect(BusImageService.isSupportedLogoUrl('ftp://invalid.host/logo.png'), isFalse);
+
+      final t1 = Tenant(
+        id: 'T_LOGO',
+        name: 'Logo Travels',
+        logoUrl: 'data:image/jpeg;base64,/9j/abc',
+        isActive: true,
+        createdAt: DateTime(2026),
+      );
+      expect(t1.copyWith(clearLogoUrl: true).logoUrl, isNull);
     });
   });
 }
