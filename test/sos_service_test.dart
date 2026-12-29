@@ -239,7 +239,7 @@ void main() {
       expect(unblocked?.isActive, isTrue);
     });
 
-    testWidgets('PlatformNoticesPanel renders composer for Admin and Agency', (tester) async {
+    testWidgets('PlatformNoticesPanel renders segmented Inbox & Compose cleanly on mobile', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -250,6 +250,11 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.inbox_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.edit_note_rounded), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.edit_note_rounded));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
       expect(find.byIcon(Icons.campaign_rounded), findsOneWidget);

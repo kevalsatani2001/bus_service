@@ -36,6 +36,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
 
   late String _targetTenantId;
   late NoticeCategory _selectedCategory;
+  int _mobilePaneIndex = 0; // 0 = Inbox/History, 1 = Compose
   bool _sending = false;
   bool _loading = true;
 
@@ -111,6 +112,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
       _titleCtrl.clear();
       _messageCtrl.clear();
       if (mounted) {
+        setState(() => _mobilePaneIndex = 0);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l10n.noticeSentSnack),
@@ -184,6 +186,12 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
               decoration: InputDecoration(
                 labelText: l10n.selectTargetAgencyLabel,
                 prefixIcon: const Icon(Icons.storefront_outlined),
+                filled: true,
+                fillColor: AppDesign.surfaceSubtleOf(context),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: AppDesign.borderOf(context)),
+                ),
               ),
               items: [
                 DropdownMenuItem(
@@ -212,6 +220,12 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
             decoration: InputDecoration(
               labelText: l10n.noticeCategoryLabel,
               prefixIcon: const Icon(Icons.category_outlined),
+              filled: true,
+              fillColor: AppDesign.surfaceSubtleOf(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: AppDesign.borderOf(context)),
+              ),
             ),
             items: categories
                 .map(
@@ -232,6 +246,12 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
             decoration: InputDecoration(
               labelText: l10n.noticeTitleLabel,
               prefixIcon: const Icon(Icons.title_rounded),
+              filled: true,
+              fillColor: AppDesign.surfaceSubtleOf(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: AppDesign.borderOf(context)),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -242,6 +262,12 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
             decoration: InputDecoration(
               labelText: l10n.noticeMessageLabel,
               alignLabelWithHint: true,
+              filled: true,
+              fillColor: AppDesign.surfaceSubtleOf(context),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: AppDesign.borderOf(context)),
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -412,25 +438,136 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 900;
+        if (isWide) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: composerCard),
+                const SizedBox(width: 20),
+                Expanded(flex: 6, child: feedCard),
+              ],
+            ),
+          );
+        }
+
         return SingleChildScrollView(
-          padding: EdgeInsets.all(isWide ? 20 : 12),
-          child: isWide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 5, child: composerCard),
-                    const SizedBox(width: 20),
-                    Expanded(flex: 6, child: feedCard),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    composerCard,
-                    const SizedBox(height: 16),
-                    feedCard,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 92),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: AppDesign.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppDesign.borderOf(context)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
                   ],
                 ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => setState(() => _mobilePaneIndex = 0),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+                          decoration: BoxDecoration(
+                            gradient: _mobilePaneIndex == 0
+                                ? AppDesign.heroGradient(widget.accentColor)
+                                : null,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.inbox_rounded,
+                                size: 17,
+                                color: _mobilePaneIndex == 0
+                                    ? Colors.white
+                                    : AppDesign.inkMutedOf(context),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  l10n.inboxNoticeTab,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: _mobilePaneIndex == 0
+                                        ? Colors.white
+                                        : AppDesign.inkOf(context),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => setState(() => _mobilePaneIndex = 1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+                          decoration: BoxDecoration(
+                            gradient: _mobilePaneIndex == 1
+                                ? AppDesign.heroGradient(widget.accentColor)
+                                : null,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.edit_note_rounded,
+                                size: 19,
+                                color: _mobilePaneIndex == 1
+                                    ? Colors.white
+                                    : AppDesign.inkMutedOf(context),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  l10n.composeNoticeTab,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: _mobilePaneIndex == 1
+                                        ? Colors.white
+                                        : AppDesign.inkOf(context),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: _mobilePaneIndex == 0 ? feedCard : composerCard,
+              ),
+            ],
+          ),
         );
       },
     );

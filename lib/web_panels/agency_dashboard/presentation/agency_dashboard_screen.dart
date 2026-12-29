@@ -340,12 +340,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 _buildNightWatchToggle(onDarkSurface: true, compact: true),
                 const LanguageSwitchButton(onDarkSurface: true, compact: true),
                 const ThemeModeButton(onDarkSurface: true, compact: true),
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
-                  onPressed: () => _loadData(forceRefresh: true),
-                  tooltip: l10n.refresh,
-                ),
-                IconButton(icon: const Icon(Icons.logout_rounded), onPressed: _logout, tooltip: l10n.logout),
+                const SizedBox(width: 6),
               ],
             )
           : null,
@@ -631,6 +626,36 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   },
                 );
               },
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _loadData(forceRefresh: true);
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: Text(l10n.refresh, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent),
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      _logout();
+                    },
+                    icon: const Icon(Icons.logout_rounded, size: 17),
+                    label: Text(l10n.logout, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

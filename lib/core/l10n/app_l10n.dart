@@ -3261,6 +3261,14 @@ class AppL10n {
         'આ ટિકિટની એજન્સી હાલ બ્લોક / સસ્પેન્ડ હોવાથી લાઇવ ટ્રેકિંગ અને ટિકિટ વેરિફિકેશન બંધ છે. કૃપા કરીને તમારી ટ્રાવેલ એજન્સીનો સંપર્ક કરો.',
         'इस टिकट की एजेंसी वर्तमान में ब्लॉक होने के कारण लाइव ट्रैकिंग और टिकट सत्यापन बंद है। कृपया अपनी ट्रैवल एजेंसी से संपर्क करें।',
       );
+
+  // Mobile Navigation & Notices Studio Polish
+  String get moreTabLabel => pick('More', 'વધુ', 'अधिक');
+  String get quickMenuTitle => pick('Quick Menu & Controls', 'મેનુ અને કંટ્રોલ્સ', 'मेनू और नियंत्रण');
+  String get composeNoticeTab => pick('Compose', 'નવો મેસેજ', 'नया संदेश');
+  String get inboxNoticeTab => pick('Messages', 'સંદેશ બોક્સ', 'संदेश');
+  String get adminOwnerRoleLabel => pick('Platform Owner', 'એપ ઓનર', 'प्लेटफ़ॉर्म ओनर');
+  String get subAdminRoleLabel => pick('Sub-Admin', 'સબ-એડમિન', 'सब-एडमिन');
 }
 
 extension BuildContextL10n on BuildContext {

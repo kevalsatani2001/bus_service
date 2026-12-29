@@ -842,6 +842,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
     return Scaffold(
       backgroundColor: AppDesign.canvasOf(context),
+      drawer: isMobile ? _buildAdminDrawer(context, userName) : null,
       appBar: AppBar(
         flexibleSpace: Container(
           decoration: AppDesign.obsidianHeroDecoration(
@@ -861,7 +862,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(width: 10),
             ],
             Flexible(
-              child: Text(AppL10n.of(context).superAdminPanel, overflow: TextOverflow.ellipsis),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    AppL10n.of(context).superAdminPanel,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -875,7 +886,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               return IconButton(
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
                 tooltip: AppL10n.of(context).noticesTabLabel,
                 onPressed: () => setState(() => _tabIndex = noticesIndex),
                 icon: Badge(
@@ -886,57 +897,54 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               );
             },
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: SosService.instance.nightWatchEnabledNotifier,
-            builder: (context, enabled, _) {
-              final l10n = AppL10n.of(context);
-              AuthUserSession? session;
-              try {
-                session = context.read<AuthBloc>().state.session;
-              } catch (_) {}
-              return IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                tooltip: l10n.nightWatchToggleLabel,
-                icon: Icon(
-                  enabled ? Icons.sos_rounded : Icons.nights_stay_outlined,
-                  size: 20,
-                  color: enabled ? Colors.redAccent : Colors.white70,
-                ),
-                onPressed: session == null
-                    ? null
-                    : () async {
-                        final activeSession = session!;
-                        final next = !enabled;
-                        await SosService.instance.setNightWatchEnabled(
-                          activeSession,
-                          enabled: next,
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                next ? l10n.nightWatchOnSnack : l10n.nightWatchOffSnack,
-                              ),
-                              backgroundColor: next ? Colors.red.shade700 : null,
-                            ),
+          if (!isMobile)
+            ValueListenableBuilder<bool>(
+              valueListenable: SosService.instance.nightWatchEnabledNotifier,
+              builder: (context, enabled, _) {
+                final l10n = AppL10n.of(context);
+                AuthUserSession? session;
+                try {
+                  session = context.read<AuthBloc>().state.session;
+                } catch (_) {}
+                return IconButton(
+                  tooltip: l10n.nightWatchToggleLabel,
+                  icon: Icon(
+                    enabled ? Icons.sos_rounded : Icons.nights_stay_outlined,
+                    size: 20,
+                    color: enabled ? Colors.redAccent : Colors.white70,
+                  ),
+                  onPressed: session == null
+                      ? null
+                      : () async {
+                          final activeSession = session!;
+                          final next = !enabled;
+                          await SosService.instance.setNightWatchEnabled(
+                            activeSession,
+                            enabled: next,
                           );
-                        }
-                      },
-              );
-            },
-          ),
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  next ? l10n.nightWatchOnSnack : l10n.nightWatchOffSnack,
+                                ),
+                                backgroundColor: next ? Colors.red.shade700 : null,
+                              ),
+                            );
+                          }
+                        },
+                );
+              },
+            ),
           const ThemeModeButton(onDarkSurface: true, compact: true),
           const SizedBox(width: 4),
           const LanguageSwitchButton(onDarkSurface: true, compact: true),
-          if (!isMobile)
+          if (!isMobile) ...[
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => _load(forceRefresh: true),
               tooltip: AppL10n.of(context).refresh,
             ),
-          if (!isMobile)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Center(
@@ -958,12 +966,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
               ),
             ),
-          IconButton(
-            visualDensity: isMobile ? VisualDensity.compact : VisualDensity.standard,
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: _logout,
-            tooltip: AppL10n.of(context).logout,
-          ),
+            IconButton(
+              icon: const Icon(Icons.logout_rounded),
+              onPressed: _logout,
+              tooltip: AppL10n.of(context).logout,
+            ),
+          ] else
+            const SizedBox(width: 6),
         ],
       ),
       body: _loading
@@ -1023,27 +1032,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     ),
                   ],
                 ),
-      bottomNavigationBar: isMobile
-          ? Container(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: AppDesign.borderOf(context))),
-              ),
-              child: NavigationBar(
-                selectedIndex: _tabIndex,
-                onDestinationSelected: (i) => setState(() => _tabIndex = i),
-                destinations: [
-                  NavigationDestination(icon: const Icon(Icons.dashboard_rounded), label: AppL10n.of(context).overviewTab),
-                  NavigationDestination(icon: const Icon(Icons.business_rounded), label: AppL10n.of(context).agenciesTab),
-                  NavigationDestination(icon: const Icon(Icons.people_rounded), label: AppL10n.of(context).driversTab),
-                  if (_isOwnerAdmin) ...[
-                    NavigationDestination(icon: const Icon(Icons.admin_panel_settings_rounded), label: AppL10n.of(context).subAdminsTab),
-                    NavigationDestination(icon: const Icon(Icons.workspace_premium_rounded), label: AppL10n.of(context).plansTab),
-                  ],
-                  NavigationDestination(icon: const Icon(Icons.campaign_rounded), label: AppL10n.of(context).noticesTabLabel),
-                ],
-              ),
-            )
-          : null,
+      bottomNavigationBar: isMobile ? _buildMobileBottomDock(context) : null,
       floatingActionButton: _tabIndex == 1
           ? FloatingActionButton.extended(
               onPressed: _showAddAgencyDialog,
@@ -1077,6 +1066,399 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                           foregroundColor: Colors.white,
                         )
                       : null,
+    );
+  }
+
+  List<({int index, IconData icon, String label})> _adminNavItems(AppL10n l10n) {
+    final noticesIndex = _isOwnerAdmin ? 5 : 3;
+    return [
+      (index: 0, icon: Icons.dashboard_rounded, label: l10n.overviewTab),
+      (index: 1, icon: Icons.business_rounded, label: l10n.agenciesTab),
+      (index: 2, icon: Icons.people_rounded, label: l10n.driversTab),
+      if (_isOwnerAdmin) ...[
+        (index: 3, icon: Icons.admin_panel_settings_rounded, label: l10n.subAdminsTab),
+        (index: 4, icon: Icons.workspace_premium_rounded, label: l10n.plansTab),
+      ],
+      (index: noticesIndex, icon: Icons.campaign_rounded, label: l10n.noticesTabLabel),
+    ];
+  }
+
+  Widget _buildAdminDrawer(BuildContext context, String userName) {
+    final l10n = AppL10n.of(context);
+    final items = _adminNavItems(l10n);
+    final noticesIndex = _isOwnerAdmin ? 5 : 3;
+
+    return Drawer(
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(20, 46, 20, 20),
+            decoration: AppDesign.obsidianHeroDecoration(
+              accent: Colors.deepPurple,
+              borderRadius: BorderRadius.zero,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppDesign.brandLogoBadge(
+                  size: 46,
+                  radius: 14,
+                  accent: Colors.deepPurple,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  userName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                AppDesign.statusBadge(
+                  label: _isOwnerAdmin ? l10n.adminOwnerRoleLabel : l10n.subAdminRoleLabel,
+                  color: Colors.white,
+                  backgroundColor: Colors.deepPurple.withValues(alpha: 0.45),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+              children: [
+                ...items.map((item) {
+                  final selected = _tabIndex == item.index;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      selected: selected,
+                      selectedTileColor: Colors.deepPurple.withValues(alpha: 0.12),
+                      selectedColor: Colors.deepPurple,
+                      leading: Icon(item.icon),
+                      title: Text(
+                        item.label,
+                        style: TextStyle(
+                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                        ),
+                      ),
+                      trailing: item.index == noticesIndex
+                          ? ValueListenableBuilder<int>(
+                              valueListenable: NoticeService.instance.unreadCountNotifier,
+                              builder: (_, unread, __) => unread > 0
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.deepPurple,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '$unread',
+                                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                      ),
+                                    )
+                                  : const SizedBox.shrink(),
+                            )
+                          : null,
+                      onTap: () {
+                        setState(() => _tabIndex = item.index);
+                        Navigator.of(context).pop();
+                      },
+                    ),
+                  );
+                }),
+                const Divider(height: 22),
+                ValueListenableBuilder<bool>(
+                  valueListenable: SosService.instance.nightWatchEnabledNotifier,
+                  builder: (ctx, enabled, _) {
+                    AuthUserSession? session;
+                    try {
+                      session = ctx.read<AuthBloc>().state.session;
+                    } catch (_) {}
+                    return SwitchListTile.adaptive(
+                      secondary: Icon(
+                        enabled ? Icons.sos_rounded : Icons.nights_stay_outlined,
+                        color: enabled ? Colors.redAccent : null,
+                      ),
+                      title: Text(
+                        l10n.nightWatchToggleLabel,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                      ),
+                      value: enabled,
+                      onChanged: session == null
+                          ? null
+                          : (val) async {
+                              await SosService.instance.setNightWatchEnabled(session!, enabled: val);
+                            },
+                    );
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: const Icon(Icons.refresh_rounded),
+                  title: Text(l10n.refresh, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _load(forceRefresh: true);
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+                  title: Text(
+                    l10n.logout,
+                    style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.redAccent),
+                  ),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _logout();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileBottomDock(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    final isMoreActive = _tabIndex >= 3;
+    final dark = AppDesign.isDark(context);
+
+    Widget dockTab({
+      required IconData icon,
+      required String label,
+      required bool active,
+      required VoidCallback onTap,
+      int badgeCount = 0,
+    }) {
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+            decoration: BoxDecoration(
+              gradient: active ? AppDesign.heroGradient(Colors.deepPurple) : null,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: Colors.deepPurple.withValues(alpha: 0.34),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Badge(
+                  isLabelVisible: badgeCount > 0,
+                  label: Text('$badgeCount'),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: active
+                        ? Colors.white
+                        : (dark ? Colors.white60 : AppDesign.inkMuted),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                    color: active
+                        ? Colors.white
+                        : (dark ? Colors.white70 : AppDesign.inkMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFF131B2E) : Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: AppDesign.borderOf(context).withValues(alpha: dark ? 0.8 : 1),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? 0.42 : 0.12),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            dockTab(
+              icon: Icons.dashboard_rounded,
+              label: l10n.overviewTab,
+              active: _tabIndex == 0,
+              onTap: () => setState(() => _tabIndex = 0),
+            ),
+            const SizedBox(width: 4),
+            dockTab(
+              icon: Icons.business_rounded,
+              label: l10n.agenciesTab,
+              active: _tabIndex == 1,
+              onTap: () => setState(() => _tabIndex = 1),
+            ),
+            const SizedBox(width: 4),
+            dockTab(
+              icon: Icons.people_rounded,
+              label: l10n.driversTab,
+              active: _tabIndex == 2,
+              onTap: () => setState(() => _tabIndex = 2),
+            ),
+            const SizedBox(width: 4),
+            ValueListenableBuilder<int>(
+              valueListenable: NoticeService.instance.unreadCountNotifier,
+              builder: (_, unread, __) => dockTab(
+                icon: Icons.grid_view_rounded,
+                label: l10n.moreTabLabel,
+                active: isMoreActive,
+                badgeCount: unread,
+                onTap: () => _showMobileMoreSheet(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showMobileMoreSheet(BuildContext context) {
+    final l10n = AppL10n.read(context);
+    final noticesIndex = _isOwnerAdmin ? 5 : 3;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+          decoration: BoxDecoration(
+            color: AppDesign.surfaceOf(ctx),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: AppDesign.borderOf(ctx)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 24,
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppDesign.borderOf(ctx),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.quickMenuTitle,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: AppDesign.inkOf(ctx),
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (_isOwnerAdmin) ...[
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: AppDesign.iconBadge(icon: Icons.admin_panel_settings_rounded, color: Colors.deepPurple, size: 38, iconSize: 19),
+                  title: Text(l10n.subAdminsTab, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  selected: _tabIndex == 3,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _tabIndex = 3);
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: AppDesign.iconBadge(icon: Icons.workspace_premium_rounded, color: Colors.amber.shade700, size: 38, iconSize: 19),
+                  title: Text(l10n.plansTab, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  selected: _tabIndex == 4,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    setState(() => _tabIndex = 4);
+                  },
+                ),
+              ],
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: AppDesign.iconBadge(icon: Icons.campaign_rounded, color: Colors.indigo, size: 38, iconSize: 19),
+                title: Text(l10n.noticesTabLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
+                selected: _tabIndex == noticesIndex,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _tabIndex = noticesIndex);
+                },
+              ),
+              const Divider(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _load(forceRefresh: true);
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(l10n.refresh),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(foregroundColor: Colors.redAccent),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _logout();
+                      },
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: Text(l10n.logout),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
