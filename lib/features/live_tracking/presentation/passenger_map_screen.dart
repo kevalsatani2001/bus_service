@@ -68,6 +68,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   String _emergencyType = '';
   String _emergencyPublicMessage = '';
   int _emergencyDelayMinutes = 0;
+  String? _liveBusNumber;
   bool _isAgencySuspended = false;
   StreamSubscription<DatabaseEvent>? _rtdbSubscription;
   StreamSubscription<DatabaseEvent>? _tenantStatusSubscription;
@@ -153,6 +154,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       final departedAt = parseDateTime(data['departedAt']);
       final completedAt = parseDateTime(data['completedAt']);
       final delayMin = (data['delayMinutes'] as num?)?.toInt();
+      final busNum = data.containsKey('busNumber')
+          ? (data['busNumber']?.toString().trim() ?? '')
+          : null;
 
       var hasEmerg = false;
       var emergType = '';
@@ -174,6 +178,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           _liveDepartedAt != departedAt ||
           _liveCompletedAt != completedAt ||
           _liveDelayMinutes != delayMin ||
+          (busNum != null && busNum != _liveBusNumber) ||
           _hasEmergencyUpdate != hasEmerg ||
           _emergencyType != emergType ||
           _emergencyPublicMessage != emergMsg) {
@@ -185,6 +190,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
           _liveDepartedAt = departedAt ?? _liveDepartedAt;
           _liveCompletedAt = completedAt ?? _liveCompletedAt;
           _liveDelayMinutes = delayMin ?? _liveDelayMinutes;
+          if (busNum != null) _liveBusNumber = busNum;
           _hasEmergencyUpdate = hasEmerg;
           _emergencyType = emergType;
           _emergencyPublicMessage = emergMsg;
@@ -246,7 +252,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       fs.getTicketRequestsForTicket(widget.ticketHash),
     ]);
 
-    final bus = (results[0] as Bus?) ?? SeedDataService.defaultBuses.first;
+    final bus = (results[0] as Bus?) ??
+        (trip.isBusPendingAssign ? null : SeedDataService.defaultBuses.first);
     final driver = (results[1] as UserStaff?) ??
         SeedDataService.defaultStaff.firstWhere((s) => s.role == UserRole.driver);
     final conductor = results[2] as UserStaff?;
@@ -971,13 +978,23 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
-                Text(
-                  l10n.tripIdBadge(widget.tripId),
-                  style: TextStyle(
-                    color: dark ? Colors.white70 : AppDesign.inkMuted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Builder(
+                  builder: (_) {
+                    final resolvedBus = (_liveBusNumber?.isNotEmpty == true)
+                        ? _liveBusNumber!
+                        : (_bus != null && _bus!.busNumber.isNotEmpty
+                            ? _bus!.busNumber
+                            : l10n.busPendingTripDayBadge);
+                    return Text(
+                      '${l10n.tripIdBadge(widget.tripId)} • 🚌 $resolvedBus',
+                      style: TextStyle(
+                        color: dark ? Colors.white70 : AppDesign.inkMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    );
+                  },
                 ),
               ],
             ),
@@ -1311,6 +1328,47 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ],
                 ),
                 const Divider(height: 22),
+                Builder(
+                  builder: (_) {
+                    final resolvedBus = (_liveBusNumber?.isNotEmpty == true)
+                        ? _liveBusNumber!
+                        : (_bus != null && _bus!.busNumber.isNotEmpty
+                            ? _bus!.busNumber
+                            : '');
+                    final hasTicketFare =
+                        widget.ticket != null && widget.ticket!.effectiveTotalFare > 0;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          AppDesign.statusBadge(
+                            label: resolvedBus.isNotEmpty
+                                ? '🚌 $resolvedBus'
+                                : '🚌 ${l10n.busPendingTripDayBadge}',
+                            color: resolvedBus.isNotEmpty
+                                ? _primaryColor
+                                : Colors.amber.shade800,
+                          ),
+                          if (hasTicketFare)
+                            AppDesign.statusBadge(
+                              label: widget.ticket!.isFullyPaid
+                                  ? '${l10n.paidBadgeWord} ₹${widget.ticket!.paidAmount.toStringAsFixed(0)}'
+                                  : l10n.paidVsDueSummary(
+                                      widget.ticket!.effectiveTotalFare,
+                                      widget.ticket!.paidAmount,
+                                      widget.ticket!.balanceDue,
+                                    ),
+                              color: widget.ticket!.isFullyPaid
+                                  ? AppDesign.emerald
+                                  : Colors.deepOrange.shade700,
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
                 if (widget.ticket?.isCancelled == true) ...[
                   Container(
                     width: double.infinity,

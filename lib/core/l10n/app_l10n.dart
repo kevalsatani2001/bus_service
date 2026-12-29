@@ -3315,6 +3315,86 @@ class AppL10n {
         'ટ્રિપ Z-રિપોર્ટ સેવ થઈ ગયો: $location',
         'ट्रिप Z-रिपोर्ट सेव हुई: $location',
       );
+
+  // Deposit Paid / Balance Due + Trip-Day Bus Assignment (TBA) + Live Tracking
+  String get depositPaidFieldLabel => pick(
+        'Deposit / Paid (₹)',
+        'જમા / ડિપોઝિટ (₹)',
+        'जमा / एडवांस (₹)',
+      );
+  String get balanceDueTitle => pick(
+        'Balance Due',
+        'બાકી રકમ',
+        'बकाया राशि',
+      );
+  String get fullPaidPresetBtn => pick('Full Paid', 'પૂરા જમા', 'पूरा जमा');
+  String get payLaterPresetBtn => pick('₹0 Due (Bus Pay)', '₹0 જમા (બાકી)', '₹0 जमा (बकाया)');
+  String balanceDuePill(double due) => due <= 0
+      ? pick('Paid Full', 'પૂરેપૂરું જમા', 'पूरा भुगतान')
+      : pick(
+          'Due: ₹${due.toStringAsFixed(0)}',
+          'બાકી: ₹${due.toStringAsFixed(0)}',
+          'बकाया: ₹${due.toStringAsFixed(0)}',
+        );
+  String paidVsDueSummary(double total, double paid, double due) => pick(
+        'Total ₹${total.toStringAsFixed(0)} • Paid ₹${paid.toStringAsFixed(0)} • Due ₹${due.toStringAsFixed(0)}',
+        'કુલ ₹${total.toStringAsFixed(0)} • જમા ₹${paid.toStringAsFixed(0)} • બાકી ₹${due.toStringAsFixed(0)}',
+        'कुल ₹${total.toStringAsFixed(0)} • जमा ₹${paid.toStringAsFixed(0)} • बकाया ₹${due.toStringAsFixed(0)}',
+      );
+  String get paidBadgeWord => pick('PAID FULL', 'પૂરું જમા', 'पूर्ण भुगतान');
+  String dueBadgeAmount(double due) => pick(
+        'DUE ₹${due.toStringAsFixed(0)}',
+        'બાકી ₹${due.toStringAsFixed(0)}',
+        'बकाया ₹${due.toStringAsFixed(0)}',
+      );
+  String get collectBalanceBtn => pick('Collect Due', 'બાકી લો', 'बकाया लें');
+  String collectBalanceTitle(String name) => pick(
+        'Collect Balance — $name',
+        'બાકી રકમ જમા લો — $name',
+        'बकाया राशि जमा करें — $name',
+      );
+  String balanceCollectedSnack(double amount) => pick(
+        'Collected ₹${amount.toStringAsFixed(0)} and updated balance.',
+        '₹${amount.toStringAsFixed(0)} જમા કર્યા અને બેલેન્સ અપડેટ થયું.',
+        '₹${amount.toStringAsFixed(0)} जमा किए गए और बकाया अपडेट हुआ।',
+      );
+  String get waConfirmBtn => pick('WA Confirm', 'WA કન્ફર્મ', 'WA कन्फर्म');
+  String get assignBusTbaSleeperOpt => pick(
+        'TBA — Assign on Trip Day (36 Sleeper)',
+        'ટ્રિપના દિવસે નક્કી થશે (36 સ્લીપર)',
+        'यात्रा के दिन बस तय होगी (36 स्लीपर)',
+      );
+  String get assignBusTbaSeaterOpt => pick(
+        'TBA — Assign on Trip Day (40 Seater)',
+        'ટ્રિપના દિવસે નક્કી થશે (40 સીટર)',
+        'यात्रा के दिन बस तय होगी (40 सीटर)',
+      );
+  String get assignBusQuickBtn => pick('Assign Bus', 'બસ નંબર આપો', 'बस चुनें');
+  String get busPendingTripDayBadge => pick(
+        'Bus Pending (Assign on Trip Day)',
+        'બસ નંબર ટ્રિપના દિવસે અપાશે',
+        'बस नंबर यात्रा के दिन मिलेगा',
+      );
+  String busAssignedSnack(String busNo) => pick(
+        'Bus $busNo assigned & synced to live passenger tracking.',
+        'બસ $busNo સેટ થઈ ગઈ અને પેસેન્જર લાઇવ ટ્રેકિંગમાં અપડેટ થઈ ગઈ.',
+        'बस $busNo असाइन हो गई और यात्री लाइव ट्रैकिंग में अपडेट हो गई।',
+      );
+  String waMorningConfirmMessage({
+    required String passengerName,
+    required String agencyName,
+    required String busNum,
+    required String seatNum,
+    required String boarding,
+    required String timeNote,
+    required String paymentNote,
+    required String trackingUrl,
+  }) =>
+      pick(
+        'Namaste $passengerName! Ticket Confirmation from $agencyName:\n🚌 Bus: $busNum\n💺 Seat: $seatNum\n📍 Pickup: $boarding$timeNote\n$paymentNote\n📍 Live Tracking: $trackingUrl',
+        'નમસ્તે $passengerName! $agencyName તરફથી ટિકિટ કન્ફર્મેશન:\n🚌 બસ નંબર: $busNum\n💺 સીટ નંબર: $seatNum\n📍 બેસવાનું સ્થળ: $boarding$timeNote\n$paymentNote\n📍 લાઇવ બસ ટ્રેકિંગ: $trackingUrl',
+        'नमस्ते $passengerName! $agencyName की ओर से टिकट कन्फर्मेशन:\n🚌 बस नंबर: $busNum\n💺 सीट नंबर: $seatNum\n📍 बोर्डिंग: $boarding$timeNote\n$paymentNote\n📍 लाइव बस ट्रैकिंग: $trackingUrl',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

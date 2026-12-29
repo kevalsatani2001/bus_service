@@ -42,7 +42,9 @@ class MorningMemoPdfBuilder {
     final safeAgency = TicketPdfBuilder.pdfSafe(
       agencyName.trim().isEmpty ? 'TRAVEL AGENCY' : agencyName,
     ).toUpperCase();
-    final safeBus = TicketPdfBuilder.pdfSafe(bus?.busNumber ?? trip.busId);
+    final safeBus = TicketPdfBuilder.pdfSafe(
+      trip.isBusPendingAssign ? 'TBA (Assign on Trip Day)' : (bus?.busNumber ?? trip.busId),
+    );
     final safeRoute = TicketPdfBuilder.pdfSafe(
       route != null ? '${route.origin} -> ${route.destination}' : trip.routeId,
     );
@@ -243,13 +245,13 @@ class MorningMemoPdfBuilder {
                 vertical: 5,
               ),
               columnWidths: {
-                0: const pw.FixedColumnWidth(22),
-                1: const pw.FixedColumnWidth(52),
-                2: const pw.FlexColumnWidth(1.5),
-                3: const pw.FixedColumnWidth(70),
-                4: const pw.FlexColumnWidth(1.3),
-                5: const pw.FlexColumnWidth(1.1),
-                6: const pw.FixedColumnWidth(62),
+                0: const pw.FixedColumnWidth(20),
+                1: const pw.FixedColumnWidth(46),
+                2: const pw.FlexColumnWidth(1.4),
+                3: const pw.FixedColumnWidth(66),
+                4: const pw.FlexColumnWidth(1.2),
+                5: const pw.FlexColumnWidth(1.0),
+                6: const pw.FixedColumnWidth(72),
               },
               headers: const [
                 '#',
@@ -258,7 +260,7 @@ class MorningMemoPdfBuilder {
                 'Phone',
                 'Boarding',
                 'Drop',
-                'Status',
+                'Pay / Status',
               ],
               data: [
                 for (var i = 0; i < sorted.length; i++)
@@ -269,9 +271,13 @@ class MorningMemoPdfBuilder {
                     TicketPdfBuilder.pdfSafe(sorted[i].passengerPhone),
                     TicketPdfBuilder.pdfSafe(sorted[i].boardingPoint),
                     TicketPdfBuilder.pdfSafe(sorted[i].dropPoint),
-                    sorted[i].isScanned
-                        ? 'Boarded'
-                        : TicketPdfBuilder.pdfSafe(sorted[i].id),
+                    sorted[i].effectiveTotalFare > 0
+                        ? (sorted[i].isFullyPaid
+                            ? 'Paid ${sorted[i].paidAmount.toStringAsFixed(0)}'
+                            : 'Due ${sorted[i].balanceDue.toStringAsFixed(0)}')
+                        : (sorted[i].isScanned
+                            ? 'Boarded'
+                            : TicketPdfBuilder.pdfSafe(sorted[i].id)),
                   ],
               ],
             ),

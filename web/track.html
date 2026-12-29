@@ -1201,6 +1201,7 @@
             <div class="meta-chips">
               <span class="meta-chip" id="passengerChip">👤 Passenger</span>
               <span class="meta-chip" id="busChip">🚌 Bus</span>
+              <span class="meta-chip hidden" id="paymentChip">💰 Payment</span>
               <span class="meta-chip" id="gpsTimeChip">🕒 GPS: Waiting</span>
             </div>
           </div>
@@ -1429,6 +1430,7 @@
       dropText: document.getElementById("dropText"),
       passengerChip: document.getElementById("passengerChip"),
       busChip: document.getElementById("busChip"),
+      paymentChip: document.getElementById("paymentChip"),
       gpsTimeChip: document.getElementById("gpsTimeChip"),
       routeTimelineTitle: document.getElementById("routeTimelineTitle"),
       routeNameText: document.getElementById("routeNameText"),
@@ -1503,6 +1505,9 @@
         callConductorTitle: "Call Conductor",
         passengerFallback: "Passenger",
         busFallback: "Bus",
+        busPendingAssign: "Bus Assigned on Trip Day",
+        payFullChip: (paid) => `✅ Paid ₹${paid}`,
+        payDueChip: (paid, due) => `💰 Paid ₹${paid} • Due ₹${due}`,
         busPhotosBtn: "Bus Photos",
         shareWaBtn: "Share Live Link",
         galleryTitle: "Bus Gallery",
@@ -1633,6 +1638,9 @@
         callConductorTitle: "કંડક્ટરને કૉલ કરો",
         passengerFallback: "પેસેન્જર",
         busFallback: "બસ",
+        busPendingAssign: "બસ નંબર ટ્રિપના દિવસે અપાશે",
+        payFullChip: (paid) => `✅ પૂરું જમા ₹${paid}`,
+        payDueChip: (paid, due) => `💰 જમા ₹${paid} • બાકી ₹${due}`,
         busPhotosBtn: "બસ ફોટા",
         shareWaBtn: "લાઇવ લિંક શેર કરો",
         galleryTitle: "બસ ગેલેરી",
@@ -1763,6 +1771,9 @@
         callConductorTitle: "कंडक्टर को कॉल करें",
         passengerFallback: "यात्री",
         busFallback: "बस",
+        busPendingAssign: "बस नंबर यात्रा के दिन मिलेगा",
+        payFullChip: (paid) => `✅ पूरा भुगतान ₹${paid}`,
+        payDueChip: (paid, due) => `💰 जमा ₹${paid} • बकाया ₹${due}`,
         busPhotosBtn: "बस फोटो",
         shareWaBtn: "लाइव लिंक शेयर करें",
         galleryTitle: "बस गैलरी",
@@ -2004,6 +2015,7 @@
     let liveDepartedAt = null;
     let liveCompletedAt = null;
     let liveLastUpdatedIso = null;
+    let liveBusNumber = "";
     let isGpsLost = false;
     let rtdbEmergency = null;
     let rtdbConnectionError = false;
@@ -2079,7 +2091,26 @@
       applyTranslatedText(el.boardingText, currentTicket.boardingPoint || tr.boardingTag);
       applyTranslatedText(el.dropText, currentTicket.dropPoint || tr.dropPoint);
       el.passengerChip.textContent = `👤 ${currentTicket.passengerName || tr.passengerFallback}`;
-      el.busChip.textContent = `🚌 ${currentBus?.busNumber || tr.busFallback}`;
+      const rawBus = liveBusNumber || (currentBus?.busNumber || "");
+      const isTbaBus = !rawBus || rawBus.startsWith("__TBA_");
+      el.busChip.textContent = isTbaBus
+        ? `🚌 ${tr.busPendingAssign}`
+        : `🚌 ${rawBus}`;
+      el.busChip.style.background = isTbaBus ? "rgba(245, 158, 11, 0.14)" : "";
+      el.busChip.style.color = isTbaBus ? "#B45309" : "";
+      const fareTotal = Math.max(0, Number(currentTicket.fareAmount || 0) + Number(currentTicket.adjustmentAmount || 0));
+      const paidAmt = Math.max(0, Number(currentTicket.paidAmount || 0));
+      const dueAmt = Math.max(0, fareTotal - paidAmt);
+      if (fareTotal > 0) {
+        el.paymentChip.classList.remove("hidden");
+        el.paymentChip.textContent = dueAmt <= 0
+          ? tr.payFullChip(Math.round(paidAmt))
+          : tr.payDueChip(Math.round(paidAmt), Math.round(dueAmt));
+        el.paymentChip.style.background = dueAmt <= 0 ? "rgba(16, 185, 129, 0.12)" : "rgba(234, 88, 12, 0.12)";
+        el.paymentChip.style.color = dueAmt <= 0 ? "#047857" : "#C2410C";
+      } else {
+        el.paymentChip.classList.add("hidden");
+      }
       el.driverName.textContent = currentDriver?.name || tr.driverFallback;
       el.conductorName.textContent = currentConductor?.name || tr.conductorFallback;
 
@@ -2748,6 +2779,7 @@
       liveDepartedAt = null;
       liveCompletedAt = null;
       liveLastUpdatedIso = null;
+      liveBusNumber = "";
       isGpsLost = false;
       rtdbEmergency = null;
       rtdbConnectionError = false;
@@ -2776,6 +2808,13 @@
             if (data.status) liveRtdbStatus = String(data.status);
             if (data.departedAt) liveDepartedAt = data.departedAt;
             if (data.completedAt) liveCompletedAt = data.completedAt;
+            if (Object.prototype.hasOwnProperty.call(data, "busNumber")) {
+              const nextBusNum = String(data.busNumber || "").trim();
+              if (nextBusNum !== liveBusNumber) {
+                liveBusNumber = nextBusNum;
+                renderLoadedTicketMeta();
+              }
+            }
             rtdbEmergency = data.emergency && data.emergency.active ? data.emergency : null;
           } else {
             rtdbEmergency = null;
@@ -2976,7 +3015,8 @@
         ]);
 
         currentRoute = routeData || (FALLBACK_ROUTES[routeId] || FALLBACK_ROUTES.RT001);
-        currentBus = busData || FALLBACK_BUS;
+        const tripPendingBus = !currentTrip.busId || String(currentTrip.busId).startsWith("__TBA_");
+        currentBus = busData || (tripPendingBus ? { ...FALLBACK_BUS, busNumber: "" } : FALLBACK_BUS);
         currentDriver = driverData || { name: "", phone: "" };
         currentConductor = conductorData || { name: "", phone: "" };
 

@@ -93,6 +93,14 @@ class CurrentLocation {
 
 @immutable
 class Trip {
+  static const String tbaSleeperBusId = '__TBA_SLEEPER__';
+  static const String tbaSeaterBusId = '__TBA_SEATER__';
+
+  static bool isTbaBusId(String busId) =>
+      busId.trim().isEmpty || busId.startsWith('__TBA_');
+
+  bool get isBusPendingAssign => isTbaBusId(busId);
+
   final String id;
   final String tenantId;
   final String busId;

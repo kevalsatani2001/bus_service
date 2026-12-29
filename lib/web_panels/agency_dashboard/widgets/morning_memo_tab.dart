@@ -155,6 +155,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final trackUrl = ticket.trackingUrl.trim().isNotEmpty
         ? ticket.trackingUrl.trim()
         : AppConfig.trackingUrl(ticket.id);
+    final busNum = (trip != null && trip.isBusPendingAssign)
+        ? ''
+        : (bus?.busNumber ?? ticket.tripId);
     return TicketPrintData(
       ticketId: ticket.id,
       passengerName: ticket.passengerName,
@@ -167,11 +170,140 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       trackingUrl: trackUrl,
       qrData: ticket.qrHash.isNotEmpty ? ticket.qrHash : trackUrl,
       agencyName: widget.agencyName,
-      busNumber: bus?.busNumber ?? ticket.tripId,
+      busNumber: busNum,
       routeName: route != null ? '${route.origin} -> ${route.destination}' : '',
       departureTimeLabel: dep != null ? _formatClockTime(dep) : '',
       boardingTimeLabel: _pickupTimeLabel(trip, route, ticket.boardingPoint),
+      fareAmount: ticket.effectiveTotalFare,
+      paidAmount: ticket.paidAmount,
     );
+  }
+
+  Future<void> _sendWhatsAppConfirm(
+    Ticket ticket,
+    Trip? trip,
+    Bus? bus,
+    BusRoute? route,
+  ) async {
+    final l10n = AppL10n.read(context);
+    final data = _toPrintData(ticket, trip, bus, route);
+    final raw = data.effectiveWhatsappPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (raw.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.noWhatsappPhonePassenger)),
+        );
+      }
+      return;
+    }
+    var target = raw;
+    if (target.startsWith('0') && target.length == 11) {
+      target = target.substring(1);
+    }
+    if (target.length == 10) target = '91$target';
+
+    final timeNote = data.boardingTimeLabel.isNotEmpty
+        ? ' (${data.boardingTimeLabel})'
+        : (data.departureTimeLabel.isNotEmpty ? ' (${data.departureTimeLabel})' : '');
+    final busNumDisplay = data.busNumber.isNotEmpty
+        ? data.busNumber
+        : l10n.busPendingTripDayBadge;
+    final paymentNote = ticket.effectiveTotalFare > 0
+        ? '💰 ${l10n.paidVsDueSummary(ticket.effectiveTotalFare, ticket.paidAmount, ticket.balanceDue)}'
+        : '';
+    final msg = l10n.waMorningConfirmMessage(
+      passengerName: ticket.passengerName,
+      agencyName: widget.agencyName,
+      busNum: busNumDisplay,
+      seatNum: ticket.seatNumber,
+      boarding: ticket.boardingPoint,
+      timeNote: timeNote,
+      paymentNote: paymentNote,
+      trackingUrl: data.trackingUrl,
+    );
+    await launchUrl(
+      Uri.parse('https://wa.me/$target?text=${Uri.encodeComponent(msg)}'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Future<void> _showCollectBalanceDialog(Ticket ticket) async {
+    final l10n = AppL10n.read(context);
+    final due = ticket.balanceDue;
+    if (due <= 0) return;
+    final amountCtrl = TextEditingController(text: due.toStringAsFixed(0));
+    var method = 'Cash';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Text(l10n.collectBalanceTitle(ticket.passengerName)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.paidVsDueSummary(
+                  ticket.effectiveTotalFare,
+                  ticket.paidAmount,
+                  due,
+                ),
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: l10n.depositPaidFieldLabel,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: ['Cash', 'UPI', 'Card'].map((m) {
+                  return ChoiceChip(
+                    label: Text(m),
+                    selected: method == m,
+                    onSelected: (_) => setDialogState(() => method = m),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l10n.collectBalanceBtn),
+            ),
+          ],
+        ),
+      ),
+    );
+    final collected = double.tryParse(amountCtrl.text.trim()) ?? due;
+    amountCtrl.dispose();
+    if (confirmed == true && collected > 0) {
+      await FirestoreService.instance.collectTicketBalance(
+        ticket,
+        additionalPaid: collected,
+        method: method,
+      );
+      await _loadTickets();
+      widget.onBookingsChanged?.call();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppDesign.emerald,
+            content: Text(AppL10n.read(context).balanceCollectedSnack(collected)),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _callPassenger(String rawPhone) async {
@@ -1301,6 +1433,31 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     ),
                   ),
                 ),
+              if (ticket.effectiveTotalFare > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (ticket.isFullyPaid ? AppDesign.emerald : Colors.deepOrange)
+                        .withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: (ticket.isFullyPaid ? AppDesign.emerald : Colors.deepOrange)
+                          .withValues(alpha: 0.30),
+                    ),
+                  ),
+                  child: Text(
+                    ticket.isFullyPaid
+                        ? '${l10n.paidBadgeWord} ₹${ticket.paidAmount.toStringAsFixed(0)}'
+                        : '₹${ticket.paidAmount.toStringAsFixed(0)} • ${l10n.dueBadgeAmount(ticket.balanceDue)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: ticket.isFullyPaid
+                          ? AppDesign.emerald
+                          : Colors.deepOrange.shade700,
+                    ),
+                  ),
+                ),
             ],
           ),
 
@@ -1336,79 +1493,110 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
 
           const SizedBox(height: 12),
 
-          // Row 4: Single-Row Sleek Action Dock (Zero awkward orphan wrap!)
-          Row(
+          // Row 4: Clean Action Dock (Wraps neatly on narrow widths without overflow!)
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: ticket.passengerPhone.trim().isEmpty
-                      ? null
-                      : () => _callPassenger(ticket.passengerPhone),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppDesign.inkOf(context),
-                    side: BorderSide(color: AppDesign.borderOf(context)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              OutlinedButton.icon(
+                onPressed: ticket.passengerPhone.trim().isEmpty
+                    ? null
+                    : () => _callPassenger(ticket.passengerPhone),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: AppDesign.inkOf(context),
+                  side: BorderSide(color: AppDesign.borderOf(context)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  icon: const Icon(Icons.call_rounded, size: 15),
-                  label: Text(
-                    l10n.callBtn,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                ),
+                icon: const Icon(Icons.call_rounded, size: 15),
+                label: Text(
+                  l10n.callBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
                 ),
               ),
-              const SizedBox(width: 7),
-              Expanded(
-                flex: 2,
-                child: FilledButton.icon(
-                  onPressed: () => _sendWhatsAppPdf(ticket, trip, bus, route),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF16A34A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              OutlinedButton.icon(
+                onPressed: () => _sendWhatsAppConfirm(ticket, trip, bus, route),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: const Color(0xFF15803D),
+                  side: const BorderSide(color: Color(0xFF86EFAC)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  icon: const Icon(Icons.share_rounded, size: 15),
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                ),
+                icon: const Icon(Icons.verified_outlined, size: 15),
+                label: Text(
+                  l10n.waConfirmBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _sendWhatsAppPdf(ticket, trip, bus, route),
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: const Color(0xFF16A34A),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 11),
+                ),
+                icon: const Icon(Icons.share_rounded, size: 15),
+                label: Text(
+                  l10n.waPdfBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => downloadTicketPdf(printData),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: widget.primaryColor,
+                  side: BorderSide(color: widget.primaryColor.withValues(alpha: 0.35)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                ),
+                icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
+                label: Text(
+                  l10n.pdfBtn,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                ),
+              ),
+              if (!ticket.isCancelled && ticket.balanceDue > 0)
+                OutlinedButton.icon(
+                  onPressed: () => _showCollectBalanceDialog(ticket),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    foregroundColor: Colors.deepOrange.shade700,
+                    side: BorderSide(color: Colors.deepOrange.withValues(alpha: 0.45)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                  ),
+                  icon: const Icon(Icons.currency_rupee_rounded, size: 15),
                   label: Text(
-                    l10n.waPdfBtn,
+                    l10n.collectBalanceBtn,
                     style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
                   ),
                 ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => downloadTicketPdf(printData),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: widget.primaryColor,
-                    side: BorderSide(color: widget.primaryColor.withValues(alpha: 0.35)),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-                  ),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 15),
-                  label: Text(
-                    l10n.pdfBtn,
-                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
               Tooltip(
                 message: l10n.manageTicketBtn,
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(11),
                   onTap: () => _openManageTicket(ticket),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: widget.primaryColor.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: widget.primaryColor.withValues(alpha: 0.30),
                       ),

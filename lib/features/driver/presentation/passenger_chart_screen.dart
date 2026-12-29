@@ -300,7 +300,33 @@ class _PassengerChartScreenState extends State<PassengerChartScreen> {
                             color: doneForTab ? Colors.green.shade600 : Colors.grey.shade400,
                             size: 20,
                           ),
-                          title: Text(t.passengerName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  t.passengerName,
+                                  style: const TextStyle(fontWeight: FontWeight.w700),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (!t.isCancelled && t.balanceDue > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.deepOrange.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'Due ₹${t.balanceDue.toStringAsFixed(0)}',
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.deepOrange.shade700,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                           subtitle: Text(
                             '${l10n.phoneAndSeatRow(t.passengerPhone, entry.seat)} • ${isDropView ? "From: ${t.boardingForSeat(entry.seat)}" : "To: ${t.dropForSeat(entry.seat)}"}',
                           ),

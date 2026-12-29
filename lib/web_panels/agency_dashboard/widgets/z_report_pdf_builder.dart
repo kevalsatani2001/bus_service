@@ -58,12 +58,16 @@ class ZReportPdfBuilder {
     int boardedSeats = 0;
     double activeFareTotal = 0;
     double adjustmentTotal = 0;
+    double depositCollectedTotal = 0;
+    double balancePendingTotal = 0;
     for (final t in activeTickets) {
       final seats = t.seatList;
       totalActiveSeats += seats.length;
       boardedSeats += seats.where(t.isSeatPicked).length;
       activeFareTotal += t.fareAmount;
       adjustmentTotal += t.adjustmentAmount;
+      depositCollectedTotal += t.paidAmount;
+      balancePendingTotal += t.balanceDue;
     }
 
     double cancelledOriginalFare = 0;
@@ -237,6 +241,8 @@ class ZReportPdfBuilder {
                 pw.Divider(color: _border, height: 12),
                 _ledgerRow('Active Ticket Fares (${activeTickets.length} tickets)', 'INR ${activeFareTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Ticket Modifications / Adjustments', 'INR ${adjustmentTotal.toStringAsFixed(2)}'),
+                _ledgerRow('Deposits / Cash Collected', 'INR ${depositCollectedTotal.toStringAsFixed(2)}'),
+                _ledgerRow('Remaining Balance Due from Passengers', 'INR ${balancePendingTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Cancelled Gross Fare (${cancelledTickets.length} tickets)', 'INR ${cancelledOriginalFare.toStringAsFixed(2)}'),
                 _ledgerRow('Cancellation Fees Retained (+)', 'INR ${cancellationFeesKept.toStringAsFixed(2)}'),
                 _ledgerRow('Passenger Refunds Total (-)', 'INR ${refundsIssued.toStringAsFixed(2)}'),
@@ -282,7 +288,9 @@ class ZReportPdfBuilder {
             data: sorted.map((t) {
               final statusStr = t.isCancelled
                   ? 'CANCELLED (Fee ${t.cancellationFee.toStringAsFixed(0)})'
-                  : (t.isFullyPicked ? 'BOARDED' : 'BOOKED');
+                  : (t.isFullyPaid
+                      ? (t.isFullyPicked ? 'BOARDED (PAID)' : 'PAID')
+                      : 'DUE INR ${t.balanceDue.toStringAsFixed(0)}');
               return [
                 TicketPdfBuilder.pdfSafe(t.id),
                 '${TicketPdfBuilder.pdfSafe(t.passengerName)}\n${TicketPdfBuilder.pdfSafe(t.passengerPhone)}',

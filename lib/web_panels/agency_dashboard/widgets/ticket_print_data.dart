@@ -15,6 +15,8 @@ class TicketPrintData {
   final String routeName;
   final String departureTimeLabel;
   final String boardingTimeLabel;
+  final double fareAmount;
+  final double paidAmount;
 
   const TicketPrintData({
     required this.ticketId,
@@ -32,7 +34,14 @@ class TicketPrintData {
     this.routeName = '',
     this.departureTimeLabel = '',
     this.boardingTimeLabel = '',
+    this.fareAmount = 0.0,
+    this.paidAmount = 0.0,
   });
+
+  double get balanceDue {
+    final due = fareAmount - paidAmount;
+    return due < 0 ? 0.0 : due;
+  }
 
   String get effectiveWhatsappPhone =>
       whatsappPhone.trim().isNotEmpty ? whatsappPhone.trim() : passengerPhone.trim();

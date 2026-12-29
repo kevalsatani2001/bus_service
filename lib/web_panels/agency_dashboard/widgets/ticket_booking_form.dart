@@ -39,6 +39,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _phoneController = TextEditingController();
   final _whatsappPhoneController = TextEditingController();
   final _seatFareController = TextEditingController(text: '700');
+  final _depositController = TextEditingController(text: '700');
+  bool _depositCustomEdited = false;
   bool _hasSeparateWhatsapp = false;
 
   String? _selectedTripId;
@@ -77,7 +79,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     _phoneController.dispose();
     _whatsappPhoneController.dispose();
     _seatFareController.dispose();
+    _depositController.dispose();
     super.dispose();
+  }
+
+  void _syncDepositIfAuto() {
+    if (_depositCustomEdited) return;
+    final perSeat = double.tryParse(_seatFareController.text.trim()) ?? 0;
+    final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
+    final total = (perSeat * count).clamp(0.0, double.infinity);
+    _depositController.text = total.toStringAsFixed(0);
   }
 
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
@@ -456,7 +467,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       final trip = _selectedTrip;
       final matchedBus =
           trip == null ? null : _buses.where((b) => b.id == trip.busId).firstOrNull;
-      final busNumber = matchedBus?.busNumber ?? trip?.busId ?? '';
+      final busNumber = (trip != null && trip.isBusPendingAssign)
+          ? ''
+          : (matchedBus?.busNumber ?? trip?.busId ?? '');
       final routeName = _activeRoute?.name ?? trip?.routeId ?? '';
       final depDt = trip?.effectiveDepartureTime();
       final depLabel = depDt != null
@@ -469,6 +482,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
       final perSeatFare = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
       final totalFare = perSeatFare > 0 ? perSeatFare * chosenList.length : 0.0;
+      final rawDeposit = double.tryParse(_depositController.text.trim()) ??
+          (_depositCustomEdited ? 0.0 : totalFare);
+      final paidAmount = rawDeposit < 0
+          ? 0.0
+          : (totalFare > 0 && rawDeposit > totalFare ? totalFare : rawDeposit);
+      final balanceDue =
+          (totalFare - paidAmount) < 0 ? 0.0 : (totalFare - paidAmount);
       final now = DateTime.now();
 
       final ticket = Ticket(
@@ -486,6 +506,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         isScanned: false,
         bookedAt: now,
         fareAmount: totalFare,
+        paidAmount: paidAmount,
         seatBoardings: seatBoardingOverrides,
         seatDrops: seatDropOverrides,
         modificationHistory: [
@@ -493,7 +514,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             timestamp: now,
             action: 'booked',
             summary:
-                'Booked $bookedSeatLabel${totalFare > 0 ? " (₹${totalFare.toStringAsFixed(0)})" : ""}',
+                'Booked $bookedSeatLabel${totalFare > 0 ? " (Total ₹${totalFare.toStringAsFixed(0)} • Paid ₹${paidAmount.toStringAsFixed(0)} • Due ₹${balanceDue.toStringAsFixed(0)})" : ""}',
           ),
         ],
       );
@@ -513,11 +534,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _whatsappPhoneController.clear();
       setState(() {
         _hasSeparateWhatsapp = false;
+        _depositCustomEdited = false;
         _usePerSeatStops = false;
         _perSeatBoarding.clear();
         _perSeatDrop.clear();
         _bookedSeats = [..._bookedSeats, ...chosenList];
         _selectedSeats.clear();
+        _syncDepositIfAuto();
         _selectedBoarding = null;
         _selectedDrop = null;
         _isSubmitting = false;
@@ -538,6 +561,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           routeName: routeName,
           departureTimeLabel: depLabel,
           boardingTimeLabel: pickupTimeLabel,
+          fareAmount: totalFare,
+          paidAmount: paidAmount,
         );
       }
     } catch (e) {
@@ -566,6 +591,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     String routeName = '',
     String departureTimeLabel = '',
     String boardingTimeLabel = '',
+    double fareAmount = 0.0,
+    double paidAmount = 0.0,
   }) {
     final l10n = context.l10n;
     final basePrintData = TicketPrintData(
@@ -584,6 +611,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       routeName: routeName,
       departureTimeLabel: departureTimeLabel,
       boardingTimeLabel: boardingTimeLabel,
+      fareAmount: fareAmount,
+      paidAmount: paidAmount,
     );
 
     final waController = TextEditingController(
@@ -612,6 +641,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
               routeName: basePrintData.routeName,
               departureTimeLabel: basePrintData.departureTimeLabel,
               boardingTimeLabel: basePrintData.boardingTimeLabel,
+              fareAmount: basePrintData.fareAmount,
+              paidAmount: basePrintData.paidAmount,
             );
 
             return Dialog(
@@ -675,11 +706,25 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           child: Column(
                             children: [
                               _detailRow(l10n.seatDetailKey, seatNo),
-                              if (busNumber.isNotEmpty) _detailRow(l10n.busNoDetailKey, busNumber),
+                              _detailRow(
+                                l10n.busNoDetailKey,
+                                busNumber.isNotEmpty
+                                    ? busNumber
+                                    : l10n.busPendingTripDayBadge,
+                              ),
                               if (departureTimeLabel.isNotEmpty) _detailRow(l10n.departureDetailKey, departureTimeLabel),
                               _detailRow(l10n.tripDetailKey, tripId),
                               _detailRow(l10n.boardingTabLabel, boardingTimeLabel.isNotEmpty ? '$boarding ($boardingTimeLabel)' : boarding),
                               _detailRow(l10n.dropTabLabel, drop),
+                              if (fareAmount > 0)
+                                _detailRow(
+                                  l10n.balanceDueTitle,
+                                  l10n.paidVsDueSummary(
+                                    fareAmount,
+                                    paidAmount,
+                                    (fareAmount - paidAmount) < 0 ? 0 : (fareAmount - paidAmount),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -1113,7 +1158,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                   final matchedBus = activeTrip == null
                       ? null
                       : _buses.where((b) => b.id == activeTrip.busId).firstOrNull;
-                  final isSeater = matchedBus?.layoutType == BusLayoutType.seater;
+                  final isTbaSeater =
+                      activeTrip?.busId == Trip.tbaSeaterBusId;
+                  final isSeater = matchedBus != null
+                      ? matchedBus.layoutType == BusLayoutType.seater
+                      : isTbaSeater;
+                  final busLabel = matchedBus != null
+                      ? matchedBus.busNumber
+                      : (activeTrip != null && activeTrip.isBusPendingAssign
+                          ? l10n.busPendingTripDayBadge
+                          : activeTrip?.busId);
                   final deckCapacity =
                       (matchedBus != null && matchedBus.totalSeats > 0)
                           ? (matchedBus.totalSeats ~/ 2).clamp(
@@ -1163,7 +1217,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                 Expanded(
                                   child: Text(
                                     l10n.seatsFreeBanner(
-                                      matchedBus?.busNumber,
+                                      busLabel,
                                       remainingSeats,
                                       totalCapacity,
                                     ),
@@ -1257,6 +1311,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                   } else {
                                     _selectedSeats.add(seatLabel);
                                   }
+                                  _syncDepositIfAuto();
                                 });
                               },
                             ),
@@ -1595,39 +1650,122 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     double.tryParse(_seatFareController.text.trim()) ?? 0;
                 final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
                 final computedTotal = perSeat * count;
-                return Row(
+                final rawDeposit = double.tryParse(_depositController.text.trim()) ??
+                    (_depositCustomEdited ? 0.0 : computedTotal);
+                final clampedDeposit = rawDeposit < 0
+                    ? 0.0
+                    : (computedTotal > 0 && rawDeposit > computedTotal
+                        ? computedTotal
+                        : rawDeposit);
+                final balanceDue = (computedTotal - clampedDeposit) < 0
+                    ? 0.0
+                    : (computedTotal - clampedDeposit);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextFormField(
-                        controller: _seatFareController,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() {}),
-                        decoration: premiumInputDecoration(
-                          context,
-                          label: l10n.perSeatFareLabel,
-                          prefixIcon: Icons.currency_rupee_rounded,
-                          accent: _primaryColor,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _seatFareController,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setState(_syncDepositIfAuto),
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.perSeatFareLabel,
+                              prefixIcon: Icons.currency_rupee_rounded,
+                              accent: _primaryColor,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _depositController,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) =>
+                                setState(() => _depositCustomEdited = true),
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.depositPaidFieldLabel,
+                              prefixIcon: Icons.account_balance_wallet_outlined,
+                              accent: AppDesign.emerald,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 14),
-                      decoration: BoxDecoration(
-                        color: _primaryColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: _primaryColor.withValues(alpha: 0.25)),
-                      ),
-                      child: Text(
-                        l10n.totalFarePill(computedTotal),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          color: _primaryColor,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _primaryColor.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: _primaryColor.withValues(alpha: 0.25)),
+                          ),
+                          child: Text(
+                            l10n.totalFarePill(computedTotal),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: _primaryColor,
+                            ),
+                          ),
                         ),
-                      ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: (balanceDue <= 0
+                                    ? AppDesign.emerald
+                                    : Colors.deepOrange)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: (balanceDue <= 0
+                                      ? AppDesign.emerald
+                                      : Colors.deepOrange)
+                                  .withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            l10n.balanceDuePill(balanceDue),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: balanceDue <= 0
+                                  ? AppDesign.emerald
+                                  : Colors.deepOrange.shade700,
+                            ),
+                          ),
+                        ),
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(l10n.fullPaidPresetBtn,
+                              style: const TextStyle(fontSize: 11)),
+                          onPressed: () => setState(() {
+                            _depositCustomEdited = false;
+                            _depositController.text =
+                                computedTotal.toStringAsFixed(0);
+                          }),
+                        ),
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: Text(l10n.payLaterPresetBtn,
+                              style: const TextStyle(fontSize: 11)),
+                          onPressed: () => setState(() {
+                            _depositCustomEdited = true;
+                            _depositController.text = '0';
+                          }),
+                        ),
+                      ],
                     ),
                   ],
                 );

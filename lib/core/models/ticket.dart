@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:meta/meta.dart';
 import 'ticket_policy.dart';
 import 'utils.dart';
@@ -18,6 +19,7 @@ class Ticket {
   final bool isScanned;
   final DateTime bookedAt;
   final double fareAmount;
+  final double paidAmount;
   final TicketStatus status;
   final double cancellationFee;
   final double refundAmount;
@@ -46,6 +48,7 @@ class Ticket {
     required this.isScanned,
     required this.bookedAt,
     this.fareAmount = 0.0,
+    this.paidAmount = 0.0,
     this.status = TicketStatus.booked,
     this.cancellationFee = 0.0,
     this.refundAmount = 0.0,
@@ -62,6 +65,47 @@ class Ticket {
 
   bool get isCancelled => status == TicketStatus.cancelled;
   bool get isActive => status == TicketStatus.booked;
+
+  /// Effective total ticket fare after seat/date modifications.
+  double get effectiveTotalFare {
+    final total = fareAmount + adjustmentAmount;
+    return total < 0 ? 0.0 : total;
+  }
+
+  /// Remaining unpaid balance due from the passenger (computed client-side -> 0 extra DB bytes).
+  double get balanceDue {
+    final due = effectiveTotalFare - paidAmount;
+    return due < 0 ? 0.0 : due;
+  }
+
+  bool get isFullyPaid => effectiveTotalFare <= 0 || paidAmount >= effectiveTotalFare;
+
+  /// Encodes compact offline verification token (`s|f|p`) using URL-safe Base64
+  /// so conductor/tracking tools can inspect balance without extra Firestore queries.
+  String toCompactToken() {
+    final raw =
+        '$seatNumber|${effectiveTotalFare.toStringAsFixed(0)}|${paidAmount.toStringAsFixed(0)}';
+    return base64Url.encode(utf8.encode(raw)).replaceAll('=', '');
+  }
+
+  /// Decodes compact offline token produced by [toCompactToken].
+  static ({String seats, double totalFare, double paidAmount})? decodeCompactToken(
+    String token,
+  ) {
+    try {
+      final padded = token.padRight((token.length + 3) ~/ 4 * 4, '=');
+      final raw = utf8.decode(base64Url.decode(padded));
+      final parts = raw.split('|');
+      if (parts.length < 3) return null;
+      return (
+        seats: parts[0],
+        totalFare: double.tryParse(parts[1]) ?? 0.0,
+        paidAmount: double.tryParse(parts[2]) ?? 0.0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   List<String> get seatList => seatNumber
       .split(',')
@@ -105,6 +149,7 @@ class Ticket {
     bool? isScanned,
     DateTime? bookedAt,
     double? fareAmount,
+    double? paidAmount,
     TicketStatus? status,
     double? cancellationFee,
     double? refundAmount,
@@ -134,6 +179,7 @@ class Ticket {
       isScanned: isScanned ?? this.isScanned,
       bookedAt: bookedAt ?? this.bookedAt,
       fareAmount: fareAmount ?? this.fareAmount,
+      paidAmount: paidAmount ?? this.paidAmount,
       status: status ?? this.status,
       cancellationFee: cancellationFee ?? this.cancellationFee,
       refundAmount: refundAmount ?? this.refundAmount,
@@ -192,6 +238,7 @@ class Ticket {
       isScanned: json['isScanned'] as bool? ?? false,
       bookedAt: parseDateTime(json['bookedAt']) ?? DateTime.now(),
       fareAmount: (json['fareAmount'] as num?)?.toDouble() ?? 0.0,
+      paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0.0,
       status: TicketStatus.fromString(json['status'] as String?),
       cancellationFee: (json['cancellationFee'] as num?)?.toDouble() ?? 0.0,
       refundAmount: (json['refundAmount'] as num?)?.toDouble() ?? 0.0,
@@ -224,6 +271,7 @@ class Ticket {
       'isScanned': isScanned,
       'bookedAt': bookedAt.toIso8601String(),
       if (fareAmount > 0) 'fareAmount': fareAmount,
+      if (paidAmount > 0) 'paidAmount': paidAmount,
       if (status != TicketStatus.booked) 'status': status.toJson(),
       if (cancellationFee > 0) 'cancellationFee': cancellationFee,
       if (refundAmount > 0) 'refundAmount': refundAmount,
@@ -278,6 +326,7 @@ class Ticket {
         other.isScanned == isScanned &&
         other.bookedAt == bookedAt &&
         other.fareAmount == fareAmount &&
+        other.paidAmount == paidAmount &&
         other.status == status &&
         other.cancellationFee == cancellationFee &&
         other.refundAmount == refundAmount &&

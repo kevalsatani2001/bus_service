@@ -321,8 +321,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   String _staffName(String uid) =>
       _staff.where((s) => s.uid == uid).map((s) => s.name).firstOrNull ?? uid;
 
-  String _busNumber(String busId) =>
-      _buses.where((b) => b.id == busId).map((b) => b.busNumber).firstOrNull ?? busId;
+  String _busNumber(String busId) {
+    if (Trip.isTbaBusId(busId)) return context.l10n.busPendingTripDayBadge;
+    return _buses.where((b) => b.id == busId).map((b) => b.busNumber).firstOrNull ?? busId;
+  }
 
   String _routeName(String routeId) =>
       _routes.where((r) => r.id == routeId).map((r) => r.name).firstOrNull ?? routeId;
@@ -1612,10 +1614,92 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                             };
                             final effDep = trip.effectiveDepartureTime();
                             final delayMin = trip.effectiveDelayMinutes();
-                            final compactCard = cardWidth < 360;
-                            final tripHeaderActions = Row(
-                              mainAxisSize: MainAxisSize.min,
+                            final compactCard = cardWidth < 500;
+                            final tripHeaderActions = Wrap(
+                              spacing: 4,
+                              runSpacing: 6,
+                              alignment: WrapAlignment.end,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
+                                if (_buses.isNotEmpty)
+                                  PopupMenuButton<Bus>(
+                                    tooltip: l10n.assignBusQuickBtn,
+                                    onSelected: (selectedBus) async {
+                                      try {
+                                        await FirestoreService.instance.assignTripBus(
+                                          trip.id,
+                                          tenantId: _tenantId,
+                                          busId: selectedBus.id,
+                                          busNumber: selectedBus.busNumber,
+                                        );
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(
+                                              backgroundColor: AppDesign.emerald,
+                                              content: Text(
+                                                l10n.busAssignedSnack(selectedBus.busNumber),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                        _loadData();
+                                      } catch (e) {
+                                        if (mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            SnackBar(content: Text(l10n.failedUpdateStatus(e))),
+                                          );
+                                        }
+                                      }
+                                    },
+                                    itemBuilder: (_) => _buses
+                                        .map((b) => PopupMenuItem(
+                                              value: b,
+                                              child: Row(
+                                                children: [
+                                                  const Icon(Icons.directions_bus_rounded, size: 16),
+                                                  const SizedBox(width: 8),
+                                                  Text(b.busNumber),
+                                                ],
+                                              ),
+                                            ))
+                                        .toList(),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      margin: const EdgeInsets.only(right: 4),
+                                      decoration: BoxDecoration(
+                                        color: (trip.isBusPendingAssign ? Colors.amber : _primaryColor)
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: (trip.isBusPendingAssign ? Colors.amber : _primaryColor)
+                                              .withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.directions_bus_filled_outlined,
+                                            size: 14,
+                                            color: trip.isBusPendingAssign
+                                                ? Colors.amber.shade800
+                                                : _primaryColor,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            l10n.assignBusQuickBtn,
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: trip.isBusPendingAssign
+                                                  ? Colors.amber.shade900
+                                                  : _primaryColor,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
                                 IconButton(
                                   tooltip: l10n.editTripTooltip,
                                   visualDensity: VisualDensity.compact,
@@ -1754,7 +1838,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                         ),
                                         if (!compactCard) ...[
                                           const SizedBox(width: 8),
-                                          tripHeaderActions,
+                                          Flexible(
+                                            fit: FlexFit.loose,
+                                            child: tripHeaderActions,
+                                          ),
                                         ],
                                       ],
                                     ),
@@ -3313,9 +3400,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final drivers = _staff.where((s) => s.role == UserRole.driver).toList();
     final conductors = _staff.where((s) => s.role == UserRole.conductor).toList();
 
-    String? busId = initialTrip != null && _buses.any((b) => b.id == initialTrip.busId)
+    String? busId = initialTrip != null &&
+            (Trip.isTbaBusId(initialTrip.busId) ||
+                _buses.any((b) => b.id == initialTrip.busId))
         ? initialTrip.busId
-        : (_buses.isNotEmpty ? _buses.first.id : null);
+        : (_buses.isNotEmpty ? _buses.first.id : Trip.tbaSleeperBusId);
     String? driverId = initialTrip != null && drivers.any((d) => d.uid == initialTrip.driverId)
         ? initialTrip.driverId
         : drivers.map((s) => s.uid).firstOrNull;
@@ -3381,7 +3470,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       : initialTrip?.completedAt,
                   delayMinutes: initialTrip?.delayMinutes ?? 0,
                 );
-                await FirestoreService.instance.addTrip(trip);
+                final chosenBusNum = _buses
+                        .where((b) => b.id == busId)
+                        .map((b) => b.busNumber)
+                        .firstOrNull ??
+                    '';
+                await FirestoreService.instance.addTrip(
+                  trip,
+                  busNumber: chosenBusNum,
+                );
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               } catch (e) {
@@ -3463,7 +3560,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         prefixIcon: Icons.directions_bus_outlined,
                         accent: _primaryColor,
                       ),
-                      items: _buses.map((b) => DropdownMenuItem(value: b.id, child: Text(b.busNumber, overflow: TextOverflow.ellipsis))).toList(),
+                      items: [
+                        DropdownMenuItem(
+                          value: Trip.tbaSleeperBusId,
+                          child: Text(l10n.assignBusTbaSleeperOpt, overflow: TextOverflow.ellipsis),
+                        ),
+                        DropdownMenuItem(
+                          value: Trip.tbaSeaterBusId,
+                          child: Text(l10n.assignBusTbaSeaterOpt, overflow: TextOverflow.ellipsis),
+                        ),
+                        ..._buses.map((b) => DropdownMenuItem(value: b.id, child: Text(b.busNumber, overflow: TextOverflow.ellipsis))),
+                      ],
                       onChanged: (v) => setDialogState(() => busId = v),
                     ),
                   ],

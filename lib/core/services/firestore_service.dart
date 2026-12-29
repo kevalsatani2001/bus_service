@@ -560,6 +560,18 @@ class FirestoreService {
 
   /// Single-document bus lookup — avoids scanning an entire agency's fleet.
   Future<Bus?> getBus(String busId, {bool forceRefresh = false}) {
+    if (Trip.isTbaBusId(busId)) {
+      final isSeater = busId == Trip.tbaSeaterBusId;
+      return Future.value(
+        Bus(
+          id: busId.isEmpty ? Trip.tbaSleeperBusId : busId,
+          busNumber: '',
+          tenantId: _sessionTenantId ?? '',
+          totalSeats: isSeater ? 40 : 36,
+          layoutType: isSeater ? BusLayoutType.seater : BusLayoutType.sleeper,
+        ),
+      );
+    }
     return _cachedFetch<Bus?>(
       key: 'bus:$busId',
       ttl: _staticDataTtl,
@@ -1062,7 +1074,7 @@ class FirestoreService {
     }
   }
 
-  Future<void> addTrip(Trip trip) async {
+  Future<void> addTrip(Trip trip, {String? busNumber}) async {
     await _ensureLocalDbInitialized();
     _localTrips.removeWhere((t) => t.id == trip.id);
     _localTrips.add(trip);
@@ -1076,6 +1088,66 @@ class FirestoreService {
     final db = _db;
     if (db != null) {
       await db.collection('trips').doc(trip.id).set(trip.toJson());
+    }
+    if (!_isTesting) {
+      try {
+        final resolvedBusNum = busNumber ??
+            (trip.isBusPendingAssign
+                ? ''
+                : (_localBuses.where((b) => b.id == trip.busId).firstOrNull?.busNumber ?? ''));
+        await FirebaseDatabase.instance.ref('trips/${trip.id}').update({
+          'tenantId': trip.tenantId,
+          'busId': trip.busId,
+          'busNumber': resolvedBusNum,
+          'status': trip.status.name,
+          'startDateTime': trip.startDateTime.toIso8601String(),
+        });
+      } catch (_) {}
+    }
+  }
+
+  /// Assigns or swaps the physical bus on a scheduled/live trip in a SINGLE Trip write
+  /// (plus RTDB live busNumber mirror) so all pre-booked tickets reflect it with 0 ticket writes.
+  Future<void> assignTripBus(
+    String tripId, {
+    required String tenantId,
+    required String busId,
+    required String busNumber,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final idx = _localTrips.indexWhere((t) => t.id == tripId);
+    if (idx != -1) {
+      final updated = _localTrips[idx].copyWith(busId: busId);
+      _localTrips[idx] = updated;
+      _ttlCache['trip:$tripId'] =
+          _CacheEntry<Trip>(updated, DateTime.now().add(_dynamicTripTtl));
+      _patchListCache<Trip>('trips:${updated.tenantId}', (list) {
+        list.removeWhere((t) => t.id == tripId);
+        list.add(updated);
+        return list;
+      });
+      await _saveLocalTrips();
+    } else {
+      _ttlCache.remove('trip:$tripId');
+      _invalidatePrefix('trips:');
+    }
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('trips').doc(tripId).set({
+        'tenantId': tenantId,
+        'busId': busId,
+      }, SetOptions(merge: true));
+    }
+
+    if (!_isTesting) {
+      try {
+        await FirebaseDatabase.instance.ref('trips/$tripId').update({
+          'tenantId': tenantId,
+          'busId': busId,
+          'busNumber': Trip.isTbaBusId(busId) ? '' : busNumber,
+        });
+      } catch (_) {}
     }
   }
 
@@ -1185,6 +1257,36 @@ class FirestoreService {
     if (db != null) {
       await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
     }
+  }
+
+  /// Records a deposit or balance payment received from the passenger on an existing ticket.
+  Future<Ticket> collectTicketBalance(
+    Ticket ticket, {
+    required double additionalPaid,
+    String method = 'Cash',
+  }) async {
+    final now = DateTime.now();
+    final safeAdd = additionalPaid < 0 ? 0.0 : additionalPaid;
+    final maxAllowed = ticket.effectiveTotalFare;
+    final nextPaid = (ticket.paidAmount + safeAdd).clamp(
+      0.0,
+      maxAllowed > 0 ? maxAllowed : (ticket.paidAmount + safeAdd),
+    );
+    final remaining = (maxAllowed - nextPaid).clamp(0.0, double.infinity);
+    final updated = ticket.copyWith(
+      paidAmount: nextPaid,
+      modificationHistory: [
+        ...ticket.modificationHistory,
+        TicketChangeLog(
+          timestamp: now,
+          action: 'payment',
+          summary:
+              'Collected ₹${safeAdd.toStringAsFixed(0)} ($method) • Balance ₹${remaining.toStringAsFixed(0)}',
+        ),
+      ],
+    );
+    await saveTicket(updated);
+    return updated;
   }
 
   Future<Ticket?> getTicket(

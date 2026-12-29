@@ -30,7 +30,12 @@ class TicketPdfBuilder {
     final safePhone = _pdfSafe(data.passengerPhone);
     final safeWa = _pdfSafe(data.whatsappPhone);
     final safeSeat = _pdfSafe(data.seatNumber.isEmpty ? '-' : data.seatNumber);
-    final safeBus = _pdfSafe(data.busNumber.isEmpty ? data.tripId : data.busNumber);
+    final rawBus = data.busNumber.trim();
+    final safeBus = _pdfSafe(
+      rawBus.isEmpty || rawBus.startsWith('__TBA_')
+          ? 'TBA (Assigned on Trip Day)'
+          : rawBus,
+    );
     final safeRoute = _pdfSafe(data.routeName);
     final safeBoarding = _pdfSafe(data.boardingPoint);
     final safeDrop = _pdfSafe(data.dropPoint);
@@ -271,6 +276,35 @@ class TicketPdfBuilder {
                         ],
                       ],
                     ),
+                    if (data.fareAmount > 0) ...[
+                      pw.SizedBox(height: 8),
+                      pw.Row(
+                        children: [
+                          pw.Expanded(
+                            child: _infoTile(
+                              'TOTAL FARE',
+                              'INR ${data.fareAmount.toStringAsFixed(0)}',
+                            ),
+                          ),
+                          pw.SizedBox(width: 8),
+                          pw.Expanded(
+                            child: _infoTile(
+                              'DEPOSIT PAID',
+                              'INR ${data.paidAmount.toStringAsFixed(0)}',
+                            ),
+                          ),
+                          pw.SizedBox(width: 8),
+                          pw.Expanded(
+                            child: _infoTile(
+                              'BALANCE DUE',
+                              data.balanceDue <= 0
+                                  ? 'PAID FULL (INR 0)'
+                                  : 'INR ${data.balanceDue.toStringAsFixed(0)}',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
