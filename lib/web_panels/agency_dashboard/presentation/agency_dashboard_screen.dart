@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:firebase_database/firebase_database.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +19,7 @@ import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
 import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/core/services/sos_service.dart';
+import 'package:bus_service/core/services/z_report_auto_save_service.dart';
 import 'package:bus_service/core/widgets/notices_panel.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
@@ -64,9 +69,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   final _policyUnder4Ctrl = TextEditingController();
   final _policyReschedFeeCtrl = TextEditingController();
   final _policyMinHoursCtrl = TextEditingController();
+  final _zReportDirCtrl = TextEditingController();
   bool _allowPassengerRequests = true;
+  bool _zReportAutoSave = true;
   String _profileColorHex = '#3F51B5';
   bool _profileInitialized = false;
+  final Map<String, StreamSubscription<DatabaseEvent>> _tripStatusSubs = {};
+  bool _checkingAutoZReports = false;
+
+  bool get _isTesting =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
   String get _tenantId {
     try {
@@ -99,11 +111,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    _loadZReportSettings();
     _loadData();
   }
 
   @override
   void dispose() {
+    for (final sub in _tripStatusSubs.values) {
+      sub.cancel();
+    }
+    _tripStatusSubs.clear();
     _profileNameCtrl.dispose();
     _profileOwnerCtrl.dispose();
     _profileEmailCtrl.dispose();
@@ -118,7 +135,120 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _policyUnder4Ctrl.dispose();
     _policyReschedFeeCtrl.dispose();
     _policyMinHoursCtrl.dispose();
+    _zReportDirCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadZReportSettings() async {
+    final s = await ZReportAutoSaveService.instance.loadSettings(_tenantId);
+    if (!mounted) return;
+    setState(() {
+      _zReportAutoSave = s.enabled;
+      _zReportDirCtrl.text = s.directoryPath;
+    });
+  }
+
+  Future<void> _syncZReportTripWatchersAndExport() async {
+    if (_checkingAutoZReports) return;
+    _checkingAutoZReports = true;
+    try {
+      final agencyName = _agencyTenant?.name ?? 'Travel Agency';
+      final savedPaths =
+          await ZReportAutoSaveService.instance.checkAndExportCompletedTrips(
+        tenantId: _tenantId,
+        agencyName: agencyName,
+        trips: _trips,
+        buses: _buses,
+        routes: _routes,
+        staff: _staff,
+      );
+      if (savedPaths.isNotEmpty && mounted) {
+        final l10n = AppL10n.read(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppDesign.emerald,
+            content: Text(l10n.zReportSavedSnack(savedPaths.last)),
+          ),
+        );
+      }
+
+      if (_isTesting) return;
+      final activeIds = _trips
+          .where((t) =>
+              t.status == TripStatus.scheduled || t.status == TripStatus.live)
+          .map((t) => t.id)
+          .toSet();
+
+      final toRemove =
+          _tripStatusSubs.keys.where((id) => !activeIds.contains(id)).toList();
+      for (final id in toRemove) {
+        await _tripStatusSubs.remove(id)?.cancel();
+      }
+
+      for (final id in activeIds) {
+        if (_tripStatusSubs.containsKey(id)) continue;
+        try {
+          _tripStatusSubs[id] = FirebaseDatabase.instance
+              .ref('trips/$id/status')
+              .onValue
+              .listen((event) {
+            final statusStr = event.snapshot.value?.toString() ?? '';
+            if (statusStr == 'completed') {
+              _tripStatusSubs.remove(id)?.cancel();
+              if (mounted) {
+                setState(() {
+                  _trips = _trips
+                      .map((t) => t.id == id
+                          ? t.copyWith(status: TripStatus.completed)
+                          : t)
+                      .toList();
+                });
+                unawaited(_syncZReportTripWatchersAndExport());
+              }
+            }
+          }, onError: (_) {});
+        } catch (_) {}
+      }
+    } finally {
+      _checkingAutoZReports = false;
+    }
+  }
+
+  Future<void> _exportManualZReport(Trip trip) async {
+    final l10n = AppL10n.read(context);
+    try {
+      final bus = _buses.where((b) => b.id == trip.busId).firstOrNull;
+      final route = _routes.where((r) => r.id == trip.routeId).firstOrNull;
+      final driver = _staff.where((s) => s.uid == trip.driverId).firstOrNull;
+      final conductor =
+          _staff.where((s) => s.uid == trip.conductorId).firstOrNull;
+      final dirOverride = _zReportDirCtrl.text.trim();
+      final savedLocation =
+          await ZReportAutoSaveService.instance.exportTripZReport(
+        tenantId: _tenantId,
+        agencyName: _agencyTenant?.name ?? 'Travel Agency',
+        trip: trip,
+        bus: bus,
+        route: route,
+        driver: driver,
+        conductor: conductor,
+        overrideDirectory: dirOverride.isNotEmpty ? dirOverride : null,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppDesign.emerald,
+            content: Text(l10n.zReportSavedSnack(savedLocation)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Z-Report error: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _loadData({bool forceRefresh = false}) async {
@@ -152,6 +282,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           ));
         } catch (_) {}
       }
+      unawaited(_syncZReportTripWatchersAndExport());
     }
   }
 
@@ -1755,6 +1886,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             visualDensity: VisualDensity.compact,
                                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                           ),
+                                          icon: const Icon(Icons.summarize_outlined, size: 16),
+                                          label: Text(l10n.zReportBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                                          onPressed: () => _exportManualZReport(trip),
+                                        ),
+                                        OutlinedButton.icon(
+                                          style: OutlinedButton.styleFrom(
+                                            visualDensity: VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                          ),
                                           icon: const Icon(Icons.radar_rounded, size: 16),
                                           label: Text(l10n.trackLiveGpsBtn, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
                                           onPressed: () {
@@ -2060,6 +2200,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       );
 
       await FirestoreService.instance.saveTenant(updated);
+      await ZReportAutoSaveService.instance.saveSettings(
+        _tenantId,
+        enabled: _zReportAutoSave,
+        directoryPath: _zReportDirCtrl.text.trim(),
+      );
 
       if (mounted) {
         setState(() {
@@ -2394,6 +2539,123 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                           value: _allowPassengerRequests,
                           onChanged: (v) =>
                               setState(() => _allowPassengerRequests = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    l10n.zReportSectionTitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                      color: AppDesign.inkMutedOf(context),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () {
+                      final next = !_zReportAutoSave;
+                      setState(() => _zReportAutoSave = next);
+                      unawaited(
+                        ZReportAutoSaveService.instance.saveSettings(
+                          _tenantId,
+                          enabled: next,
+                          directoryPath: _zReportDirCtrl.text.trim(),
+                        ),
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.zReportAutoSaveToggle,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: _zReportAutoSave,
+                          onChanged: (v) {
+                            setState(() => _zReportAutoSave = v);
+                            unawaited(
+                              ZReportAutoSaveService.instance.saveSettings(
+                                _tenantId,
+                                enabled: v,
+                                directoryPath: _zReportDirCtrl.text.trim(),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _zReportDirCtrl,
+                          decoration: premiumInputDecoration(
+                            context,
+                            label: l10n.zReportFolderPathLabel,
+                            hint: l10n.zReportFolderPathHint,
+                            prefixIcon: Icons.folder_open_rounded,
+                            accent: _primaryColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.drive_folder_upload_rounded, size: 18),
+                          label: Text(l10n.browseFolderBtn),
+                          onPressed: () async {
+                            final picked = await ZReportAutoSaveService.instance
+                                .pickDirectoryPath(
+                              initialDirectory: _zReportDirCtrl.text.trim(),
+                            );
+                            if (picked != null && picked.isNotEmpty && mounted) {
+                              setState(() => _zReportDirCtrl.text = picked);
+                              await ZReportAutoSaveService.instance.saveSettings(
+                                _tenantId,
+                                enabled: _zReportAutoSave,
+                                directoryPath: picked,
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppDesign.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppDesign.borderOf(context)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline_rounded, size: 16, color: _primaryColor),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.zReportInfoNote,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.35,
+                              color: AppDesign.inkMutedOf(context),
+                            ),
+                          ),
                         ),
                       ],
                     ),

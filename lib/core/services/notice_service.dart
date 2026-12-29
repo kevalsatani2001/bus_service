@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
 import 'package:bus_service/core/models/auth_session.dart';
@@ -8,6 +7,7 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Minimum-quota two-way notice & support service between App Owner and Agencies.
 ///
@@ -29,9 +29,40 @@ class NoticeService {
   String? _lastPingId;
   DateTime? _lastFetchAt;
   final List<PlatformNotice> _localNotices = [];
+  final Map<String, Set<String>> _hiddenIdsByUid = {};
 
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  String _hiddenPrefsKey(String uid) => 'yp_hidden_notices_v1_$uid';
+
+  Future<Set<String>> _loadHiddenIds(String uid) async {
+    if (uid.isEmpty) return const {};
+    final cached = _hiddenIdsByUid[uid];
+    if (cached != null) return cached;
+    if (_isTesting) {
+      return _hiddenIdsByUid.putIfAbsent(uid, () => <String>{});
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_hiddenPrefsKey(uid)) ?? const [];
+      return _hiddenIdsByUid.putIfAbsent(uid, () => list.toSet());
+    } catch (_) {
+      return _hiddenIdsByUid.putIfAbsent(uid, () => <String>{});
+    }
+  }
+
+  Future<void> _addHiddenIds(String uid, Iterable<String> ids) async {
+    if (uid.isEmpty) return;
+    final set = await _loadHiddenIds(uid);
+    final before = set.length;
+    set.addAll(ids);
+    if (set.length == before || _isTesting) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_hiddenPrefsKey(uid), set.toList());
+    } catch (_) {}
+  }
 
   void startListening(AuthUserSession session) {
     if (_isTesting) return;
@@ -113,6 +144,12 @@ class NoticeService {
     unreadCountNotifier.value = 0;
   }
 
+  void clearLocalForTest() {
+    stopListening();
+    _localNotices.clear();
+    _hiddenIdsByUid.clear();
+  }
+
   Future<List<PlatformNotice>> loadNoticesForSession(
     AuthUserSession session, {
     bool forceRefresh = false,
@@ -125,7 +162,8 @@ class NoticeService {
     }
 
     if (_isTesting) {
-      final filtered = _filterForSession(session, _localNotices);
+      final hidden = await _loadHiddenIds(session.uid);
+      final filtered = _filterForSession(session, _localNotices, hiddenIds: hidden);
       noticesNotifier.value = filtered;
       _recomputeUnread(session, filtered);
       return filtered;
@@ -133,6 +171,7 @@ class NoticeService {
 
     try {
       final db = FirestoreService.database;
+      final hidden = await _loadHiddenIds(session.uid);
       final List<PlatformNotice> loaded = [];
       if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
         final snap = await db
@@ -150,7 +189,9 @@ class NoticeService {
             .limit(35)
             .get();
         for (final doc in snap.docs) {
-          loaded.add(PlatformNotice.fromJson({...doc.data(), 'id': doc.id}));
+          if (!hidden.contains(doc.id)) {
+            loaded.add(PlatformNotice.fromJson({...doc.data(), 'id': doc.id}));
+          }
         }
         loaded.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       }
@@ -166,12 +207,14 @@ class NoticeService {
 
   List<PlatformNotice> _filterForSession(
     AuthUserSession session,
-    List<PlatformNotice> source,
-  ) {
+    List<PlatformNotice> source, {
+    Set<String> hiddenIds = const {},
+  }) {
     final list = source.where((n) {
       if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
         return true;
       }
+      if (hiddenIds.contains(n.id)) return false;
       return n.tenantId == session.tenantId || n.tenantId == '__ALL__';
     }).toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -275,6 +318,75 @@ class NoticeService {
             .collection('notices')
             .doc(notice.id)
             .update({'isRead': true, 'resolved': true});
+      } catch (_) {}
+    }
+  }
+
+  /// Deletes a single notice (removes Firestore doc for owner/direct notices,
+  /// or locally hides global `__ALL__` broadcasts for the current agency).
+  Future<void> deleteNotice(
+    AuthUserSession session,
+    PlatformNotice notice,
+  ) async {
+    await clearNoticesByIds(session, [notice]);
+  }
+
+  /// Clears either read/resolved notices or all visible notices for [session].
+  /// Returns the number of notices removed from view.
+  Future<int> clearNotices(
+    AuthUserSession session, {
+    bool onlyReadOrResolved = false,
+  }) async {
+    final current = noticesNotifier.value;
+    final targets = onlyReadOrResolved
+        ? current.where((n) => n.isRead || n.resolved).toList()
+        : List<PlatformNotice>.from(current);
+    if (targets.isEmpty) return 0;
+    await clearNoticesByIds(session, targets);
+    return targets.length;
+  }
+
+  Future<void> clearNoticesByIds(
+    AuthUserSession session,
+    List<PlatformNotice> targets,
+  ) async {
+    if (targets.isEmpty) return;
+    final isOwner =
+        session.role == UserRole.admin || session.role == UserRole.subAdmin;
+    final targetIds = targets.map((n) => n.id).toSet();
+    final directDeletes = <PlatformNotice>[];
+    final localHideIds = <String>[];
+
+    for (final n in targets) {
+      if (isOwner || n.tenantId != '__ALL__') {
+        directDeletes.add(n);
+      } else {
+        localHideIds.add(n.id);
+      }
+    }
+
+    if (directDeletes.isNotEmpty) {
+      final delIds = directDeletes.map((n) => n.id).toSet();
+      _localNotices.removeWhere((n) => delIds.contains(n.id));
+    }
+    if (localHideIds.isNotEmpty) {
+      await _addHiddenIds(session.uid, localHideIds);
+    }
+
+    final remaining = noticesNotifier.value
+        .where((n) => !targetIds.contains(n.id))
+        .toList();
+    noticesNotifier.value = List.unmodifiable(remaining);
+    _recomputeUnread(session, remaining);
+
+    if (!_isTesting && directDeletes.isNotEmpty) {
+      try {
+        final db = FirestoreService.database;
+        final batch = db.batch();
+        for (final n in directDeletes) {
+          batch.delete(db.collection('notices').doc(n.id));
+        }
+        await batch.commit();
       } catch (_) {}
     }
   }

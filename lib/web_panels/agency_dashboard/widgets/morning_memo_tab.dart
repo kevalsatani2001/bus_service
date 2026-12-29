@@ -4,6 +4,7 @@ import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/z_report_auto_save_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/morning_memo_pdf.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/printer.dart';
@@ -271,6 +272,45 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
           content: Text(AppL10n.read(context).morningMemoPdfExportedSnack(trip.id)),
         ),
       );
+    }
+  }
+
+  Future<void> _exportTripZReportPdf(
+    Trip trip,
+    Bus? bus,
+    BusRoute? route,
+  ) async {
+    final l10n = AppL10n.read(context);
+    try {
+      final driver =
+          widget.staff.where((s) => s.uid == trip.driverId).firstOrNull;
+      final conductor =
+          widget.staff.where((s) => s.uid == trip.conductorId).firstOrNull;
+      final savedLocation =
+          await ZReportAutoSaveService.instance.exportTripZReport(
+        tenantId: widget.tenantId,
+        agencyName: widget.agencyName,
+        trip: trip,
+        bus: bus,
+        route: route,
+        driver: driver,
+        conductor: conductor,
+        preloadedTickets: _tickets,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: AppDesign.emerald,
+            content: Text(l10n.zReportSavedSnack(savedLocation)),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Z-Report error: $e')),
+        );
+      }
     }
   }
 
@@ -562,6 +602,30 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                               icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
                               label: Text(
                                 l10n.morningMemoPdfBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                              ),
+                            ),
+                          if (activeTrip != null)
+                            OutlinedButton.icon(
+                              onPressed: () => _exportTripZReportPdf(
+                                activeTrip,
+                                matchedBus,
+                                matchedRoute,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
+                              ),
+                              icon: const Icon(Icons.summarize_outlined, size: 17),
+                              label: Text(
+                                l10n.zReportBtn,
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                               ),
                             ),

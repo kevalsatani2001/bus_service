@@ -3273,6 +3273,48 @@ class AppL10n {
   String get inboxNoticeTab => pick('Messages', 'સંદેશ બોક્સ', 'संदेश');
   String get adminOwnerRoleLabel => pick('Platform Owner', 'એપ ઓનર', 'प्लेटफ़ॉर्म ओनर');
   String get subAdminRoleLabel => pick('Sub-Admin', 'સબ-એડમિન', 'सब-एडमिन');
+
+  // Notice History Cleanup & Automatic Trip Z-Report Save
+  String get deleteNoticeTooltip => pick('Remove notification', 'નોટિફિકેશન દૂર કરો', 'सूचना हटाएं');
+  String get clearReadNoticesBtn => pick('Clear Read', 'વાંચેલા સાફ કરો', 'पढ़े गए हटाएं');
+  String get clearAllNoticesBtn => pick('Clear All', 'બધા સાફ કરો', 'सभी साफ करें');
+  String get noticesClearedSnack => pick(
+        'Notification history cleaned up.',
+        'નોટિફિકેશન હિસ્ટ્રી સાફ કરી દીધી.',
+        'सूचना इतिहास साफ कर दिया गया।',
+      );
+  String get zReportSectionTitle => pick(
+        'AUTO TRIP Z-REPORT PDF & SAVE FOLDER',
+        'ઓટો ટ્રિપ Z-રિપોર્ટ PDF અને સેવ ફોલ્ડર',
+        'ऑटो ट्रिप Z-रिपोर्ट PDF व सेव फ़ोल्डर',
+      );
+  String get zReportAutoSaveToggle => pick(
+        'Auto-save Z-Report PDF when trip ends',
+        'ટ્રિપ પૂરી થાય એટલે આપોઆપ Z-Report PDF સેવ કરો',
+        'ट्रिप पूरी होते ही Z-रिपोर्ट PDF अपने आप सेव करें',
+      );
+  String get zReportFolderPathLabel => pick(
+        'Save Folder / Path (PC / Device)',
+        'સેવ કરવાનું ફોલ્ડર / પાથ (PC / મોબાઇલ)',
+        'सेव फ़ोल्डर / पथ (PC / मोबाइल)',
+      );
+  String get zReportFolderPathHint => pick(
+        'Choose folder on PC/Mobile (Web downloads automatically)',
+        'PC/ફોનનું ફોલ્ડર પસંદ કરો (Web પર આપોઆપ ડાઉનલોડ થશે)',
+        'PC/मोबाइल फ़ोल्डर चुनें (Web पर स्वतः डाउनलोड होगा)',
+      );
+  String get browseFolderBtn => pick('Browse Folder', 'ફોલ્ડર પસંદ કરો', 'फ़ोल्डर चुनें');
+  String get zReportInfoNote => pick(
+        'As soon as a driver or office marks a bus trip Completed, a full financial & manifest Z-Report PDF is saved directly into your selected folder.',
+        'જેવો ડ્રાઇવર કે ઓફિસ બસની ટ્રિપ Completed કરશે કે તરત જ હિસાબ અને પેસેન્જર વિગતોનો સંપૂર્ણ Z-Report PDF પસંદ કરેલા ફોલ્ડરમાં આપોઆપ સેવ થઈ જશે.',
+        'जैसे ही ड्राइवर या ऑफिस बस ट्रिप Completed करेंगे, पूरा वित्तीय और यात्री Z-रिपोर्ट PDF आपके चुने गए फ़ोल्डर में अपने आप सेव हो जाएगा।',
+      );
+  String get zReportBtn => pick('Z-Report PDF', 'Z-રિપોર્ટ PDF', 'Z-रिपोर्ट PDF');
+  String zReportSavedSnack(String location) => pick(
+        'Trip Z-Report saved: $location',
+        'ટ્રિપ Z-રિપોર્ટ સેવ થઈ ગયો: $location',
+        'ट्रिप Z-रिपोर्ट सेव हुई: $location',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

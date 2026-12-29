@@ -310,6 +310,59 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                 icon: const Icon(Icons.refresh_rounded),
                 onPressed: () => _loadInitial(forceRefresh: true),
               ),
+              if (session != null)
+                ValueListenableBuilder<List<PlatformNotice>>(
+                  valueListenable: NoticeService.instance.noticesNotifier,
+                  builder: (context, items, _) {
+                    if (items.isEmpty) return const SizedBox.shrink();
+                    return PopupMenuButton<String>(
+                      tooltip: l10n.clearReadNoticesBtn,
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      onSelected: (choice) async {
+                        final count = await NoticeService.instance.clearNotices(
+                          session,
+                          onlyReadOrResolved: choice == 'clear_read',
+                        );
+                        if (mounted && count > 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(l10n.noticesClearedSnack),
+                            ),
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'clear_read',
+                          child: Row(
+                            children: [
+                              const Icon(Icons.done_all_rounded, size: 18),
+                              const SizedBox(width: 8),
+                              Text(l10n.clearReadNoticesBtn),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'clear_all',
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.delete_sweep_rounded,
+                                size: 18,
+                                color: Colors.redAccent,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                l10n.clearAllNoticesBtn,
+                                style: const TextStyle(color: Colors.redAccent),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -383,6 +436,22 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                                   label: l10n.resolvedBadge,
                                   color: AppDesign.emerald,
                                 ),
+                              if (session != null) ...[
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  tooltip: l10n.deleteNoticeTooltip,
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints(),
+                                  padding: const EdgeInsets.all(4),
+                                  icon: Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: AppDesign.inkMutedOf(context),
+                                  ),
+                                  onPressed: () => NoticeService.instance
+                                      .deleteNotice(session, n),
+                                ),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 6),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
@@ -327,6 +328,123 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
       expect(find.byIcon(Icons.campaign_rounded), findsOneWidget);
+    });
+
+    test('NoticeService deleteNotice & clearNotices remove direct and locally hide __ALL__ broadcasts', () async {
+      NoticeService.instance.clearLocalForTest();
+      const ownerSession = AuthUserSession(
+        uid: 'adminClean1',
+        name: 'Owner',
+        phone: '9777777777',
+        role: UserRole.admin,
+        tenantId: '',
+      );
+      const agencyA = AuthUserSession(
+        uid: 'agentCleanA',
+        name: 'Agency A',
+        phone: '9111111111',
+        role: UserRole.agent,
+        tenantId: 'T_CLEAN_A',
+      );
+      const agencyB = AuthUserSession(
+        uid: 'agentCleanB',
+        name: 'Agency B',
+        phone: '9222222222',
+        role: UserRole.agent,
+        tenantId: 'T_CLEAN_B',
+      );
+
+      final directA = await NoticeService.instance.sendNotice(
+        session: ownerSession,
+        direction: NoticeDirection.ownerToAgency,
+        targetTenantId: 'T_CLEAN_A',
+        agencyName: 'Agency A',
+        category: NoticeCategory.announcement,
+        title: 'Direct Clean',
+        message: 'Only for A',
+      );
+      final broadcast = await NoticeService.instance.sendNotice(
+        session: ownerSession,
+        direction: NoticeDirection.ownerToAgency,
+        targetTenantId: '__ALL__',
+        agencyName: 'All Agencies',
+        category: NoticeCategory.announcement,
+        title: 'Global Clean',
+        message: 'For all',
+      );
+
+      await NoticeService.instance.loadNoticesForSession(agencyA);
+      expect(
+        NoticeService.instance.noticesNotifier.value.map((n) => n.id),
+        containsAll([directA.id, broadcast.id]),
+      );
+
+      // Mark directA read and clear only read/resolved -> broadcast stays!
+      await NoticeService.instance.markRead(agencyA, directA);
+      final clearedRead = await NoticeService.instance
+          .clearNotices(agencyA, onlyReadOrResolved: true);
+      expect(clearedRead, 1);
+      expect(
+        NoticeService.instance.noticesNotifier.value.any((n) => n.id == directA.id),
+        isFalse,
+      );
+      expect(
+        NoticeService.instance.noticesNotifier.value.any((n) => n.id == broadcast.id),
+        isTrue,
+      );
+
+      // Agency A hides broadcast; Agency B still sees broadcast!
+      await NoticeService.instance.deleteNotice(agencyA, broadcast);
+      expect(NoticeService.instance.noticesNotifier.value, isEmpty);
+
+      await NoticeService.instance.loadNoticesForSession(agencyB);
+      expect(
+        NoticeService.instance.noticesNotifier.value.any((n) => n.id == broadcast.id),
+        isTrue,
+      );
+      NoticeService.instance.stopListening();
+    });
+
+    testWidgets('PlatformNoticesPanel deletes individual notice via delete icon', (tester) async {
+      NoticeService.instance.clearLocalForTest();
+      const ownerSession = AuthUserSession(
+        uid: 'adminWidgetDel',
+        name: 'Owner',
+        phone: '9777777777',
+        role: UserRole.admin,
+        tenantId: '',
+      );
+      await NoticeService.instance.sendNotice(
+        session: ownerSession,
+        direction: NoticeDirection.ownerToAgency,
+        targetTenantId: 'T_WIDGET_DEL',
+        agencyName: 'Test Travels',
+        category: NoticeCategory.announcement,
+        title: 'Deletable Card',
+        message: 'Tap delete to remove',
+      );
+
+      await tester.pumpWidget(
+        BlocProvider<AuthBloc>(
+          create: (_) => AuthBloc(initialSession: ownerSession),
+          child: const MaterialApp(
+            home: Scaffold(
+              body: PlatformNoticesPanel(
+                isAdminMode: true,
+                accentColor: Colors.deepPurple,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Deletable Card'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Deletable Card'), findsNothing);
+      NoticeService.instance.stopListening();
     });
   });
 }
