@@ -797,6 +797,122 @@ class AppDesign {
       maxLinesOne: maxLinesOne,
     );
   }
+
+  /// Compact, 0-quota in-memory search field styled for light & dark portals.
+  static Widget filterSearchField(
+    BuildContext context, {
+    TextEditingController? controller,
+    required String query,
+    required String hintText,
+    required ValueChanged<String> onChanged,
+    Color? accent,
+  }) {
+    final color = adaptiveAccent(
+      context,
+      accent ?? Theme.of(context).colorScheme.primary,
+    );
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: inkOf(context),
+      ),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: hintText,
+        hintStyle: TextStyle(
+          fontSize: 12.5,
+          color: inkMutedOf(context),
+        ),
+        filled: true,
+        fillColor: surfaceSubtleOf(context),
+        prefixIcon: Icon(Icons.search_rounded, size: 18, color: color),
+        prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+        suffixIcon: query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'Clear',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: inkMutedOf(context),
+                ),
+                onPressed: () {
+                  controller?.clear();
+                  onChanged('');
+                },
+              ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: borderOf(context)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: borderOf(context)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: color, width: 1.6),
+        ),
+      ),
+    );
+  }
+
+  /// Luxury compact pill toggle chip for client-side multi-criteria filtering.
+  static Widget filterChipPill(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    Color? accent,
+    int? count,
+    IconData? icon,
+  }) {
+    final dark = isDark(context);
+    final rawAccent = accent ?? Theme.of(context).colorScheme.primary;
+    final fg = selected ? adaptiveAccent(context, rawAccent) : inkMutedOf(context);
+    final bg = selected
+        ? fg.withValues(alpha: dark ? 0.22 : 0.12)
+        : surfaceSubtleOf(context);
+    final bColor = selected
+        ? fg.withValues(alpha: dark ? 0.55 : 0.42)
+        : borderOf(context);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: bColor, width: selected ? 1.25 : 1.0),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13.5, color: fg),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              count == null ? label : '$label ($count)',
+              style: TextStyle(
+                fontSize: 11.8,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? fg : inkOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _PulsingLiveDot extends StatefulWidget {

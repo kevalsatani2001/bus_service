@@ -54,6 +54,10 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   bool _isLoading = false;
   bool _groupByBoarding = true;
   int _memoSectionIndex = 0; // 0: Active, 1: Cancelled & Refunds, 2: Passenger Requests
+  String _paymentFilter = 'all'; // 'all' | 'paid' | 'due'
+  String? _stopFilter; // null = 'All Stops'
+  String _refundFilter = 'all'; // 'all' | 'pending' | 'refunded'
+  String _requestFilter = 'all'; // 'all' | 'pending' | 'approved' | 'rejected' | 'locked'
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
   StreamSubscription<List<Ticket>>? _ticketsSub;
@@ -629,14 +633,62 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   List<Ticket> _filteredTickets() {
     final q = _searchQuery.trim().toLowerCase();
     final activeOnly = _tickets.where((t) => !t.isCancelled).toList();
-    if (q.isEmpty) return activeOnly;
     return activeOnly.where((t) {
+      if (_paymentFilter == 'paid' && !t.isFullyPaid) return false;
+      if (_paymentFilter == 'due' && t.balanceDue <= 0) return false;
+      if (_stopFilter != null &&
+          t.boardingPoint.trim() != _stopFilter &&
+          t.dropPoint.trim() != _stopFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
       return t.passengerName.toLowerCase().contains(q) ||
           t.passengerPhone.toLowerCase().contains(q) ||
           t.seatNumber.toLowerCase().contains(q) ||
           t.id.toLowerCase().contains(q) ||
           t.boardingPoint.toLowerCase().contains(q) ||
-          t.dropPoint.toLowerCase().contains(q);
+          t.dropPoint.toLowerCase().contains(q) ||
+          t.bookingAgentName.toLowerCase().contains(q) ||
+          t.paymentMode.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  List<Ticket> _filteredCancelledTickets(List<Ticket> cancelled) {
+    final q = _searchQuery.trim().toLowerCase();
+    return cancelled.where((t) {
+      final isPendingRefund =
+          t.refundAmount > 0 && t.refundStatus == RefundStatus.pending;
+      final isRefunded = t.refundStatus == RefundStatus.refunded;
+      if (_refundFilter == 'pending' && !isPendingRefund) return false;
+      if (_refundFilter == 'refunded' && !isRefunded) return false;
+      if (q.isEmpty) return true;
+      return t.passengerName.toLowerCase().contains(q) ||
+          t.passengerPhone.toLowerCase().contains(q) ||
+          t.seatNumber.toLowerCase().contains(q) ||
+          t.id.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  List<TicketModificationRequest> _filteredRequests(
+    List<TicketModificationRequest> reqs,
+  ) {
+    final q = _searchQuery.trim().toLowerCase();
+    return reqs.where((r) {
+      if (_requestFilter == 'pending' && !r.isPending) return false;
+      if (_requestFilter == 'approved' &&
+          r.status != TicketRequestStatus.approved) {
+        return false;
+      }
+      if (_requestFilter == 'rejected' &&
+          r.status != TicketRequestStatus.rejected) {
+        return false;
+      }
+      if (_requestFilter == 'locked' && !r.requestsLocked) return false;
+      if (q.isEmpty) return true;
+      return r.passengerName.toLowerCase().contains(q) ||
+          r.ticketId.toLowerCase().contains(q) ||
+          r.reason.toLowerCase().contains(q) ||
+          r.passengerPhone.toLowerCase().contains(q);
     }).toList();
   }
 
@@ -1021,6 +1073,17 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final cancelledTickets = _tickets.where((t) => t.isCancelled).toList();
     final pendingRequests = _requests.where((r) => r.isPending).toList();
     final filtered = _filteredTickets();
+    final filteredCancelled = _filteredCancelledTickets(cancelledTickets);
+    final filteredRequests = _filteredRequests(_requests);
+    final boardingStopSet = activeTickets
+        .map((t) => t.boardingPoint.trim())
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    if (_stopFilter != null && !boardingStopSet.contains(_stopFilter)) {
+      _stopFilter = null;
+    }
 
     final occupiedSeats = activeTickets.fold<int>(
       0,
@@ -1537,6 +1600,158 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  // Section-aware 0-quota sub-filters
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        if (_memoSectionIndex == 0) ...[
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterAll,
+                            count: activeTickets.length,
+                            selected: _paymentFilter == 'all' && _stopFilter == null,
+                            accent: widget.primaryColor,
+                            onTap: () => setState(() {
+                              _paymentFilter = 'all';
+                              _stopFilter = null;
+                            }),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterPaidFullChip,
+                            count: activeTickets.where((t) => t.isFullyPaid).length,
+                            selected: _paymentFilter == 'paid',
+                            accent: AppDesign.emerald,
+                            onTap: () => setState(() => _paymentFilter =
+                                _paymentFilter == 'paid' ? 'all' : 'paid'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterBalanceDueChip,
+                            count: activeTickets.where((t) => t.balanceDue > 0).length,
+                            selected: _paymentFilter == 'due',
+                            accent: Colors.deepOrange,
+                            onTap: () => setState(() => _paymentFilter =
+                                _paymentFilter == 'due' ? 'all' : 'due'),
+                          ),
+                          for (final stop in boardingStopSet) ...[
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: stop,
+                              selected: _stopFilter == stop,
+                              accent: widget.primaryColor,
+                              icon: Icons.location_on_outlined,
+                              onTap: () => setState(() =>
+                                  _stopFilter = _stopFilter == stop ? null : stop),
+                            ),
+                          ],
+                        ] else if (_memoSectionIndex == 1) ...[
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterAll,
+                            count: cancelledTickets.length,
+                            selected: _refundFilter == 'all',
+                            accent: AppDesign.coral,
+                            onTap: () => setState(() => _refundFilter = 'all'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterRefundPendingChip,
+                            count: cancelledTickets
+                                .where((t) =>
+                                    t.refundAmount > 0 &&
+                                    t.refundStatus == RefundStatus.pending)
+                                .length,
+                            selected: _refundFilter == 'pending',
+                            accent: AppDesign.amber,
+                            onTap: () => setState(() => _refundFilter =
+                                _refundFilter == 'pending' ? 'all' : 'pending'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterRefundedChip,
+                            count: cancelledTickets
+                                .where((t) =>
+                                    t.refundStatus == RefundStatus.refunded)
+                                .length,
+                            selected: _refundFilter == 'refunded',
+                            accent: AppDesign.emerald,
+                            onTap: () => setState(() => _refundFilter =
+                                _refundFilter == 'refunded' ? 'all' : 'refunded'),
+                          ),
+                        ] else ...[
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterAll,
+                            count: _requests.length,
+                            selected: _requestFilter == 'all',
+                            accent: widget.primaryColor,
+                            onTap: () => setState(() => _requestFilter = 'all'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterPendingChip,
+                            count: _requests.where((r) => r.isPending).length,
+                            selected: _requestFilter == 'pending',
+                            accent: AppDesign.amber,
+                            onTap: () => setState(() => _requestFilter =
+                                _requestFilter == 'pending' ? 'all' : 'pending'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterApprovedChip,
+                            count: _requests
+                                .where((r) =>
+                                    r.status == TicketRequestStatus.approved)
+                                .length,
+                            selected: _requestFilter == 'approved',
+                            accent: AppDesign.emerald,
+                            onTap: () => setState(() => _requestFilter =
+                                _requestFilter == 'approved'
+                                    ? 'all'
+                                    : 'approved'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterRejectedChip,
+                            count: _requests
+                                .where((r) =>
+                                    r.status == TicketRequestStatus.rejected)
+                                .length,
+                            selected: _requestFilter == 'rejected',
+                            accent: AppDesign.coral,
+                            onTap: () => setState(() => _requestFilter =
+                                _requestFilter == 'rejected'
+                                    ? 'all'
+                                    : 'rejected'),
+                          ),
+                          const SizedBox(width: 6),
+                          AppDesign.filterChipPill(
+                            context,
+                            label: l10n.filterLockedChip,
+                            count: _requests
+                                .where((r) => r.requestsLocked)
+                                .length,
+                            selected: _requestFilter == 'locked',
+                            accent: Colors.deepPurple,
+                            icon: Icons.lock_outline,
+                            onTap: () => setState(() => _requestFilter =
+                                _requestFilter == 'locked' ? 'all' : 'locked'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1550,9 +1765,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_memoSectionIndex == 1)
-              _buildCancelledSection(l10n, cancelledTickets)
+              _buildCancelledSection(l10n, filteredCancelled)
             else if (_memoSectionIndex == 2)
-              _buildRequestsSection(l10n, _requests)
+              _buildRequestsSection(l10n, filteredRequests)
             else if (filtered.isEmpty)
               Container(
                 decoration: AppDesign.cardDecorationOf(context, radius: 20),

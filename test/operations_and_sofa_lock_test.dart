@@ -411,5 +411,60 @@ void main() {
       await tester.pumpAndSettle();
       expect(HSLColor.fromColor(darkColor).lightness, greaterThanOrEqualTo(0.70));
     });
+
+    testWidgets('AppDesign 0-quota filter search field and chip pills render cleanly & respond to interactions',
+        (WidgetTester tester) async {
+      final ctrl = TextEditingController();
+      var query = '';
+      var chipSelected = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (ctx, setState) => Column(
+                children: [
+                  AppDesign.filterSearchField(
+                    ctx,
+                    controller: ctrl,
+                    query: query,
+                    hintText: 'Search routes or stops...',
+                    onChanged: (v) => setState(() => query = v),
+                  ),
+                  AppDesign.filterChipPill(
+                    ctx,
+                    label: 'Sleeper',
+                    count: 4,
+                    selected: chipSelected,
+                    onTap: () => setState(() => chipSelected = !chipSelected),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Sleeper (4)'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Kamrej');
+      await tester.pump();
+      expect(query, 'Kamrej');
+      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+
+      await tester.tap(find.text('Sleeper (4)'));
+      await tester.pump();
+      expect(chipSelected, isTrue);
+
+      for (final lang in AppLanguage.values) {
+        final l10n = AppL10n(lang);
+        expect(l10n.searchAgenciesHint, isNotEmpty);
+        expect(l10n.searchRoutesHint, isNotEmpty);
+        expect(l10n.searchTripsHint, isNotEmpty);
+        expect(l10n.filterExpiringDocsChip, isNotEmpty);
+        expect(l10n.clearFiltersBtn, isNotEmpty);
+      }
+      ctrl.dispose();
+    });
   });
 }

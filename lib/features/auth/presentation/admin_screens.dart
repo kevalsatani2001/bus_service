@@ -87,14 +87,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _totalTicketCount = 0;
   bool _loading = true;
 
-  // Filter states for driver management
+  // 0-Quota in-memory filter states across Admin tabs
+  String _agencySearchQuery = '';
+  String _agencyPlanFilter = 'all'; // 'all' | 'active' | 'expiring'
+  final _agencySearchCtrl = TextEditingController();
+
   String? _selectedFilterAgencyId; // null = 'All Agencies'
   String _driverSearchQuery = '';
+  final _driverSearchCtrl = TextEditingController();
+  UserRole? _driverRoleFilter;
+  bool _driverLicenseAlertOnly = false;
+
+  String _subAdminSearchQuery = '';
+  final _subAdminSearchCtrl = TextEditingController();
+
+  String _planSearchQuery = '';
+  String _planStatusFilter = 'all'; // 'all' | 'active' | 'inactive'
+  final _planSearchCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _agencySearchCtrl.dispose();
+    _driverSearchCtrl.dispose();
+    _subAdminSearchCtrl.dispose();
+    _planSearchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _load({bool forceRefresh = false}) async {
@@ -1918,10 +1941,43 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _agenciesTab() {
-    final pendingAgencies = _tenants.where((t) => t.status == 'pending').toList();
-    final approvedAgencies = _tenants.where((t) => t.status == 'approved' || t.isActive).toList();
-    final blockedAgencies = _tenants.where((t) => t.status == 'blocked').toList();
+    final l10n = AppL10n.of(context);
+    final q = _agencySearchQuery.trim().toLowerCase();
+
+    List<Tenant> applyAgencyFilters(List<Tenant> source) {
+      return source.where((t) {
+        if (q.isNotEmpty) {
+          final hay = [
+            t.name,
+            t.id,
+            t.ownerName ?? '',
+            t.phone ?? '',
+            t.email ?? '',
+            t.planName,
+          ].join(' ').toLowerCase();
+          if (!hay.contains(q)) return false;
+        }
+        if (_agencyPlanFilter == 'active') {
+          return !t.isPlanExpired && !t.isPlanExpiringSoon();
+        }
+        if (_agencyPlanFilter == 'expiring') {
+          return t.isPlanExpired || t.isPlanExpiringSoon();
+        }
+        return true;
+      }).toList();
+    }
+
+    final pendingAgencies = applyAgencyFilters(
+      _tenants.where((t) => t.status == 'pending').toList(),
+    );
+    final approvedAgencies = applyAgencyFilters(
+      _tenants.where((t) => t.status == 'approved' || t.isActive).toList(),
+    );
+    final blockedAgencies = applyAgencyFilters(
+      _tenants.where((t) => t.status == 'blocked').toList(),
+    );
     final isMobile = MediaQuery.of(context).size.width < 600;
+    final hasActiveFilter = q.isNotEmpty || _agencyPlanFilter != 'all';
 
     return DefaultTabController(
       length: 3,
@@ -1938,11 +1994,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 spacing: 12,
                 runSpacing: 8,
                 children: [
-                  Text(AppL10n.of(context).agenciesManagement, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  Text(l10n.agenciesManagement, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                   ElevatedButton.icon(
                     onPressed: _showAddAgencyDialog,
                     icon: const Icon(Icons.add),
-                    label: Text(AppL10n.of(context).addAgency),
+                    label: Text(l10n.addAgency),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.deepPurple,
                       foregroundColor: Colors.white,
@@ -1952,25 +2008,89 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            AppDesign.filterSearchField(
+              context,
+              controller: _agencySearchCtrl,
+              query: _agencySearchQuery,
+              hintText: l10n.searchAgenciesHint,
+              accent: Colors.deepPurple,
+              onChanged: (v) => setState(() => _agencySearchQuery = v),
+            ),
+            const SizedBox(height: 10),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterAll,
+                    selected: _agencyPlanFilter == 'all',
+                    accent: Colors.deepPurple,
+                    onTap: () => setState(() => _agencyPlanFilter = 'all'),
+                  ),
+                  const SizedBox(width: 8),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterActivePlanChip,
+                    selected: _agencyPlanFilter == 'active',
+                    accent: AppDesign.emerald,
+                    onTap: () => setState(() => _agencyPlanFilter = 'active'),
+                  ),
+                  const SizedBox(width: 8),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterExpiringPlanChip,
+                    selected: _agencyPlanFilter == 'expiring',
+                    accent: AppDesign.amber,
+                    onTap: () => setState(() => _agencyPlanFilter = 'expiring'),
+                  ),
+                  if (hasActiveFilter) ...[
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                      label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        _agencySearchCtrl.clear();
+                        setState(() {
+                          _agencySearchQuery = '';
+                          _agencyPlanFilter = 'all';
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
             TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [
-                Tab(text: AppL10n.of(context).pendingApprovalTab),
-                Tab(text: AppL10n.of(context).approvedTab),
-                Tab(text: AppL10n.of(context).blockedTab),
+                Tab(text: '${l10n.pendingApprovalTab} (${pendingAgencies.length})'),
+                Tab(text: '${l10n.approvedTab} (${approvedAgencies.length})'),
+                Tab(text: '${l10n.blockedTab} (${blockedAgencies.length})'),
               ],
-              labelColor: Colors.deepPurple,
-              unselectedLabelColor: Colors.grey,
-              indicatorColor: Colors.deepPurple,
+              labelColor: AppDesign.adaptiveAccent(context, Colors.deepPurple),
+              unselectedLabelColor: AppDesign.inkMutedOf(context),
+              indicatorColor: AppDesign.adaptiveAccent(context, Colors.deepPurple),
             ),
             const SizedBox(height: 12),
             Expanded(
               child: TabBarView(
                 children: [
-                  _buildAgencyList(pendingAgencies, AppL10n.of(context).noPendingApprovals),
-                  _buildAgencyList(approvedAgencies, AppL10n.of(context).noApprovedAgencies),
-                  _buildAgencyList(blockedAgencies, AppL10n.of(context).noBlockedAgencies),
+                  _buildAgencyList(
+                    pendingAgencies,
+                    hasActiveFilter ? l10n.noItemsMatchFilter : l10n.noPendingApprovals,
+                  ),
+                  _buildAgencyList(
+                    approvedAgencies,
+                    hasActiveFilter ? l10n.noItemsMatchFilter : l10n.noApprovedAgencies,
+                  ),
+                  _buildAgencyList(
+                    blockedAgencies,
+                    hasActiveFilter ? l10n.noItemsMatchFilter : l10n.noBlockedAgencies,
+                  ),
                 ],
               ),
             ),
@@ -2173,15 +2293,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         .where((s) => s.role == UserRole.driver || s.role == UserRole.conductor)
         .toList();
     final isMobile = MediaQuery.of(context).size.width < 640;
+    final q = _driverSearchQuery.trim().toLowerCase();
 
-    // Filter drivers
+    // Multi-criteria 0-quota in-memory filtering
     final filteredDrivers = drivers.where((d) {
-      final matchesAgency = _selectedFilterAgencyId == null || d.tenantId == _selectedFilterAgencyId;
-      final matchesSearch = d.name.toLowerCase().contains(_driverSearchQuery.toLowerCase()) || d.phone.contains(_driverSearchQuery);
-      return matchesAgency && matchesSearch;
+      final matchesAgency =
+          _selectedFilterAgencyId == null || d.tenantId == _selectedFilterAgencyId;
+      final matchesRole = _driverRoleFilter == null || d.role == _driverRoleFilter;
+      final matchesLicense =
+          !_driverLicenseAlertOnly || d.isLicenseExpiringSoon(withinDays: 15);
+      final matchesSearch = q.isEmpty ||
+          d.name.toLowerCase().contains(q) ||
+          d.phone.toLowerCase().contains(q) ||
+          (d.vehicleDetails ?? '').toLowerCase().contains(q) ||
+          (d.licenseNumber ?? '').toLowerCase().contains(q);
+      return matchesAgency && matchesRole && matchesLicense && matchesSearch;
     }).toList();
 
     final l10n = AppL10n.of(context);
+    final driverCount = drivers.where((d) => d.role == UserRole.driver).length;
+    final conductorCount = drivers.where((d) => d.role == UserRole.conductor).length;
+    final licenseAlertCount =
+        drivers.where((d) => d.isLicenseExpiringSoon(withinDays: 15)).length;
+
     final agencyDropdown = DropdownButtonFormField<String?>(
       value: _selectedFilterAgencyId,
       isExpanded: true,
@@ -2201,15 +2335,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       onChanged: (val) => setState(() => _selectedFilterAgencyId = val),
     );
 
-    final searchField = TextField(
-      decoration: premiumInputDecoration(
-        context,
-        label: l10n.searchByNameOrPhone,
-        prefixIcon: Icons.search_rounded,
-        accent: Colors.deepPurple,
-      ),
+    final searchField = AppDesign.filterSearchField(
+      context,
+      controller: _driverSearchCtrl,
+      query: _driverSearchQuery,
+      hintText: l10n.searchDriversCrewHint,
+      accent: Colors.deepPurple,
       onChanged: (val) => setState(() => _driverSearchQuery = val),
     );
+
+    final hasCrewFilter = _selectedFilterAgencyId != null ||
+        q.isNotEmpty ||
+        _driverRoleFilter != null ||
+        _driverLicenseAlertOnly;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(isMobile ? 16 : 24, isMobile ? 16 : 24, isMobile ? 16 : 24, 0),
@@ -2234,20 +2372,85 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           if (isMobile) ...[
             agencyDropdown,
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             searchField,
           ] else
             Row(
               children: [
                 Expanded(flex: 2, child: agencyDropdown),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(flex: 3, child: searchField),
               ],
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.filterAll,
+                  count: drivers.length,
+                  selected: _driverRoleFilter == null && !_driverLicenseAlertOnly,
+                  accent: Colors.deepPurple,
+                  onTap: () => setState(() {
+                    _driverRoleFilter = null;
+                    _driverLicenseAlertOnly = false;
+                  }),
+                ),
+                const SizedBox(width: 8),
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.driversChip(driverCount),
+                  selected: _driverRoleFilter == UserRole.driver,
+                  accent: Colors.deepOrange,
+                  onTap: () => setState(() => _driverRoleFilter =
+                      _driverRoleFilter == UserRole.driver ? null : UserRole.driver),
+                ),
+                const SizedBox(width: 8),
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.conductorsChip(conductorCount),
+                  selected: _driverRoleFilter == UserRole.conductor,
+                  accent: Colors.indigo,
+                  onTap: () => setState(() => _driverRoleFilter =
+                      _driverRoleFilter == UserRole.conductor ? null : UserRole.conductor),
+                ),
+                const SizedBox(width: 8),
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.filterLicenseIssueChip,
+                  count: licenseAlertCount,
+                  selected: _driverLicenseAlertOnly,
+                  accent: AppDesign.coral,
+                  icon: Icons.warning_amber_rounded,
+                  onTap: () => setState(
+                      () => _driverLicenseAlertOnly = !_driverLicenseAlertOnly),
+                ),
+                if (hasCrewFilter) ...[
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                    label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () {
+                      _driverSearchCtrl.clear();
+                      setState(() {
+                        _selectedFilterAgencyId = null;
+                        _driverSearchQuery = '';
+                        _driverRoleFilter = null;
+                        _driverLicenseAlertOnly = false;
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
           Expanded(
             child: filteredDrivers.isEmpty
                 ? Center(child: Text(l10n.noDriversFound))
@@ -2396,8 +2599,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Widget _subAdminsTab() {
-    final subAdmins =
+    final allSubAdmins =
         _allStaff.where((s) => s.role == UserRole.subAdmin).toList();
+    final q = _subAdminSearchQuery.trim().toLowerCase();
+    final subAdmins = q.isEmpty
+        ? allSubAdmins
+        : allSubAdmins.where((sa) {
+            return sa.name.toLowerCase().contains(q) ||
+                sa.phone.toLowerCase().contains(q) ||
+                (sa.email ?? '').toLowerCase().contains(q);
+          }).toList();
     final l10n = AppL10n.of(context);
     final isMobile = MediaQuery.of(context).size.width < 640;
 
@@ -2420,7 +2631,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               runSpacing: 8,
               children: [
                 Text(
-                  l10n.subAdminsManagement,
+                  '${l10n.subAdminsManagement} (${subAdmins.length})',
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                 ),
                 ElevatedButton.icon(
@@ -2435,10 +2646,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          AppDesign.filterSearchField(
+            context,
+            controller: _subAdminSearchCtrl,
+            query: _subAdminSearchQuery,
+            hintText: l10n.searchSubAdminsHint,
+            accent: Colors.deepPurple,
+            onChanged: (v) => setState(() => _subAdminSearchQuery = v),
+          ),
+          const SizedBox(height: 14),
           Expanded(
             child: subAdmins.isEmpty
-                ? Center(child: Text(l10n.noSubAdminsFound))
+                ? Center(
+                    child: Text(
+                      allSubAdmins.isNotEmpty && q.isNotEmpty
+                          ? l10n.noItemsMatchFilter
+                          : l10n.noSubAdminsFound,
+                    ),
+                  )
                 : ListView.separated(
                     padding: const EdgeInsets.only(bottom: 84),
                     itemCount: subAdmins.length,
@@ -2704,6 +2930,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   Widget _plansTab() {
     final l10n = AppL10n.of(context);
     final isMobile = MediaQuery.of(context).size.width < 640;
+    final q = _planSearchQuery.trim().toLowerCase();
+    final filteredPlans = _plans.where((p) {
+      if (_planStatusFilter == 'active' && !p.isActive) return false;
+      if (_planStatusFilter == 'inactive' && p.isActive) return false;
+      if (q.isNotEmpty) {
+        final hay = '${p.name} ${p.badge} ${p.id}'.toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
     return Padding(
       padding: EdgeInsets.fromLTRB(
         isMobile ? 16 : 24,
@@ -2738,10 +2975,57 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 340),
+                child: AppDesign.filterSearchField(
+                  context,
+                  controller: _planSearchCtrl,
+                  query: _planSearchQuery,
+                  hintText: l10n.searchPlansHint,
+                  accent: Colors.deepPurple,
+                  onChanged: (v) => setState(() => _planSearchQuery = v),
+                ),
+              ),
+              AppDesign.filterChipPill(
+                context,
+                label: l10n.filterAll,
+                count: _plans.length,
+                selected: _planStatusFilter == 'all',
+                accent: Colors.deepPurple,
+                onTap: () => setState(() => _planStatusFilter = 'all'),
+              ),
+              AppDesign.filterChipPill(
+                context,
+                label: l10n.filterActiveChip,
+                count: _plans.where((p) => p.isActive).length,
+                selected: _planStatusFilter == 'active',
+                accent: AppDesign.emerald,
+                onTap: () => setState(() => _planStatusFilter = 'active'),
+              ),
+              AppDesign.filterChipPill(
+                context,
+                label: l10n.filterInactiveChip,
+                count: _plans.where((p) => !p.isActive).length,
+                selected: _planStatusFilter == 'inactive',
+                accent: AppDesign.amber,
+                onTap: () => setState(() => _planStatusFilter = 'inactive'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
           Expanded(
-            child: _plans.isEmpty
-                ? Center(child: Text(l10n.noPlansFound))
+            child: filteredPlans.isEmpty
+                ? Center(
+                    child: Text(
+                      _plans.isEmpty ? l10n.noPlansFound : l10n.noItemsMatchFilter,
+                    ),
+                  )
                 : LayoutBuilder(
                     builder: (context, constraints) {
                       final cols = constraints.maxWidth >= 960
@@ -2754,7 +3038,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         child: Wrap(
                           spacing: spacing,
                           runSpacing: spacing,
-                          children: _plans.map((plan) {
+                          children: filteredPlans.map((plan) {
                             final cardColor = plan.isActive ? Colors.deepPurple : Colors.grey;
                             return SizedBox(
                               width: cardWidth,

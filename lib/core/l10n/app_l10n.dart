@@ -3686,6 +3686,111 @@ class AppL10n {
         'પિકઅપ સ્ટોપ રસ્તો (Maps)',
         'पिकअप स्टॉप रास्ता (Maps)',
       );
+
+  // ── 0-Quota Logical Filters & Search Hints ──
+  String get searchAgenciesHint => pick(
+        'Search agency, ID, owner, phone or plan...',
+        'એજન્સી, ID, માલિક, ફોન અથવા પ્લાન શોધો...',
+        'एजेंसी, ID, मालिक, फ़ोन या प्लान खोजें...',
+      );
+  String get searchDriversCrewHint => pick(
+        'Search name, phone, bus no. or license...',
+        'નામ, ફોન, બસ નંબર અથવા લાયસન્સ શોધો...',
+        'नाम, फ़ोन, बस नं. या लाइसेंस खोजें...',
+      );
+  String get searchSubAdminsHint => pick(
+        'Search sub-admin name, phone or email...',
+        'સબ-એડમિન નામ, ફોન કે ઈમેલ શોધો...',
+        'सब-एडमिन नाम, फ़ोन या ईमेल खोजें...',
+      );
+  String get searchPlansHint => pick(
+        'Search plan name or badge...',
+        'પ્લાનનું નામ અથવા બેજ શોધો...',
+        'प्लान का नाम या बैज खोजें...',
+      );
+  String get searchBusesHint => pick(
+        'Search bus number, coach type or fleet ID...',
+        'બસ નંબર, કોચ પ્રકાર કે ફ્લીટ ID શોધો...',
+        'बस नंबर, कोच प्रकार या फ़्लीट ID खोजें...',
+      );
+  String get searchRoutesHint => pick(
+        'Search route, origin, destination or any stop...',
+        'રૂટ, શહેર કે વચ્ચેનું કોઈપણ સ્ટોપ શોધો...',
+        'रूट, शहर या कोई भी स्टॉप खोजें...',
+      );
+  String get searchTripsHint => pick(
+        'Search trip ID, route, bus or driver/conductor...',
+        'ટ્રિપ ID, રૂટ, બસ કે ડ્રાઇવર/કંડક્ટર શોધો...',
+        'ट्रिप ID, रूट, बस या ड्राइवर/कंडक्टर खोजें...',
+      );
+  String get searchFleetHint => pick(
+        'Search live bus, route, stop, driver or trip ID...',
+        'લાઇવ બસ, રૂટ, સ્ટોપ, ડ્રાઇવર કે ટ્રિપ ID શોધો...',
+        'लाइव बस, रूट, स्टॉप, ड्राइवर या ट्रिप ID खोजें...',
+      );
+  String get searchNoticesHint => pick(
+        'Search title, message or agency...',
+        'શીર્ષક, સંદેશ અથવા એજન્સી શોધો...',
+        'शीर्षक, संदेश या एजेंसी खोजें...',
+      );
+  String get searchPassengersChartHint => pick(
+        'Search passenger, phone, seat or stop...',
+        'મુસાફર, ફોન, સીટ કે સ્ટોપ શોધો...',
+        'यात्री, फ़ोन, सीट या स्टॉप खोजें...',
+      );
+  String get filterActivePlanChip =>
+      pick('Active Plan', 'ચાલુ પ્લાન', 'सक्रिय प्लान');
+  String get filterExpiringPlanChip =>
+      pick('Expiring / Expired', 'પૂરો થતો / એક્સપાયર', 'समाप्त / जल्द समाप्त');
+  String get filterLicenseIssueChip =>
+      pick('License Expiring', 'લાયસન્સ એક્સપાયર', 'लाइसेंस समाप्त');
+  String get filterExpiringDocsChip =>
+      pick('Expiring Docs', 'દસ્તાવેજ એક્સપાયર', 'दस्तावेज़ अलर्ट');
+  String get filterActiveChip => pick('Active', 'ચાલુ', 'सक्रिय');
+  String get filterBlockedChip => pick('Blocked', 'બ્લોક', 'ब्लॉक');
+  String get filterInactiveChip => pick('Inactive', 'બંધ', 'निष्क्रिय');
+  String get filterSleeperChip => pick('Sleeper', 'સ્લીપર', 'स्लीपर');
+  String get filterSeaterChip => pick('Seater', 'સીટર', 'सीटर');
+  String get filterShortRoutesChip =>
+      pick('Short (<150 km)', 'નાના (<150 km)', 'छोटे (<150 km)');
+  String get filterLongRoutesChip =>
+      pick('Long (150+ km)', 'લાંબા (150+ km)', 'लंबे (150+ km)');
+  String get filterAllDatesChip =>
+      pick('All Dates', 'બધી તારીખ', 'सभी तिथियां');
+  String get filterTodayChip => pick('Today', 'આજે', 'आज');
+  String get filterUpcomingChip => pick('Upcoming', 'આવનારી', 'आगामी');
+  String get filterPastChip => pick('Past', 'જૂની', 'पिछली');
+  String get filterBusPendingChip =>
+      pick('Bus Pending', 'બસ બાકી', 'बस बाकी');
+  String get filterDelayedChip => pick('Delayed', 'મોડી બસ', 'विलंबित');
+  String get filterPaidFullChip => pick('Paid Full', 'પૂરું પેમેન્ટ', 'पूर्ण भुगतान');
+  String get filterBalanceDueChip => pick('Due / Partial', 'બાકી પેમેન્ટ', 'बकाया राशि');
+  String get filterAllStopsChip => pick('All Stops', 'બધા સ્ટોપ', 'सभी स्टॉप');
+  String get filterRefundPendingChip =>
+      pick('Refund Pending', 'રિફંડ બાકી', 'रिफंड बाकी');
+  String get filterRefundedChip =>
+      pick('Refunded', 'રિફંડ થયેલ', 'रिफंड किया');
+  String get filterPendingChip => pick('Pending', 'પેન્ડિંગ', 'पेंडिंग');
+  String get filterApprovedChip => pick('Approved', 'મંજૂર', 'मंजूर');
+  String get filterRejectedChip => pick('Rejected', 'નામંજૂર', 'अस्वीकृत');
+  String get filterLockedChip => pick('Locked', 'લોક્ડ', 'लॉक');
+  String get filterUnreadChip => pick('Unread', 'ન વાંચેલા', 'अपठित');
+  String get filterUrgentChip => pick('Urgent', 'અર્જન્ટ', 'अर्जेंट');
+  String get filterIssuesChip => pick('Issues', 'સમસ્યાઓ', 'समस्याएं');
+  String get filterResolvedChip => pick('Resolved', 'ઉકેલાયેલ', 'समाधानित');
+  String get filterPendingPickupChip =>
+      pick('Pending Pickup', 'બેસવાના બાકી', 'पिकअप बाकी');
+  String get filterPickedUpChip => pick('Picked Up', 'બેસી ગયા', 'बोर्डेड');
+  String get filterDroppedChip => pick('Dropped', 'ઉતરી ગયા', 'उतरे हुए');
+  String get filterActiveTripsOnlyChip =>
+      pick('Live & Upcoming Only', 'ફક્ત ચાલુ / આવનારી ટ્રિપ્સ', 'केवल लाइव व आगामी ट्रिप्स');
+  String get clearFiltersBtn =>
+      pick('Clear Filters', 'ફિલ્ટર હટાવો', 'फ़िल्टर हटाएं');
+  String get noItemsMatchFilter => pick(
+        'No items match your active filters.',
+        'તમારા ફિલ્ટર મુજબ કોઈ ડેટા મળ્યો નથી.',
+        'फ़िल्टर के अनुसार कोई डेटा नहीं मिला।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

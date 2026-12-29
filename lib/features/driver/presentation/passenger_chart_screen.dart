@@ -35,11 +35,20 @@ class _ChartSeatEntry {
 
 class _PassengerChartScreenState extends State<PassengerChartScreen> {
   Trip? _trip;
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+  String _statusFilter = 'all'; // 'all' | 'pending_pickup' | 'picked' | 'dropped' | 'due'
 
   @override
   void initState() {
     super.initState();
     _loadTripDetails();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadTripDetails() async {
@@ -157,13 +166,41 @@ class _PassengerChartScreenState extends State<PassengerChartScreen> {
 
             var totalSeats = 0;
             var boardedSeats = 0;
+            var pendingPickupCount = 0;
+            var droppedCount = 0;
+            var dueCount = 0;
+            final q = _searchQuery.trim().toLowerCase();
+
             for (final t in tickets) {
               final seats = t.seatList.isEmpty ? [t.seatNumber] : t.seatList;
               for (final seat in seats) {
                 totalSeats++;
-                if (t.isSeatPicked(seat)) boardedSeats++;
+                final isPicked = t.isSeatPicked(seat);
+                final isDropped = CrewStopAlertService.instance
+                    .isSeatDropped(widget.tripId, t.id, seat);
+                final hasDue = t.balanceDue > 0;
+                if (isPicked) {
+                  boardedSeats++;
+                } else {
+                  pendingPickupCount++;
+                }
+                if (isDropped) droppedCount++;
+                if (hasDue) dueCount++;
+
+                if (_statusFilter == 'pending_pickup' && isPicked) continue;
+                if (_statusFilter == 'picked' && !isPicked) continue;
+                if (_statusFilter == 'dropped' && !isDropped) continue;
+                if (_statusFilter == 'due' && !hasDue) continue;
+
                 final bPoint = t.boardingForSeat(seat).trim();
                 final dPoint = t.dropForSeat(seat).trim();
+                if (q.isNotEmpty) {
+                  final hay =
+                      '${t.passengerName} ${t.passengerPhone} $seat $bPoint $dPoint ${t.id}'
+                          .toLowerCase();
+                  if (!hay.contains(q)) continue;
+                }
+
                 final entry = _ChartSeatEntry(ticket: t, seat: seat);
                 byBoarding.putIfAbsent(bPoint.isEmpty ? l10n.unknownStop : bPoint, () => []).add(entry);
                 byDrop.putIfAbsent(dPoint.isEmpty ? l10n.unknownStop : dPoint, () => []).add(entry);
@@ -202,6 +239,75 @@ class _PassengerChartScreenState extends State<PassengerChartScreen> {
                                 minHeight: 6,
                                 backgroundColor: AppDesign.surfaceSubtleOf(context),
                                 valueColor: const AlwaysStoppedAnimation<Color>(AppDesign.emerald),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            AppDesign.filterSearchField(
+                              context,
+                              controller: _searchCtrl,
+                              query: _searchQuery,
+                              hintText: l10n.searchPassengersChartHint,
+                              accent: Colors.indigo,
+                              onChanged: (v) => setState(() => _searchQuery = v),
+                            ),
+                            const SizedBox(height: 8),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  AppDesign.filterChipPill(
+                                    context,
+                                    label: l10n.filterAll,
+                                    count: totalSeats,
+                                    selected: _statusFilter == 'all',
+                                    accent: Colors.indigo,
+                                    onTap: () => setState(() => _statusFilter = 'all'),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  AppDesign.filterChipPill(
+                                    context,
+                                    label: l10n.filterPendingPickupChip,
+                                    count: pendingPickupCount,
+                                    selected: _statusFilter == 'pending_pickup',
+                                    accent: Colors.orange.shade800,
+                                    onTap: () => setState(() => _statusFilter =
+                                        _statusFilter == 'pending_pickup'
+                                            ? 'all'
+                                            : 'pending_pickup'),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  AppDesign.filterChipPill(
+                                    context,
+                                    label: l10n.filterPickedUpChip,
+                                    count: boardedSeats,
+                                    selected: _statusFilter == 'picked',
+                                    accent: AppDesign.emerald,
+                                    onTap: () => setState(() => _statusFilter =
+                                        _statusFilter == 'picked' ? 'all' : 'picked'),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  AppDesign.filterChipPill(
+                                    context,
+                                    label: l10n.filterDroppedChip,
+                                    count: droppedCount,
+                                    selected: _statusFilter == 'dropped',
+                                    accent: Colors.teal,
+                                    onTap: () => setState(() => _statusFilter =
+                                        _statusFilter == 'dropped' ? 'all' : 'dropped'),
+                                  ),
+                                  if (dueCount > 0) ...[
+                                    const SizedBox(width: 6),
+                                    AppDesign.filterChipPill(
+                                      context,
+                                      label: l10n.filterBalanceDueChip,
+                                      count: dueCount,
+                                      selected: _statusFilter == 'due',
+                                      accent: AppDesign.coral,
+                                      onTap: () => setState(() => _statusFilter =
+                                          _statusFilter == 'due' ? 'all' : 'due'),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ],

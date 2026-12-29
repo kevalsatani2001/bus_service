@@ -64,6 +64,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   List<Bus> _buses = [];
   List<String> _bookedSeats = [];
   BusRoute? _activeRoute;
+  bool _activeTripsOnly = false;
   bool _loadingTrips = true;
   bool _isSubmitting = false;
 
@@ -1049,49 +1050,102 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     final selectedDropStop = _findStopByValue(dropStops, safeDrop);
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tripSelector = Row(
+    final visibleTrips = _activeTripsOnly
+        ? _trips.where((t) => t.status != TripStatus.completed).toList()
+        : _trips;
+    final completedTripCount =
+        _trips.where((t) => t.status == TripStatus.completed).length;
+
+    final tripSelector = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: DropdownButtonFormField<String>(
-            initialValue: _trips.any((t) => t.id == _selectedTripId) ? _selectedTripId : null,
-            isExpanded: true,
-            menuMaxHeight: 360,
-            decoration: premiumInputDecoration(
-              context,
-              label: l10n.selectScheduledTripRouteLabel,
-              prefixIcon: Icons.route_outlined,
-              accent: _primaryColor,
+        if (completedTripCount > 0 && visibleTrips.length < _trips.length ||
+            completedTripCount > 0) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.filterAll,
+                  count: _trips.length,
+                  selected: !_activeTripsOnly,
+                  accent: _primaryColor,
+                  onTap: () => setState(() => _activeTripsOnly = false),
+                ),
+                const SizedBox(width: 6),
+                AppDesign.filterChipPill(
+                  context,
+                  label: l10n.filterActiveTripsOnlyChip,
+                  count: _trips.length - completedTripCount,
+                  selected: _activeTripsOnly,
+                  accent: AppDesign.emerald,
+                  onTap: () => setState(() {
+                    _activeTripsOnly = true;
+                    final next = _trips
+                        .where((t) => t.status != TripStatus.completed)
+                        .toList();
+                    if (next.isNotEmpty &&
+                        !next.any((t) => t.id == _selectedTripId)) {
+                      _selectedTripId = next.first.id;
+                      _onTripSelected(next.first.id);
+                    }
+                  }),
+                ),
+              ],
             ),
-            items: _trips
-                .map((t) => DropdownMenuItem(
-                      value: t.id,
-                      child: Text(_tripLabel(t, l10n), overflow: TextOverflow.ellipsis),
-                    ))
-                .toList(),
-            onChanged: (value) {
-              setState(() {
-                _selectedTripId = value;
-                _selectedSeats.clear();
-                _selectedBoarding = null;
-                _selectedDrop = null;
-              });
-              if (value != null) _onTripSelected(value);
-            },
           ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          height: 54,
-          child: IconButton(
-            tooltip: l10n.refreshTripsRoutesTooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: _primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          const SizedBox(height: 10),
+        ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: visibleTrips.any((t) => t.id == _selectedTripId)
+                    ? _selectedTripId
+                    : null,
+                isExpanded: true,
+                menuMaxHeight: 360,
+                decoration: premiumInputDecoration(
+                  context,
+                  label: l10n.selectScheduledTripRouteLabel,
+                  prefixIcon: Icons.route_outlined,
+                  accent: _primaryColor,
+                ),
+                items: visibleTrips
+                    .map((t) => DropdownMenuItem(
+                          value: t.id,
+                          child: Text(_tripLabel(t, l10n), overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: (value) {
+                  setState(() {
+                    _selectedTripId = value;
+                    _selectedSeats.clear();
+                    _selectedBoarding = null;
+                    _selectedDrop = null;
+                  });
+                  if (value != null) _onTripSelected(value);
+                },
+              ),
             ),
-            onPressed: () => _loadTrips(forceRefresh: true),
-            icon: Icon(Icons.refresh_rounded, color: _primaryColor),
-          ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 54,
+              child: IconButton(
+                tooltip: l10n.refreshTripsRoutesTooltip,
+                style: IconButton.styleFrom(
+                  backgroundColor:
+                      _primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => _loadTrips(forceRefresh: true),
+                icon: Icon(Icons.refresh_rounded, color: _primaryColor),
+              ),
+            ),
+          ],
         ),
       ],
     );

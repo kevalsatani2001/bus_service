@@ -51,6 +51,24 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   List<UserStaff> _staff = [];
   List<Ticket> _recentTickets = [];
   UserRole? _crewFilterRole;
+  String _crewSearchQuery = '';
+  bool _crewLicenseAlertOnly = false;
+  final _crewSearchCtrl = TextEditingController();
+
+  String _busSearchQuery = '';
+  String _busFilterMode = 'all'; // 'all', 'sleeper', 'seater', 'expiring'
+  final _busSearchCtrl = TextEditingController();
+
+  String _routeSearchQuery = '';
+  String _routeDistFilter = 'all'; // 'all', 'short', 'long'
+  final _routeSearchCtrl = TextEditingController();
+
+  String _tripSearchQuery = '';
+  String _tripStatusFilter = 'all'; // 'all', 'live', 'scheduled', 'completed'
+  String _tripDateFilter = 'all'; // 'all', 'today', 'upcoming', 'past'
+  bool _tripPendingBusOnly = false;
+  final _tripSearchCtrl = TextEditingController();
+
   Tenant? _agencyTenant;
   bool _loading = true;
 
@@ -175,6 +193,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _policyReschedFeeCtrl.dispose();
     _policyMinHoursCtrl.dispose();
     _zReportDirCtrl.dispose();
+    _busSearchCtrl.dispose();
+    _routeSearchCtrl.dispose();
+    _tripSearchCtrl.dispose();
+    _crewSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -975,6 +997,28 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final l10n = context.l10n;
     final sleeperCount = _buses.where((b) => b.layoutType == BusLayoutType.sleeper).length;
     final seaterCount = _buses.length - sleeperCount;
+    final expiringDocsCount =
+        _buses.where((b) => b.expiringDocuments().isNotEmpty).length;
+    final q = _busSearchQuery.trim().toLowerCase();
+    final filteredBuses = _buses.where((b) {
+      if (_busFilterMode == 'sleeper' && b.layoutType != BusLayoutType.sleeper) {
+        return false;
+      }
+      if (_busFilterMode == 'seater' && b.layoutType == BusLayoutType.sleeper) {
+        return false;
+      }
+      if (_busFilterMode == 'expiring' && b.expiringDocuments().isEmpty) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final hay =
+            '${b.busNumber} ${b.id} ${b.totalSeats} ${b.layoutType.name}'
+                .toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+    final hasBusFilter = q.isNotEmpty || _busFilterMode != 'all';
 
     return Container(
       width: double.infinity,
@@ -1041,16 +1085,89 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ],
           ),
           ),
-          const SizedBox(height: 18),
+          if (_buses.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AppDesign.filterSearchField(
+              context,
+              controller: _busSearchCtrl,
+              query: _busSearchQuery,
+              hintText: l10n.searchBusesHint,
+              accent: _primaryColor,
+              onChanged: (v) => setState(() => _busSearchQuery = v),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterAll,
+                    count: _buses.length,
+                    selected: _busFilterMode == 'all',
+                    accent: _primaryColor,
+                    onTap: () => setState(() => _busFilterMode = 'all'),
+                  ),
+                  const SizedBox(width: 8),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterSleeperChip,
+                    count: sleeperCount,
+                    selected: _busFilterMode == 'sleeper',
+                    accent: _primaryColor,
+                    onTap: () => setState(() => _busFilterMode = 'sleeper'),
+                  ),
+                  const SizedBox(width: 8),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterSeaterChip,
+                    count: seaterCount,
+                    selected: _busFilterMode == 'seater',
+                    accent: _primaryColor,
+                    onTap: () => setState(() => _busFilterMode = 'seater'),
+                  ),
+                  const SizedBox(width: 8),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterExpiringDocsChip,
+                    count: expiringDocsCount,
+                    selected: _busFilterMode == 'expiring',
+                    accent: AppDesign.coral,
+                    icon: Icons.warning_amber_rounded,
+                    onTap: () => setState(() => _busFilterMode = 'expiring'),
+                  ),
+                  if (hasBusFilter) ...[
+                    const SizedBox(width: 8),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                      label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        _busSearchCtrl.clear();
+                        setState(() {
+                          _busSearchQuery = '';
+                          _busFilterMode = 'all';
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
           Expanded(
-            child: _buses.isEmpty
+            child: filteredBuses.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         AppDesign.iconBadge(icon: Icons.directions_bus_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(l10n.noBusesAddedYet, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
+                        Text(
+                          _buses.isEmpty ? l10n.noBusesAddedYet : l10n.noItemsMatchFilter,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context)),
+                        ),
                       ],
                     ),
                   )
@@ -1065,7 +1182,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         child: Wrap(
                           spacing: spacing,
                           runSpacing: spacing,
-                          children: _buses.map((bus) {
+                          children: filteredBuses.map((bus) {
                             final isSleeper = bus.layoutType == BusLayoutType.sleeper;
                             return SizedBox(
                               width: cardWidth,
@@ -1384,6 +1501,20 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildRoutesTab() {
     final l10n = context.l10n;
+    final rq = _routeSearchQuery.trim().toLowerCase();
+    final filteredRoutes = _routes.where((route) {
+      final dist = route.totalDistanceKm ?? 0;
+      if (_routeDistFilter == 'short' && dist >= 150) return false;
+      if (_routeDistFilter == 'long' && dist < 150) return false;
+      if (rq.isNotEmpty) {
+        final stopMatch = route.stops.any((s) => s.name.toLowerCase().contains(rq));
+        final hay = '${route.name} ${route.id} ${route.origin} ${route.destination}'.toLowerCase();
+        if (!hay.contains(rq) && !stopMatch) return false;
+      }
+      return true;
+    }).toList();
+    final hasRouteFilter = rq.isNotEmpty || _routeDistFilter != 'all';
+
     return Container(
       width: double.infinity,
       decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
@@ -1420,12 +1551,72 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               l10n.routesTabDesc,
               style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.5),
             ),
-            const SizedBox(height: 16),
+            if (_routes.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              AppDesign.filterSearchField(
+                context,
+                controller: _routeSearchCtrl,
+                query: _routeSearchQuery,
+                hintText: l10n.searchRoutesHint,
+                accent: _primaryColor,
+                onChanged: (v) => setState(() => _routeSearchQuery = v),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    AppDesign.filterChipPill(
+                      context,
+                      label: l10n.filterAll,
+                      count: _routes.length,
+                      selected: _routeDistFilter == 'all',
+                      accent: _primaryColor,
+                      onTap: () => setState(() => _routeDistFilter = 'all'),
+                    ),
+                    const SizedBox(width: 8),
+                    AppDesign.filterChipPill(
+                      context,
+                      label: l10n.filterShortRoutesChip,
+                      count: _routes.where((r) => (r.totalDistanceKm ?? 0) < 150).length,
+                      selected: _routeDistFilter == 'short',
+                      accent: Colors.teal,
+                      onTap: () => setState(() => _routeDistFilter = 'short'),
+                    ),
+                    const SizedBox(width: 8),
+                    AppDesign.filterChipPill(
+                      context,
+                      label: l10n.filterLongRoutesChip,
+                      count: _routes.where((r) => (r.totalDistanceKm ?? 0) >= 150).length,
+                      selected: _routeDistFilter == 'long',
+                      accent: _primaryColor,
+                      onTap: () => setState(() => _routeDistFilter = 'long'),
+                    ),
+                    if (hasRouteFilter) ...[
+                      const SizedBox(width: 8),
+                      TextButton.icon(
+                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                        label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                        onPressed: () {
+                          _routeSearchCtrl.clear();
+                          setState(() {
+                            _routeSearchQuery = '';
+                            _routeDistFilter = 'all';
+                          });
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
             Expanded(
-              child: _routes.isEmpty
+              child: filteredRoutes.isEmpty
                   ? Center(
                       child: Text(
-                        l10n.noRoutesDefinedYet,
+                        _routes.isEmpty ? l10n.noRoutesDefinedYet : l10n.noItemsMatchFilter,
                         style: TextStyle(color: AppDesign.inkMutedOf(context)),
                       ),
                     )
@@ -1438,7 +1629,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                           child: Wrap(
                             spacing: spacing,
                             runSpacing: spacing,
-                            children: _routes.map((route) {
+                            children: filteredRoutes.map((route) {
                               final isSeed = route.id == 'RT001' ||
                                   route.id == 'SURAT_RIRAMPUR';
                               final boardingCount =
@@ -1642,6 +1833,53 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final l10n = context.l10n;
     final liveCount = _trips.where((t) => t.status == TripStatus.live).length;
     final schedCount = _trips.where((t) => t.status == TripStatus.scheduled).length;
+    final doneCount = _trips.where((t) => t.status == TripStatus.completed).length;
+    final pendingBusCount = _trips.where((t) => t.isBusPendingAssign).length;
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final tomorrowStart = todayStart.add(const Duration(days: 1));
+    final tq = _tripSearchQuery.trim().toLowerCase();
+
+    final filteredTrips = _trips.where((t) {
+      if (_tripStatusFilter == 'live' && t.status != TripStatus.live) return false;
+      if (_tripStatusFilter == 'scheduled' && t.status != TripStatus.scheduled) {
+        return false;
+      }
+      if (_tripStatusFilter == 'completed' && t.status != TripStatus.completed) {
+        return false;
+      }
+      final dep = t.effectiveDepartureTime();
+      if (_tripDateFilter == 'today' &&
+          (dep.isBefore(todayStart) || !dep.isBefore(tomorrowStart))) {
+        return false;
+      }
+      if (_tripDateFilter == 'upcoming' && dep.isBefore(todayStart)) {
+        return false;
+      }
+      if (_tripDateFilter == 'past' && !dep.isBefore(todayStart)) {
+        return false;
+      }
+      if (_tripPendingBusOnly && !t.isBusPendingAssign) return false;
+      if (tq.isNotEmpty) {
+        final route = _routes.where((r) => r.id == t.routeId).firstOrNull;
+        final hay = [
+          t.id,
+          t.routeId,
+          _routeName(t.routeId),
+          route?.origin ?? '',
+          route?.destination ?? '',
+          _busNumber(t.busId),
+          _staffName(t.driverId),
+          if (t.conductorId.isNotEmpty) _staffName(t.conductorId),
+        ].join(' ').toLowerCase();
+        if (!hay.contains(tq)) return false;
+      }
+      return true;
+    }).toList();
+    final hasTripFilter = tq.isNotEmpty ||
+        _tripStatusFilter != 'all' ||
+        _tripDateFilter != 'all' ||
+        _tripPendingBusOnly;
 
     String fmtClock(DateTime dt) {
       final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
@@ -1696,16 +1934,116 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ],
           ),
           ),
-          const SizedBox(height: 18),
+          if (_trips.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AppDesign.filterSearchField(
+              context,
+              controller: _tripSearchCtrl,
+              query: _tripSearchQuery,
+              hintText: l10n.searchTripsHint,
+              accent: _primaryColor,
+              onChanged: (v) => setState(() => _tripSearchQuery = v),
+            ),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterAll,
+                    count: _trips.length,
+                    selected: _tripStatusFilter == 'all',
+                    accent: _primaryColor,
+                    onTap: () => setState(() => _tripStatusFilter = 'all'),
+                  ),
+                  const SizedBox(width: 6),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.statusLiveChip,
+                    count: liveCount,
+                    selected: _tripStatusFilter == 'live',
+                    accent: AppDesign.emerald,
+                    onTap: () => setState(() => _tripStatusFilter = 'live'),
+                  ),
+                  const SizedBox(width: 6),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.filterParked,
+                    count: schedCount,
+                    selected: _tripStatusFilter == 'scheduled',
+                    accent: _primaryColor,
+                    onTap: () => setState(() => _tripStatusFilter = 'scheduled'),
+                  ),
+                  const SizedBox(width: 6),
+                  AppDesign.filterChipPill(
+                    context,
+                    label: l10n.statusDoneChip,
+                    count: doneCount,
+                    selected: _tripStatusFilter == 'completed',
+                    accent: AppDesign.inkMutedOf(context),
+                    onTap: () => setState(() => _tripStatusFilter = 'completed'),
+                  ),
+                  const SizedBox(width: 10),
+                  for (final df in [
+                    ('all', l10n.filterAllDatesChip),
+                    ('today', l10n.filterTodayChip),
+                    ('upcoming', l10n.filterUpcomingChip),
+                    ('past', l10n.filterPastChip),
+                  ]) ...[
+                    AppDesign.filterChipPill(
+                      context,
+                      label: df.$2,
+                      selected: _tripDateFilter == df.$1,
+                      accent: Colors.teal,
+                      onTap: () => setState(() => _tripDateFilter = df.$1),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  if (pendingBusCount > 0)
+                    AppDesign.filterChipPill(
+                      context,
+                      label: l10n.filterBusPendingChip,
+                      count: pendingBusCount,
+                      selected: _tripPendingBusOnly,
+                      accent: AppDesign.amber,
+                      onTap: () => setState(
+                          () => _tripPendingBusOnly = !_tripPendingBusOnly),
+                    ),
+                  if (hasTripFilter) ...[
+                    const SizedBox(width: 6),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                      icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                      label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                      onPressed: () {
+                        _tripSearchCtrl.clear();
+                        setState(() {
+                          _tripSearchQuery = '';
+                          _tripStatusFilter = 'all';
+                          _tripDateFilter = 'all';
+                          _tripPendingBusOnly = false;
+                        });
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
           Expanded(
-            child: _trips.isEmpty
+            child: filteredTrips.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         AppDesign.iconBadge(icon: Icons.route_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(l10n.noTripsScheduledYet, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
+                        Text(
+                          _trips.isEmpty ? l10n.noTripsScheduledYet : l10n.noItemsMatchFilter,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context)),
+                        ),
                       ],
                     ),
                   )
@@ -1718,7 +2056,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         child: Wrap(
                           spacing: spacing,
                           runSpacing: spacing,
-                          children: _trips.map((trip) {
+                          children: filteredTrips.map((trip) {
                             final chipColor = switch (trip.status) {
                               TripStatus.live => AppDesign.emerald,
                               TripStatus.scheduled => _primaryColor,
@@ -2125,14 +2463,31 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Widget _buildDriversTab() {
+    final l10n = context.l10n;
     final allCrew = _staff
         .where((s) => s.role == UserRole.driver || s.role == UserRole.conductor)
         .toList();
     final driversCount = allCrew.where((s) => s.role == UserRole.driver).length;
     final conductorsCount = allCrew.where((s) => s.role == UserRole.conductor).length;
-    final drivers = _crewFilterRole == null
-        ? allCrew
-        : allCrew.where((s) => s.role == _crewFilterRole).toList();
+    final licenseAlertCount =
+        allCrew.where((s) => s.isLicenseExpiringSoon(withinDays: 15)).length;
+    final cq = _crewSearchQuery.trim().toLowerCase();
+
+    final drivers = allCrew.where((s) {
+      if (_crewFilterRole != null && s.role != _crewFilterRole) return false;
+      if (_crewLicenseAlertOnly && !s.isLicenseExpiringSoon(withinDays: 15)) {
+        return false;
+      }
+      if (cq.isNotEmpty) {
+        final hay =
+            '${s.name} ${s.phone} ${s.vehicleDetails ?? ""} ${s.licenseNumber ?? ""}'
+                .toLowerCase();
+        if (!hay.contains(cq)) return false;
+      }
+      return true;
+    }).toList();
+    final hasCrewFilter =
+        cq.isNotEmpty || _crewFilterRole != null || _crewLicenseAlertOnly;
 
     return Container(
       width: double.infinity,
@@ -2153,7 +2508,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    context.l10n.agencyDriverManagement,
+                    l10n.agencyDriverManagement,
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 20,
@@ -2166,20 +2521,41 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     spacing: 8,
                     runSpacing: 6,
                     children: [
-                      ChoiceChip(
-                        label: Text(context.l10n.allCrewChip(allCrew.length)),
-                        selected: _crewFilterRole == null,
-                        onSelected: (_) => setState(() => _crewFilterRole = null),
+                      AppDesign.filterChipPill(
+                        context,
+                        label: l10n.allCrewChip(allCrew.length),
+                        selected: _crewFilterRole == null && !_crewLicenseAlertOnly,
+                        accent: _primaryColor,
+                        onTap: () => setState(() {
+                          _crewFilterRole = null;
+                          _crewLicenseAlertOnly = false;
+                        }),
                       ),
-                      ChoiceChip(
-                        label: Text(context.l10n.driversChip(driversCount)),
+                      AppDesign.filterChipPill(
+                        context,
+                        label: l10n.driversChip(driversCount),
                         selected: _crewFilterRole == UserRole.driver,
-                        onSelected: (_) => setState(() => _crewFilterRole = UserRole.driver),
+                        accent: _primaryColor,
+                        onTap: () => setState(() => _crewFilterRole =
+                            _crewFilterRole == UserRole.driver ? null : UserRole.driver),
                       ),
-                      ChoiceChip(
-                        label: Text(context.l10n.conductorsChip(conductorsCount)),
+                      AppDesign.filterChipPill(
+                        context,
+                        label: l10n.conductorsChip(conductorsCount),
                         selected: _crewFilterRole == UserRole.conductor,
-                        onSelected: (_) => setState(() => _crewFilterRole = UserRole.conductor),
+                        accent: Colors.indigo,
+                        onTap: () => setState(() => _crewFilterRole =
+                            _crewFilterRole == UserRole.conductor ? null : UserRole.conductor),
+                      ),
+                      AppDesign.filterChipPill(
+                        context,
+                        label: l10n.filterLicenseIssueChip,
+                        count: licenseAlertCount,
+                        selected: _crewLicenseAlertOnly,
+                        accent: AppDesign.coral,
+                        icon: Icons.warning_amber_rounded,
+                        onTap: () => setState(
+                            () => _crewLicenseAlertOnly = !_crewLicenseAlertOnly),
                       ),
                     ],
                   ),
@@ -2188,13 +2564,46 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(backgroundColor: _primaryColor, foregroundColor: Colors.white),
                 icon: const Icon(Icons.person_add_rounded),
-                label: Text(context.l10n.addNewDriverBtn),
+                label: Text(l10n.addNewDriverBtn),
                 onPressed: _showAddDriverDialog,
               ),
             ],
           ),
           ),
-          const SizedBox(height: 18),
+          if (allCrew.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: AppDesign.filterSearchField(
+                    context,
+                    controller: _crewSearchCtrl,
+                    query: _crewSearchQuery,
+                    hintText: l10n.searchDriversCrewHint,
+                    accent: _primaryColor,
+                    onChanged: (v) => setState(() => _crewSearchQuery = v),
+                  ),
+                ),
+                if (hasCrewFilter) ...[
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                    label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () {
+                      _crewSearchCtrl.clear();
+                      setState(() {
+                        _crewSearchQuery = '';
+                        _crewFilterRole = null;
+                        _crewLicenseAlertOnly = false;
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
           Expanded(
             child: drivers.isEmpty
                 ? Center(
@@ -2203,7 +2612,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.people_outline_rounded, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(context.l10n.noDriversAddedAgency, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
+                        Text(
+                          allCrew.isEmpty ? l10n.noDriversAddedAgency : l10n.noItemsMatchFilter,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context)),
+                        ),
                       ],
                     ),
                   )

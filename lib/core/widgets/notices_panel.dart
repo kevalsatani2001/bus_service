@@ -34,10 +34,13 @@ class PlatformNoticesPanel extends StatefulWidget {
 class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
   final _titleCtrl = TextEditingController();
   final _messageCtrl = TextEditingController();
+  final _historySearchCtrl = TextEditingController();
 
   late String _targetTenantId;
   late NoticeCategory _selectedCategory;
   int _mobilePaneIndex = 0; // 0 = Inbox/History, 1 = Compose
+  String _historySearchQuery = '';
+  String _historyFilter = 'all'; // 'all', 'unread', 'urgent', 'issues', 'resolved'
   bool _sending = false;
   bool _loading = true;
 
@@ -54,6 +57,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
   void dispose() {
     _titleCtrl.dispose();
     _messageCtrl.dispose();
+    _historySearchCtrl.dispose();
     super.dispose();
   }
 
@@ -377,19 +381,122 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
             ValueListenableBuilder<List<PlatformNotice>>(
               valueListenable: NoticeService.instance.noticesNotifier,
               builder: (context, notices, _) {
-                if (notices.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Center(
-                      child: Text(
-                        l10n.noNoticesYet,
-                        style: TextStyle(color: AppDesign.inkMutedOf(context)),
-                      ),
-                    ),
-                  );
-                }
+                final q = _historySearchQuery.trim().toLowerCase();
+                final filteredNotices = notices.where((n) {
+                  if (_historyFilter == 'unread' && n.isRead) return false;
+                  if (_historyFilter == 'urgent' &&
+                      n.category != NoticeCategory.urgent) {
+                    return false;
+                  }
+                  if (_historyFilter == 'issues' &&
+                      n.category != NoticeCategory.bug &&
+                      n.category != NoticeCategory.support) {
+                    return false;
+                  }
+                  if (_historyFilter == 'resolved' && !n.resolved) return false;
+                  if (q.isNotEmpty) {
+                    final hay =
+                        '${n.title} ${n.message} ${n.agencyName} ${n.senderName}'
+                            .toLowerCase();
+                    if (!hay.contains(q)) return false;
+                  }
+                  return true;
+                }).toList();
+
                 return Column(
-                  children: notices.map((n) {
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (notices.isNotEmpty) ...[
+                      AppDesign.filterSearchField(
+                        context,
+                        controller: _historySearchCtrl,
+                        query: _historySearchQuery,
+                        hintText: l10n.searchNoticesHint,
+                        accent: widget.accentColor,
+                        onChanged: (v) =>
+                            setState(() => _historySearchQuery = v),
+                      ),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.filterAll,
+                              count: notices.length,
+                              selected: _historyFilter == 'all',
+                              accent: widget.accentColor,
+                              onTap: () => setState(() => _historyFilter = 'all'),
+                            ),
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.filterUnreadChip,
+                              count: notices.where((n) => !n.isRead).length,
+                              selected: _historyFilter == 'unread',
+                              accent: widget.accentColor,
+                              onTap: () => setState(() => _historyFilter =
+                                  _historyFilter == 'unread' ? 'all' : 'unread'),
+                            ),
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.filterUrgentChip,
+                              count: notices
+                                  .where((n) =>
+                                      n.category == NoticeCategory.urgent)
+                                  .length,
+                              selected: _historyFilter == 'urgent',
+                              accent: AppDesign.coral,
+                              onTap: () => setState(() => _historyFilter =
+                                  _historyFilter == 'urgent' ? 'all' : 'urgent'),
+                            ),
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.filterIssuesChip,
+                              count: notices
+                                  .where((n) =>
+                                      n.category == NoticeCategory.bug ||
+                                      n.category == NoticeCategory.support)
+                                  .length,
+                              selected: _historyFilter == 'issues',
+                              accent: AppDesign.amber,
+                              onTap: () => setState(() => _historyFilter =
+                                  _historyFilter == 'issues' ? 'all' : 'issues'),
+                            ),
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.filterResolvedChip,
+                              count: notices.where((n) => n.resolved).length,
+                              selected: _historyFilter == 'resolved',
+                              accent: AppDesign.emerald,
+                              onTap: () => setState(() => _historyFilter =
+                                  _historyFilter == 'resolved'
+                                      ? 'all'
+                                      : 'resolved'),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (filteredNotices.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Center(
+                          child: Text(
+                            notices.isEmpty
+                                ? l10n.noNoticesYet
+                                : l10n.noItemsMatchFilter,
+                            style: TextStyle(color: AppDesign.inkMutedOf(context)),
+                          ),
+                        ),
+                      )
+                    else
+                      ...filteredNotices.map((n) {
                     final isIncoming = widget.isAdminMode
                         ? n.direction == NoticeDirection.agencyToOwner
                         : n.direction == NoticeDirection.ownerToAgency;
@@ -499,7 +606,8 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                         ],
                       ),
                     );
-                  }).toList(),
+                  }),
+                  ],
                 );
               },
             ),

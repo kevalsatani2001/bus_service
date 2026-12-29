@@ -69,6 +69,9 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
 
   String? _selectedTripId;
   String _filterMode = 'all'; // 'all', 'live', 'scheduled', 'completed'
+  bool _delayedOnly = false;
+  String _searchQuery = '';
+  final TextEditingController _searchCtrl = TextEditingController();
   bool _isFullScreenMap = false;
 
   bool get _isTesting =>
@@ -102,6 +105,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
   @override
   void dispose() {
     _clockTick?.cancel();
+    _searchCtrl.dispose();
     for (final sub in _subscriptions.values) {
       sub.cancel();
     }
@@ -412,12 +416,35 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     final parkedCount =
         effectiveTrips.where((t) => t.status == TripStatus.scheduled).length;
 
+    final q = _searchQuery.trim().toLowerCase();
     final filteredTrips = effectiveTrips.where((t) {
-      if (_filterMode == 'live') return t.status == TripStatus.live;
-      if (_filterMode == 'scheduled') return t.status == TripStatus.scheduled;
-      if (_filterMode == 'completed') return t.status == TripStatus.completed;
+      if (_filterMode == 'live' && t.status != TripStatus.live) return false;
+      if (_filterMode == 'scheduled' && t.status != TripStatus.scheduled) {
+        return false;
+      }
+      if (_filterMode == 'completed' && t.status != TripStatus.completed) {
+        return false;
+      }
+      if (_delayedOnly && t.effectiveDelayMinutes() <= 0) return false;
+      if (q.isNotEmpty) {
+        final bus = _busFor(t);
+        final route = _routeFor(t);
+        final driver = _driverFor(t);
+        final hay = [
+          t.id,
+          bus?.busNumber ?? t.busId,
+          route?.name ?? '',
+          route?.origin ?? '',
+          route?.destination ?? '',
+          driver?.name ?? t.driverId,
+          driver?.phone ?? '',
+        ].join(' ').toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
       return true;
     }).toList();
+    final delayedCount =
+        effectiveTrips.where((t) => t.effectiveDelayMinutes() > 0).length;
 
     final focusedTrip = effectiveTrips
             .where((t) => t.id == _selectedTripId)
@@ -478,21 +505,41 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                       _statPill(l10n.haltedStatPill, '$liveStoppedCount', Colors.amber.shade800),
                       _statPill(l10n.badgeAtParking, '$parkedCount', Colors.indigo),
                       _statPill(l10n.gpsAlertStatPill, '$gpsAlertCount', Colors.red.shade700),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 4),
                       for (final opt in [
                         ('all', l10n.filterAll),
                         ('live', l10n.statusLiveChip),
                         ('scheduled', l10n.filterParked),
                         ('completed', l10n.statusDoneChip),
                       ])
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
+                        AppDesign.filterChipPill(
+                          context,
+                          label: opt.$2,
                           selected: _filterMode == opt.$1,
-                          label: Text(opt.$2, style: const TextStyle(fontSize: 11.5)),
-                          onSelected: (_) =>
-                              setState(() => _filterMode = opt.$1),
+                          accent: widget.themeColor,
+                          onTap: () => setState(() => _filterMode = opt.$1),
+                        ),
+                      if (delayedCount > 0)
+                        AppDesign.filterChipPill(
+                          context,
+                          label: l10n.filterDelayedChip,
+                          count: delayedCount,
+                          selected: _delayedOnly,
+                          accent: Colors.deepOrange,
+                          icon: Icons.schedule_rounded,
+                          onTap: () =>
+                              setState(() => _delayedOnly = !_delayedOnly),
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  AppDesign.filterSearchField(
+                    context,
+                    controller: _searchCtrl,
+                    query: _searchQuery,
+                    hintText: l10n.searchFleetHint,
+                    accent: widget.themeColor,
+                    onChanged: (v) => setState(() => _searchQuery = v),
                   ),
                 ],
               ),
