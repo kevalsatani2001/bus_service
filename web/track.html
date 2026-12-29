@@ -59,6 +59,10 @@
       background: #090D16;
     }
 
+    html[data-theme="dark"] .leaflet-tile-pane {
+      filter: invert(93%) hue-rotate(180deg) brightness(95%) contrast(92%);
+    }
+
     html[data-theme="dark"] .map-fab {
       background: rgba(15, 23, 42, 0.92);
       color: #F8FAFC;
@@ -2626,19 +2630,6 @@
         : "light";
     })();
 
-    function mapTileSpec(theme) {
-      if (theme === "dark") {
-        return {
-          url: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
-          attribution: "&copy; OpenStreetMap &copy; CARTO"
-        };
-      }
-      return {
-        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-        attribution: "&copy; OpenStreetMap"
-      };
-    }
-
     function applyMapTheme(theme) {
       currentTheme = theme === "dark" ? "dark" : "light";
       document.documentElement.setAttribute("data-theme", currentTheme);
@@ -2649,14 +2640,10 @@
       try {
         localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
       } catch (_) {}
-      if (map) {
-        if (baseTileLayer) {
-          map.removeLayer(baseTileLayer);
-        }
-        const spec = mapTileSpec(currentTheme);
-        baseTileLayer = L.tileLayer(spec.url, {
+      if (map && !baseTileLayer) {
+        baseTileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
-          attribution: spec.attribution
+          attribution: "&copy; OpenStreetMap"
         }).addTo(map);
         baseTileLayer.bringToBack();
       }

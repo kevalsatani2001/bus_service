@@ -52,9 +52,20 @@ class AppDesign {
   static Color borderOf(BuildContext context) =>
       isDark(context) ? darkBorder : border;
 
-  static String mapTileUrl(BuildContext context) => isDark(context)
-      ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const String osmTileUrl =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  /// Standard OpenStreetMap URL (zero API keys, zero billing) for all themes.
+  static String mapTileUrl(BuildContext context) => osmTileUrl;
+
+  /// Obsidian Slate Dark Mode matrix (Invert + Hue-Rotate 180deg) applied client-side
+  /// to free OpenStreetMap tiles so zero third-party API keys are ever required.
+  static const ColorFilter _darkOsmColorFilter = ColorFilter.matrix(<double>[
+    0.5166, -1.2870, -0.1296, 0, 232.0,
+    -0.3834, -0.3870, -0.1296, 0, 238.0,
+    -0.3834, -1.2870, 0.7704, 0, 250.0,
+    0, 0, 0, 1, 0,
+  ]);
 
   static TileLayer adaptiveMapTileLayer(
     BuildContext context, {
@@ -63,8 +74,14 @@ class AppDesign {
     final dark = isDark(context);
     return TileLayer(
       key: ValueKey('map_tiles_${dark ? 'dark' : 'light'}'),
-      urlTemplate: mapTileUrl(context),
+      urlTemplate: osmTileUrl,
       userAgentPackageName: userAgentPackageName,
+      tileBuilder: dark
+          ? (ctx, tileWidget, tile) => ColorFiltered(
+                colorFilter: _darkOsmColorFilter,
+                child: tileWidget,
+              )
+          : null,
     );
   }
 

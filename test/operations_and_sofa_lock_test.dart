@@ -261,23 +261,28 @@ void main() {
       }
     });
 
-    testWidgets('AppDesign.mapTileUrl switches between Light OSM and Dark CARTO tiles by theme',
+    testWidgets('AppDesign.adaptiveMapTileLayer applies dark filter cleanly with key-free OSM tiles',
         (WidgetTester tester) async {
       late String lightUrl;
+      late bool lightHasFilter;
       late String darkUrl;
+      late bool darkHasFilter;
 
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData.light(),
           home: Builder(
             builder: (ctx) {
-              lightUrl = AppDesign.mapTileUrl(ctx);
+              final layer = AppDesign.adaptiveMapTileLayer(ctx);
+              lightUrl = layer.urlTemplate ?? '';
+              lightHasFilter = layer.tileBuilder != null;
               return const SizedBox.shrink();
             },
           ),
         ),
       );
       expect(lightUrl, contains('openstreetmap.org'));
+      expect(lightHasFilter, isFalse);
 
       await tester.pumpWidget(
         MaterialApp(
@@ -286,14 +291,17 @@ void main() {
           themeMode: ThemeMode.dark,
           home: Builder(
             builder: (ctx) {
-              darkUrl = AppDesign.mapTileUrl(ctx);
+              final layer = AppDesign.adaptiveMapTileLayer(ctx);
+              darkUrl = layer.urlTemplate ?? '';
+              darkHasFilter = layer.tileBuilder != null;
               return const SizedBox.shrink();
             },
           ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(darkUrl, contains('cartocdn.com/dark_all'));
+      expect(darkUrl, contains('openstreetmap.org'));
+      expect(darkHasFilter, isTrue);
     });
   });
 }
