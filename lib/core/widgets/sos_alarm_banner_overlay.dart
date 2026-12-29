@@ -7,6 +7,7 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/core/services/sos_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/translated_text.dart';
 import 'package:bus_service/features/live_tracking/bloc/tracking_bloc.dart';
 
 /// Root-level overlay that:
@@ -201,7 +202,7 @@ class _SosAlarmBannerOverlayState extends State<SosAlarmBannerOverlay> {
                                   ],
                                 ),
                                 const SizedBox(height: 6),
-                                Text(
+                                TranslatedText(
                                   '${l10n.sosTypeLabel(alert.type.name)}${alert.routeName.isNotEmpty ? " • ${alert.routeName}" : ""}${alert.driverName.isNotEmpty ? " • ${alert.driverName}" : ""}',
                                   style: TextStyle(
                                     color: Colors.white.withValues(alpha: 0.92),
@@ -211,7 +212,7 @@ class _SosAlarmBannerOverlayState extends State<SosAlarmBannerOverlay> {
                                 ),
                                 if (alert.note.isNotEmpty) ...[
                                   const SizedBox(height: 3),
-                                  Text(
+                                  TranslatedText(
                                     alert.note,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,

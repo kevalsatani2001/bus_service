@@ -6,6 +6,7 @@ import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/translated_text.dart';
 
 /// Shared two-way Notice & Support panel:
 /// - Owner/SubAdmin mode (`isAdminMode == true`): sends notices to all/one agency & resolves incoming issues.
@@ -365,7 +366,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: Text(
+                                child: TranslatedText(
                                   n.agencyName.isNotEmpty
                                       ? n.agencyName
                                       : n.senderName,
@@ -385,7 +386,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                             ],
                           ),
                           const SizedBox(height: 6),
-                          Text(
+                          TranslatedText(
                             n.title,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
@@ -394,7 +395,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
+                          TranslatedText(
                             n.message,
                             style: TextStyle(
                               fontSize: 12.8,

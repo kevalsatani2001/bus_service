@@ -7,6 +7,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/eta_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
@@ -359,7 +360,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                             size: 20,
                           ),
                           title: Text(
-                            '${idx + 1}. ${p.stop.name}',
+                            '${idx + 1}. ${AutoTranslateService.stopLabelSync(p.stop, AppL10n.of(context).language)}',
                             style: TextStyle(
                               fontWeight: p.status == StopStatus.current
                                   ? FontWeight.bold
@@ -367,8 +368,12 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                             ),
                           ),
                           subtitle: p.stop.nameGuj != p.stop.name
-                              ? Text(p.stop.nameGuj,
-                                  style: const TextStyle(fontSize: 11))
+                              ? Text(
+                                  AppL10n.of(context).language == AppLanguage.en
+                                      ? p.stop.nameGuj
+                                      : p.stop.name,
+                                  style: const TextStyle(fontSize: 11),
+                                )
                               : null,
                           trailing: AppDesign.statusBadge(label: tag, color: color),
                         );

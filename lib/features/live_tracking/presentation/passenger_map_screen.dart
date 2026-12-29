@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/eta_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/seed_data_service.dart';
@@ -15,6 +16,7 @@ import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/widgets/bus_photo_image.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
+import 'package:bus_service/core/widgets/translated_text.dart';
 
 class PassengerMapScreen extends StatefulWidget {
   final String tripId;
@@ -590,8 +592,11 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ),
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  stop.nameGuj,
+                TranslatedText(
+                  AutoTranslateService.stopLabelSync(
+                    stop,
+                    AppL10n.of(context).language,
+                  ),
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: status == StopStatus.current ? FontWeight.w800 : FontWeight.w600,
@@ -1066,7 +1071,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    TranslatedText(
                       calmDesc,
                       style: TextStyle(
                         color: Colors.amber.shade900.withValues(alpha: 0.88),
@@ -1235,8 +1240,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                             ),
                           ),
                           if (widget.ticket?.dropPoint.isNotEmpty == true)
-                            Text(
-                              l10n.toDropPointLine(widget.ticket!.dropPoint, etaClockText),
+                            TranslatedText(
+                              widget.ticket!.dropPoint,
+                              formatter: (tx) => l10n.toDropPointLine(tx, etaClockText),
                               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                               overflow: TextOverflow.ellipsis,
                             )
@@ -1361,15 +1367,36 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                         color: AppDesign.amber.withValues(alpha: 0.35),
                       ),
                     ),
-                    child: Text(
-                      l10n.requestStatusLine(
-                        _latestRequest!.type.name,
-                        _latestRequest!.status.name.toUpperCase(),
-                      ),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.requestStatusLine(
+                            _latestRequest!.type.name,
+                            _latestRequest!.status.name.toUpperCase(),
+                          ),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if ((_latestRequest!.resolutionNote.isNotEmpty
+                                ? _latestRequest!.resolutionNote
+                                : _latestRequest!.reason)
+                            .trim()
+                            .isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          TranslatedText(
+                            _latestRequest!.resolutionNote.isNotEmpty
+                                ? _latestRequest!.resolutionNote
+                                : _latestRequest!.reason,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppDesign.inkMutedOf(context),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

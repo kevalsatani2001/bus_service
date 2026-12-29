@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
 
@@ -58,13 +59,24 @@ class NoticeService {
         _lastPingId = id;
         _lastFetchAt = null; // invalidate cache on new remote notice
         if (!isFirstAttach && title.isNotEmpty) {
-          unawaited(
-            CrewStopAlertService.instance.showNoticeLocalNotification(
+          unawaited(() async {
+            final txTitle = await AutoTranslateService.instance.translate(
+              title,
+              timeout: const Duration(milliseconds: 1500),
+            );
+            final preview = raw['preview']?.toString() ?? '';
+            final txBody = preview.isEmpty
+                ? ''
+                : await AutoTranslateService.instance.translate(
+                    preview,
+                    timeout: const Duration(milliseconds: 1500),
+                  );
+            await CrewStopAlertService.instance.showNoticeLocalNotification(
               noticeId: id,
-              title: title,
-              body: raw['preview']?.toString() ?? '',
-            ),
-          );
+              title: txTitle,
+              body: txBody,
+            );
+          }());
         }
         unawaited(loadNoticesForSession(session, forceRefresh: true));
       }

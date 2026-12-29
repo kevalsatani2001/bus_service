@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
 
@@ -351,10 +352,7 @@ class CrewStopAlertService {
   }
 
   static String localizedStopLabel(RouteStop stop, AppLanguage language) {
-    if (language == AppLanguage.gu && stop.nameGuj.trim().isNotEmpty) {
-      return stop.nameGuj.trim();
-    }
-    return stop.name.trim().isNotEmpty ? stop.name.trim() : stop.nameGuj.trim();
+    return AutoTranslateService.stopLabelSync(stop, language);
   }
 
   /// Pure proximity evaluation shared by runtime GPS tracking and unit tests.

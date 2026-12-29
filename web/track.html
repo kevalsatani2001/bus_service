@@ -1884,9 +1884,98 @@
       return I18N[currentLang] || I18N.en;
     }
 
+    // 0-Cost Dynamic Auto-Translate (Script Transliterator + Free gtx Endpoint + localStorage Cache)
+    const _txMem = new Map();
+    const _txFlights = new Map();
+    try {
+      const savedTx = JSON.parse(localStorage.getItem("yp_tr_cache_v1") || "{}");
+      Object.keys(savedTx).forEach((k) => {
+        if (typeof savedTx[k] === "string") _txMem.set(k, savedTx[k]);
+      });
+    } catch (_) {}
+
+    function gujToDev(str) {
+      if (!/[\u0A80-\u0AFF]/.test(str)) return str;
+      let out = "";
+      for (const ch of str) {
+        const code = ch.codePointAt(0);
+        out += code >= 0x0A80 && code <= 0x0AFF
+          ? String.fromCodePoint(code - 0x0180)
+          : ch;
+      }
+      return out;
+    }
+
+    function _needsTranslate(text, targetLang) {
+      const s = String(text || "").trim();
+      if (!s || s.length <= 1 || /^https?:\/\//.test(s)) return false;
+      const hasGuj = /[\u0A80-\u0AFF]/.test(s);
+      const hasDev = /[\u0900-\u097F]/.test(s);
+      const hasLat = /[A-Za-z]/.test(s);
+      if (targetLang === "gu") return !hasGuj || hasLat;
+      if (targetLang === "hi") return !hasDev || hasLat;
+      return hasGuj || hasDev;
+    }
+
+    async function autoTranslateDynamic(text, targetLang) {
+      const s = String(text || "").trim();
+      if (!s || !_needsTranslate(s, targetLang)) return s;
+      const key = `${targetLang}|${s}`;
+      if (_txMem.has(key)) return _txMem.get(key);
+      if (targetLang === "hi" && /[\u0A80-\u0AFF]/.test(s) && !/[A-Za-z]/.test(s)) {
+        const fast = gujToDev(s);
+        _txMem.set(key, fast);
+        return fast;
+      }
+      if (_txFlights.has(key)) return _txFlights.get(key);
+      const req = (async () => {
+        try {
+          const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(s)}`;
+          const res = await fetch(url);
+          if (!res.ok) return s;
+          const data = await res.json();
+          const out = Array.isArray(data?.[0])
+            ? data[0].map((seg) => (Array.isArray(seg) ? seg[0] || "" : "")).join("").trim()
+            : "";
+          if (out) {
+            _txMem.set(key, out);
+            try {
+              const obj = Object.fromEntries(Array.from(_txMem.entries()).slice(-200));
+              localStorage.setItem("yp_tr_cache_v1", JSON.stringify(obj));
+            } catch (_) {}
+            return out;
+          }
+        } catch (_) {}
+        return s;
+      })().finally(() => _txFlights.delete(key));
+      _txFlights.set(key, req);
+      return req;
+    }
+
+    function applyTranslatedText(elNode, rawText, formatter) {
+      if (!elNode) return;
+      const s = String(rawText || "");
+      const langSnapshot = currentLang;
+      const key = `${langSnapshot}|${s.trim()}`;
+      const cached = _txMem.get(key);
+      const initial = cached || s;
+      elNode.textContent = formatter ? formatter(initial) : initial;
+      if (!cached && _needsTranslate(s, langSnapshot)) {
+        autoTranslateDynamic(s, langSnapshot).then((tx) => {
+          if (currentLang === langSnapshot && tx && tx !== s) {
+            elNode.textContent = formatter ? formatter(tx) : tx;
+          }
+        });
+      }
+    }
+
     function stopDisplayName(stop) {
       if (!stop) return "";
       if (currentLang === "gu") return stop.nameGuj || stop.name || "";
+      if (currentLang === "hi") {
+        if (stop.nameGuj) return gujToDev(stop.nameGuj);
+        return stop.name || "";
+      }
       return stop.name || stop.nameGuj || "";
     }
 
@@ -1982,9 +2071,13 @@
       const tr = t();
       if (!currentTicket) return;
       el.agencyName.textContent = currentAgency?.name || tr.brandDefault;
-      el.tripSubtitle.textContent = tr.tripSubtitle(currentTrip?.id || "", currentRoute?.name || "");
-      el.boardingText.textContent = currentTicket.boardingPoint || tr.boardingTag;
-      el.dropText.textContent = currentTicket.dropPoint || tr.dropPoint;
+      applyTranslatedText(
+        el.tripSubtitle,
+        currentRoute?.name || tr.brandSubDefault,
+        (rx) => tr.tripSubtitle(currentTrip?.id || "", rx)
+      );
+      applyTranslatedText(el.boardingText, currentTicket.boardingPoint || tr.boardingTag);
+      applyTranslatedText(el.dropText, currentTicket.dropPoint || tr.dropPoint);
       el.passengerChip.textContent = `👤 ${currentTicket.passengerName || tr.passengerFallback}`;
       el.busChip.textContent = `🚌 ${currentBus?.busNumber || tr.busFallback}`;
       el.driverName.textContent = currentDriver?.name || tr.driverFallback;
@@ -2013,7 +2106,10 @@
           currentRequest.type || "cancel",
           (currentRequest.status || "pending").toUpperCase()
         );
-        el.requestStatusDesc.textContent = currentRequest.resolutionNote || currentRequest.reason || "";
+        applyTranslatedText(
+          el.requestStatusDesc,
+          currentRequest.resolutionNote || currentRequest.reason || ""
+        );
       }
     }
 
@@ -2469,9 +2565,12 @@
           el.lifecycleBanner.className = "lifecycle-card parking";
           el.lifecycleIcon.textContent = "🛟";
           el.lifecycleTitle.textContent = tr.serviceUpdateTitle(rtdbEmergency.type);
-          el.lifecycleDesc.textContent =
-            (rtdbEmergency.message || "").trim() ||
-            tr.serviceUpdateBody(rtdbEmergency.delayMinutes);
+          const customEmerg = (rtdbEmergency.message || "").trim();
+          if (customEmerg) {
+            applyTranslatedText(el.lifecycleDesc, customEmerg);
+          } else {
+            el.lifecycleDesc.textContent = tr.serviceUpdateBody(rtdbEmergency.delayMinutes);
+          }
         }
         return;
       }

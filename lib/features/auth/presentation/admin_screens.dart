@@ -6,12 +6,14 @@ import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/models/auth_session.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/core/services/sos_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/notices_panel.dart';
+import 'package:bus_service/core/widgets/translated_text.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/features/auth/presentation/role_login_screen.dart';
 
@@ -2566,7 +2568,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                               children: [
                                                 Expanded(
-                                                  child: Text(
+                                                  child: TranslatedText(
                                                     plan.name,
                                                     maxLines: 1,
                                                     overflow: TextOverflow.ellipsis,
@@ -2579,7 +2581,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                                 ),
                                                 if (plan.badge.isNotEmpty)
                                                   AppDesign.statusBadge(
-                                                    label: plan.badge,
+                                                    label: AutoTranslateService.instance
+                                                            .getCachedOrLocal(
+                                                          plan.badge,
+                                                          l10n.language,
+                                                        ) ??
+                                                        plan.badge,
                                                     color: Colors.deepPurple,
                                                   ),
                                               ],
@@ -2633,7 +2640,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                             ],
                                             if (plan.description.isNotEmpty) ...[
                                               const SizedBox(height: 10),
-                                              Text(
+                                              TranslatedText(
                                                 plan.description,
                                                 style: TextStyle(
                                                   fontSize: 12.2,

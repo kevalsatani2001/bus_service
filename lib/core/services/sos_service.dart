@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
 
@@ -312,13 +313,20 @@ class SosService {
         _notifiedAlertIds.add(a.id);
         alarmMutedNotifier.value = false;
         final l10n = AppL10n.current;
-        unawaited(
-          CrewStopAlertService.instance.showSosLocalNotification(
+        unawaited(() async {
+          final noteTx = a.note.isEmpty
+              ? ''
+              : await AutoTranslateService.instance.translate(
+                  a.note,
+                  to: l10n.language,
+                  timeout: const Duration(milliseconds: 1500),
+                );
+          await CrewStopAlertService.instance.showSosLocalNotification(
             alertId: a.id,
             title: l10n.sosNotificationTitle(a.busNumber, l10n.sosTypeLabel(a.type.name)),
-            body: '${a.routeName.isNotEmpty ? "${a.routeName} • " : ""}${a.driverName}${a.note.isNotEmpty ? " — ${a.note}" : ""}',
-          ),
-        );
+            body: '${a.routeName.isNotEmpty ? "${a.routeName} • " : ""}${a.driverName}${noteTx.isNotEmpty ? " — $noteTx" : ""}',
+          );
+        }());
       }
     }
     _notifiedAlertIds.removeWhere((id) => !alerts.any((a) => a.id == id));
