@@ -58,6 +58,7 @@ class ZReportPdfBuilder {
     int boardedSeats = 0;
     double activeFareTotal = 0;
     double adjustmentTotal = 0;
+    double discountGivenTotal = 0;
     double depositCollectedTotal = 0;
     double balancePendingTotal = 0;
     for (final t in activeTickets) {
@@ -66,6 +67,7 @@ class ZReportPdfBuilder {
       boardedSeats += seats.where(t.isSeatPicked).length;
       activeFareTotal += t.fareAmount;
       adjustmentTotal += t.adjustmentAmount;
+      discountGivenTotal += t.discountAmount;
       depositCollectedTotal += t.paidAmount;
       balancePendingTotal += t.balanceDue;
     }
@@ -239,7 +241,8 @@ class ZReportPdfBuilder {
                   ),
                 ),
                 pw.Divider(color: _border, height: 12),
-                _ledgerRow('Active Ticket Fares (${activeTickets.length} tickets)', 'INR ${activeFareTotal.toStringAsFixed(2)}'),
+                _ledgerRow('Active Ticket Net Fares (${activeTickets.length} tickets)', 'INR ${activeFareTotal.toStringAsFixed(2)}'),
+                _ledgerRow('Passenger Discounts Granted (-)', 'INR ${discountGivenTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Ticket Modifications / Adjustments', 'INR ${adjustmentTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Deposits / Cash Collected', 'INR ${depositCollectedTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Remaining Balance Due from Passengers', 'INR ${balancePendingTotal.toStringAsFixed(2)}'),

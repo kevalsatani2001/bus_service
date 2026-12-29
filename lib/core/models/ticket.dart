@@ -20,6 +20,8 @@ class Ticket {
   final DateTime bookedAt;
   final double fareAmount;
   final double paidAmount;
+  final double discountAmount;
+  final String discountLabel;
   final TicketStatus status;
   final double cancellationFee;
   final double refundAmount;
@@ -49,6 +51,8 @@ class Ticket {
     required this.bookedAt,
     this.fareAmount = 0.0,
     this.paidAmount = 0.0,
+    this.discountAmount = 0.0,
+    this.discountLabel = '',
     this.status = TicketStatus.booked,
     this.cancellationFee = 0.0,
     this.refundAmount = 0.0,
@@ -65,6 +69,42 @@ class Ticket {
 
   bool get isCancelled => status == TicketStatus.cancelled;
   bool get isActive => status == TicketStatus.booked;
+
+  /// Pre-discount ticket fare (computed client-side -> 0 extra DB bytes).
+  double get grossFare => fareAmount + discountAmount;
+
+  /// Computes flat or percentage discount cleanly with zero negative overflow.
+  static ({double discountRs, double netFare, String label}) computeDiscount({
+    required double grossFare,
+    required double value,
+    required bool isPercent,
+  }) {
+    final safeGross = grossFare < 0 ? 0.0 : grossFare;
+    if (safeGross <= 0 || value <= 0) {
+      return (discountRs: 0.0, netFare: safeGross, label: '');
+    }
+    if (isPercent) {
+      final pct = value.clamp(0.0, 100.0);
+      final disc = (safeGross * pct / 100.0).roundToDouble();
+      final safeDisc = disc > safeGross ? safeGross : disc;
+      final pctStr = pct == pct.roundToDouble()
+          ? '${pct.toStringAsFixed(0)}%'
+          : '${pct.toStringAsFixed(1)}%';
+      final net = safeGross - safeDisc;
+      return (
+        discountRs: safeDisc,
+        netFare: net < 0 ? 0.0 : net,
+        label: pctStr,
+      );
+    }
+    final safeDisc = value > safeGross ? safeGross : value;
+    final net = safeGross - safeDisc;
+    return (
+      discountRs: safeDisc,
+      netFare: net < 0 ? 0.0 : net,
+      label: '₹${safeDisc.toStringAsFixed(0)}',
+    );
+  }
 
   /// Effective total ticket fare after seat/date modifications.
   double get effectiveTotalFare {
@@ -150,6 +190,8 @@ class Ticket {
     DateTime? bookedAt,
     double? fareAmount,
     double? paidAmount,
+    double? discountAmount,
+    String? discountLabel,
     TicketStatus? status,
     double? cancellationFee,
     double? refundAmount,
@@ -180,6 +222,8 @@ class Ticket {
       bookedAt: bookedAt ?? this.bookedAt,
       fareAmount: fareAmount ?? this.fareAmount,
       paidAmount: paidAmount ?? this.paidAmount,
+      discountAmount: discountAmount ?? this.discountAmount,
+      discountLabel: discountLabel ?? this.discountLabel,
       status: status ?? this.status,
       cancellationFee: cancellationFee ?? this.cancellationFee,
       refundAmount: refundAmount ?? this.refundAmount,
@@ -239,6 +283,8 @@ class Ticket {
       bookedAt: parseDateTime(json['bookedAt']) ?? DateTime.now(),
       fareAmount: (json['fareAmount'] as num?)?.toDouble() ?? 0.0,
       paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0.0,
+      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
+      discountLabel: json['discountLabel'] as String? ?? '',
       status: TicketStatus.fromString(json['status'] as String?),
       cancellationFee: (json['cancellationFee'] as num?)?.toDouble() ?? 0.0,
       refundAmount: (json['refundAmount'] as num?)?.toDouble() ?? 0.0,
@@ -272,6 +318,8 @@ class Ticket {
       'bookedAt': bookedAt.toIso8601String(),
       if (fareAmount > 0) 'fareAmount': fareAmount,
       if (paidAmount > 0) 'paidAmount': paidAmount,
+      if (discountAmount > 0) 'discountAmount': discountAmount,
+      if (discountLabel.isNotEmpty) 'discountLabel': discountLabel,
       if (status != TicketStatus.booked) 'status': status.toJson(),
       if (cancellationFee > 0) 'cancellationFee': cancellationFee,
       if (refundAmount > 0) 'refundAmount': refundAmount,
@@ -327,6 +375,8 @@ class Ticket {
         other.bookedAt == bookedAt &&
         other.fareAmount == fareAmount &&
         other.paidAmount == paidAmount &&
+        other.discountAmount == discountAmount &&
+        other.discountLabel == discountLabel &&
         other.status == status &&
         other.cancellationFee == cancellationFee &&
         other.refundAmount == refundAmount &&
@@ -355,6 +405,7 @@ class Ticket {
       isScanned,
       bookedAt,
       fareAmount,
+      Object.hash(paidAmount, discountAmount, discountLabel),
       status,
       refundStatus,
       cancelledAt,

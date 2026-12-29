@@ -39,7 +39,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _phoneController = TextEditingController();
   final _whatsappPhoneController = TextEditingController();
   final _seatFareController = TextEditingController(text: '700');
+  final _discountController = TextEditingController();
   final _depositController = TextEditingController(text: '700');
+  bool _discountIsPercent = false;
   bool _depositCustomEdited = false;
   bool _hasSeparateWhatsapp = false;
 
@@ -79,16 +81,34 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     _phoneController.dispose();
     _whatsappPhoneController.dispose();
     _seatFareController.dispose();
+    _discountController.dispose();
     _depositController.dispose();
     super.dispose();
   }
 
+  ({double gross, double discountRs, double netFare, String discountLabel})
+      _computePricing() {
+    final perSeat = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
+    final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
+    final gross = (perSeat * count).clamp(0.0, double.infinity);
+    final rawDisc = double.tryParse(_discountController.text.trim()) ?? 0.0;
+    final res = Ticket.computeDiscount(
+      grossFare: gross,
+      value: rawDisc,
+      isPercent: _discountIsPercent,
+    );
+    return (
+      gross: gross,
+      discountRs: res.discountRs,
+      netFare: res.netFare,
+      discountLabel: res.label,
+    );
+  }
+
   void _syncDepositIfAuto() {
     if (_depositCustomEdited) return;
-    final perSeat = double.tryParse(_seatFareController.text.trim()) ?? 0;
-    final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
-    final total = (perSeat * count).clamp(0.0, double.infinity);
-    _depositController.text = total.toStringAsFixed(0);
+    final pricing = _computePricing();
+    _depositController.text = pricing.netFare.toStringAsFixed(0);
   }
 
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
@@ -481,7 +501,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           : depLabel;
 
       final perSeatFare = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
-      final totalFare = perSeatFare > 0 ? perSeatFare * chosenList.length : 0.0;
+      final grossFare = perSeatFare > 0 ? perSeatFare * chosenList.length : 0.0;
+      final rawDiscount = double.tryParse(_discountController.text.trim()) ?? 0.0;
+      final discRes = Ticket.computeDiscount(
+        grossFare: grossFare,
+        value: rawDiscount,
+        isPercent: _discountIsPercent,
+      );
+      final totalFare = discRes.netFare;
       final rawDeposit = double.tryParse(_depositController.text.trim()) ??
           (_depositCustomEdited ? 0.0 : totalFare);
       final paidAmount = rawDeposit < 0
@@ -507,6 +534,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         bookedAt: now,
         fareAmount: totalFare,
         paidAmount: paidAmount,
+        discountAmount: discRes.discountRs,
+        discountLabel: discRes.label,
         seatBoardings: seatBoardingOverrides,
         seatDrops: seatDropOverrides,
         modificationHistory: [
@@ -514,7 +543,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             timestamp: now,
             action: 'booked',
             summary:
-                'Booked $bookedSeatLabel${totalFare > 0 ? " (Total ₹${totalFare.toStringAsFixed(0)} • Paid ₹${paidAmount.toStringAsFixed(0)} • Due ₹${balanceDue.toStringAsFixed(0)})" : ""}',
+                'Booked $bookedSeatLabel${totalFare > 0 ? " (Net ₹${totalFare.toStringAsFixed(0)}${discRes.discountRs > 0 ? ", Disc -₹${discRes.discountRs.toStringAsFixed(0)}" : ""} • Paid ₹${paidAmount.toStringAsFixed(0)} • Due ₹${balanceDue.toStringAsFixed(0)})" : ""}',
           ),
         ],
       );
@@ -532,8 +561,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _nameController.clear();
       _phoneController.clear();
       _whatsappPhoneController.clear();
+      _discountController.clear();
       setState(() {
         _hasSeparateWhatsapp = false;
+        _discountIsPercent = false;
         _depositCustomEdited = false;
         _usePerSeatStops = false;
         _perSeatBoarding.clear();
@@ -563,6 +594,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           boardingTimeLabel: pickupTimeLabel,
           fareAmount: totalFare,
           paidAmount: paidAmount,
+          discountAmount: discRes.discountRs,
+          discountLabel: discRes.label,
         );
       }
     } catch (e) {
@@ -593,6 +626,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     String boardingTimeLabel = '',
     double fareAmount = 0.0,
     double paidAmount = 0.0,
+    double discountAmount = 0.0,
+    String discountLabel = '',
   }) {
     final l10n = context.l10n;
     final basePrintData = TicketPrintData(
@@ -613,6 +648,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       boardingTimeLabel: boardingTimeLabel,
       fareAmount: fareAmount,
       paidAmount: paidAmount,
+      discountAmount: discountAmount,
+      discountLabel: discountLabel,
     );
 
     final waController = TextEditingController(
@@ -643,6 +680,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
               boardingTimeLabel: basePrintData.boardingTimeLabel,
               fareAmount: basePrintData.fareAmount,
               paidAmount: basePrintData.paidAmount,
+              discountAmount: basePrintData.discountAmount,
+              discountLabel: basePrintData.discountLabel,
             );
 
             return Dialog(
@@ -716,6 +755,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                               _detailRow(l10n.tripDetailKey, tripId),
                               _detailRow(l10n.boardingTabLabel, boardingTimeLabel.isNotEmpty ? '$boarding ($boardingTimeLabel)' : boarding),
                               _detailRow(l10n.dropTabLabel, drop),
+                              if (discountAmount > 0)
+                                _detailRow(
+                                  l10n.discountFieldLabel,
+                                  l10n.discountSummaryPill(
+                                    discountAmount,
+                                    discountLabel,
+                                  ),
+                                ),
                               if (fareAmount > 0)
                                 _detailRow(
                                   l10n.balanceDueTitle,
@@ -1646,10 +1693,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 ),
               const SizedBox(height: 12),
               Builder(builder: (context) {
-                final perSeat =
-                    double.tryParse(_seatFareController.text.trim()) ?? 0;
-                final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
-                final computedTotal = perSeat * count;
+                final pricing = _computePricing();
+                final computedTotal = pricing.netFare;
                 final rawDeposit = double.tryParse(_depositController.text.trim()) ??
                     (_depositCustomEdited ? 0.0 : computedTotal);
                 final clampedDeposit = rawDeposit < 0
@@ -1695,12 +1740,120 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _discountController,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setState(_syncDepositIfAuto),
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.discountFieldLabel,
+                              hint: _discountIsPercent ? '10%' : '₹100',
+                              prefixIcon: Icons.local_offer_outlined,
+                              accent: AppDesign.emerald,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          selected: !_discountIsPercent,
+                          label: Text(l10n.flatDiscountChip,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          onSelected: (_) => setState(() {
+                            _discountIsPercent = false;
+                            _syncDepositIfAuto();
+                          }),
+                        ),
+                        const SizedBox(width: 6),
+                        ChoiceChip(
+                          visualDensity: VisualDensity.compact,
+                          selected: _discountIsPercent,
+                          label: Text(l10n.percentDiscountChip,
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          onSelected: (_) => setState(() {
+                            _discountIsPercent = true;
+                            _syncDepositIfAuto();
+                          }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('5%', style: TextStyle(fontSize: 11)),
+                          onPressed: () => setState(() {
+                            _discountIsPercent = true;
+                            _discountController.text = '5';
+                            _syncDepositIfAuto();
+                          }),
+                        ),
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('10%', style: TextStyle(fontSize: 11)),
+                          onPressed: () => setState(() {
+                            _discountIsPercent = true;
+                            _discountController.text = '10';
+                            _syncDepositIfAuto();
+                          }),
+                        ),
+                        ActionChip(
+                          visualDensity: VisualDensity.compact,
+                          label: const Text('₹100', style: TextStyle(fontSize: 11)),
+                          onPressed: () => setState(() {
+                            _discountIsPercent = false;
+                            _discountController.text = '100';
+                            _syncDepositIfAuto();
+                          }),
+                        ),
+                        if (pricing.discountRs > 0)
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text(l10n.clearBtn, style: const TextStyle(fontSize: 11)),
+                            onPressed: () => setState(() {
+                              _discountController.clear();
+                              _syncDepositIfAuto();
+                            }),
+                          ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        if (pricing.discountRs > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppDesign.emerald.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: AppDesign.emerald.withValues(alpha: 0.35)),
+                            ),
+                            child: Text(
+                              l10n.discountSummaryPill(
+                                pricing.discountRs,
+                                pricing.discountLabel,
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                color: AppDesign.emerald,
+                              ),
+                            ),
+                          ),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 10, vertical: 6),
@@ -1711,7 +1864,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                 color: _primaryColor.withValues(alpha: 0.25)),
                           ),
                           child: Text(
-                            l10n.totalFarePill(computedTotal),
+                            pricing.discountRs > 0
+                                ? l10n.netFarePill(computedTotal)
+                                : l10n.totalFarePill(computedTotal),
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
                               fontSize: 12,

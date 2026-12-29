@@ -17,6 +17,8 @@ class TicketPrintData {
   final String boardingTimeLabel;
   final double fareAmount;
   final double paidAmount;
+  final double discountAmount;
+  final String discountLabel;
 
   const TicketPrintData({
     required this.ticketId,
@@ -36,7 +38,11 @@ class TicketPrintData {
     this.boardingTimeLabel = '',
     this.fareAmount = 0.0,
     this.paidAmount = 0.0,
+    this.discountAmount = 0.0,
+    this.discountLabel = '',
   });
+
+  double get grossFare => fareAmount + discountAmount;
 
   double get balanceDue {
     final due = fareAmount - paidAmount;

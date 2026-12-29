@@ -161,7 +161,62 @@ void main() {
       expect(ascii.decode(zBytes.take(5).toList()), '%PDF-');
     });
 
-    test('EN/GU/HI localization exposes deposit, balance due, and TBA strings', () {
+    test('Ticket.computeDiscount calculates Flat INR and Percentage cleanly and omits 0 in JSON', () {
+      final pctRes = Ticket.computeDiscount(
+        grossFare: 1400,
+        value: 10,
+        isPercent: true,
+      );
+      expect(pctRes.discountRs, 140);
+      expect(pctRes.netFare, 1260);
+      expect(pctRes.label, '10%');
+
+      final flatRes = Ticket.computeDiscount(
+        grossFare: 1400,
+        value: 100,
+        isPercent: false,
+      );
+      expect(flatRes.discountRs, 100);
+      expect(flatRes.netFare, 1300);
+      expect(flatRes.label, '₹100');
+
+      final clamped = Ticket.computeDiscount(
+        grossFare: 500,
+        value: 999,
+        isPercent: false,
+      );
+      expect(clamped.discountRs, 500);
+      expect(clamped.netFare, 0);
+
+      final t = Ticket(
+        id: 'TK_DISC_1',
+        tenantId: 'T1',
+        tripId: 'TR1',
+        passengerName: 'Raj',
+        passengerPhone: '9000011111',
+        seatNumber: 'L1,L2',
+        qrHash: 'TK_DISC_1',
+        isScanned: false,
+        bookedAt: DateTime(2026, 12, 29),
+        fareAmount: pctRes.netFare,
+        discountAmount: pctRes.discountRs,
+        discountLabel: pctRes.label,
+        paidAmount: 500,
+      );
+      expect(t.grossFare, 1400);
+      expect(t.balanceDue, 760);
+
+      final restored = Ticket.fromJson(t.toJson());
+      expect(restored.discountAmount, 140);
+      expect(restored.discountLabel, '10%');
+      expect(restored.grossFare, 1400);
+
+      final noDisc = t.copyWith(discountAmount: 0, discountLabel: '');
+      expect(noDisc.toJson().containsKey('discountAmount'), isFalse);
+      expect(noDisc.toJson().containsKey('discountLabel'), isFalse);
+    });
+
+    test('EN/GU/HI localization exposes deposit, balance due, discount, and TBA strings', () {
       for (final lang in AppLanguage.values) {
         final l10n = AppL10n(lang);
         expect(l10n.depositPaidFieldLabel, isNotEmpty);
@@ -169,6 +224,9 @@ void main() {
         expect(l10n.assignBusQuickBtn, isNotEmpty);
         expect(l10n.busPendingTripDayBadge, isNotEmpty);
         expect(l10n.waConfirmBtn, isNotEmpty);
+        expect(l10n.discountFieldLabel, isNotEmpty);
+        expect(l10n.flatDiscountChip, isNotEmpty);
+        expect(l10n.percentDiscountChip, isNotEmpty);
       }
     });
   });

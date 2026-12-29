@@ -176,6 +176,8 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       boardingTimeLabel: _pickupTimeLabel(trip, route, ticket.boardingPoint),
       fareAmount: ticket.effectiveTotalFare,
       paidAmount: ticket.paidAmount,
+      discountAmount: ticket.discountAmount,
+      discountLabel: ticket.discountLabel,
     );
   }
 
@@ -1429,6 +1431,25 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
+                      color: AppDesign.emerald,
+                    ),
+                  ),
+                ),
+              if (ticket.discountAmount > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppDesign.emerald.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    l10n.discountBadgeText(
+                      ticket.discountAmount,
+                      ticket.discountLabel,
+                    ),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
                       color: AppDesign.emerald,
                     ),
                   ),

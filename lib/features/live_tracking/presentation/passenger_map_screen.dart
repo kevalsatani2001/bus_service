@@ -1364,6 +1364,14 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                                   ? AppDesign.emerald
                                   : Colors.deepOrange.shade700,
                             ),
+                          if (widget.ticket != null && widget.ticket!.discountAmount > 0)
+                            AppDesign.statusBadge(
+                              label: l10n.discountBadgeText(
+                                widget.ticket!.discountAmount,
+                                widget.ticket!.discountLabel,
+                              ),
+                              color: AppDesign.emerald,
+                            ),
                         ],
                       ),
                     );

@@ -2099,13 +2099,15 @@
       el.busChip.style.background = isTbaBus ? "rgba(245, 158, 11, 0.14)" : "";
       el.busChip.style.color = isTbaBus ? "#B45309" : "";
       const fareTotal = Math.max(0, Number(currentTicket.fareAmount || 0) + Number(currentTicket.adjustmentAmount || 0));
+      const discAmt = Math.max(0, Number(currentTicket.discountAmount || 0));
       const paidAmt = Math.max(0, Number(currentTicket.paidAmount || 0));
       const dueAmt = Math.max(0, fareTotal - paidAmt);
       if (fareTotal > 0) {
         el.paymentChip.classList.remove("hidden");
-        el.paymentChip.textContent = dueAmt <= 0
+        const discTag = discAmt > 0 ? ` (-₹${Math.round(discAmt)})` : "";
+        el.paymentChip.textContent = (dueAmt <= 0
           ? tr.payFullChip(Math.round(paidAmt))
-          : tr.payDueChip(Math.round(paidAmt), Math.round(dueAmt));
+          : tr.payDueChip(Math.round(paidAmt), Math.round(dueAmt))) + discTag;
         el.paymentChip.style.background = dueAmt <= 0 ? "rgba(16, 185, 129, 0.12)" : "rgba(234, 88, 12, 0.12)";
         el.paymentChip.style.color = dueAmt <= 0 ? "#047857" : "#C2410C";
       } else {

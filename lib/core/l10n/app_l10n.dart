@@ -3452,6 +3452,26 @@ class AppL10n {
         '$agencyName સાફ થયું: $trips ટ્રિપ, $tickets ટિકિટ, $notices નોટિસ, $requests વિનંતી, $alerts SOS ડિલીટ થયા.',
         '$agencyName साफ: $trips ट्रिप, $tickets टिकट, $notices नोटिस, $requests अनुरोध, $alerts SOS हटे।',
       );
+
+  // Passenger Ticket Discount (Flat Amount or Percentage)
+  String get discountFieldLabel => pick('Discount', 'ડિસ્કાઉન્ટ / છૂટ', 'डिस्काउंट / छूट');
+  String get flatDiscountChip => pick('₹ Flat', '₹ ફ્લેટ', '₹ फ्लैट');
+  String get percentDiscountChip => pick('% Off', '% ટકા', '% प्रतिशत');
+  String discountSummaryPill(double amt, String lbl) => pick(
+        'Disc: -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+        'છૂટ: -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+        'छूट: -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+      );
+  String netFarePill(double net) => pick(
+        'Net Total: ₹${net.toStringAsFixed(0)}',
+        'નેટ કુલ: ₹${net.toStringAsFixed(0)}',
+        'नेट कुल: ₹${net.toStringAsFixed(0)}',
+      );
+  String discountBadgeText(double amt, String lbl) => pick(
+        'Disc -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+        'છૂટ -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+        'छूट -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

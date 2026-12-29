@@ -276,13 +276,22 @@ class TicketPdfBuilder {
                         ],
                       ],
                     ),
-                    if (data.fareAmount > 0) ...[
+                    if (data.fareAmount > 0 || data.discountAmount > 0) ...[
                       pw.SizedBox(height: 8),
                       pw.Row(
                         children: [
+                          if (data.discountAmount > 0) ...[
+                            pw.Expanded(
+                              child: _infoTile(
+                                'DISCOUNT${data.discountLabel.isNotEmpty ? " (${_pdfSafe(data.discountLabel)})" : ""}',
+                                '-INR ${data.discountAmount.toStringAsFixed(0)}',
+                              ),
+                            ),
+                            pw.SizedBox(width: 8),
+                          ],
                           pw.Expanded(
                             child: _infoTile(
-                              'TOTAL FARE',
+                              data.discountAmount > 0 ? 'NET FARE' : 'TOTAL FARE',
                               'INR ${data.fareAmount.toStringAsFixed(0)}',
                             ),
                           ),
