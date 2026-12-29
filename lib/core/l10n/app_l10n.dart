@@ -3917,6 +3917,85 @@ class AppL10n {
         '$office હટાવવી છે?',
         '$office हटाएं?',
       );
+  String get officeIdentitySection => pick(
+        'OFFICE IDENTITY & LOCATION',
+        'ઓફિસની ઓળખ અને સરનામું',
+        'शाखा की पहचान व स्थान',
+      );
+  String get counterCredentialsSection => pick(
+        'COUNTER LOGIN CREDENTIALS',
+        'કાઉન્ટર લોગિન વિગતો',
+        'काउंटर लॉगिन विवरण',
+      );
+  String get liveBranchPreviewUpper => pick(
+        'LIVE PETA OFFICE COUNTER PREVIEW',
+        'લાઇવ પેટા ઓફિસ કાઉન્ટર પ્રીવ્યુ',
+        'लाइव शाखा काउंटर प्रीव्यू',
+      );
+  String get branchAccessScopeTitle => pick(
+        'Counter Permissions & Security Scope',
+        'કાઉન્ટર પરમિશન અને સુરક્ષા નિયમો',
+        'काउंटर अनुमति और सुरक्षा नियम',
+      );
+  String get branchPermBooking => pick(
+        'Book Seats, WhatsApp QR Pass & PDF',
+        'સીટ બુકિંગ, WhatsApp QR પાસ અને PDF',
+        'सीट बुकिंग, WhatsApp QR पास व PDF',
+      );
+  String get branchPermMemo => pick(
+        'View Trip Memo & Collect Balance Due',
+        'ટ્રિપ મેમો અને બાકી રકમ ઉઘરાણી',
+        'ट्रिप मेमो और बकाया राशि संग्रह',
+      );
+  String get branchPermRadar => pick(
+        'Live Highway GPS Bus Radar',
+        'લાઇવ હાઇવે GPS બસ ટ્રેકિંગ',
+        'लाइव हाईवे GPS बस ट्रैकिंग',
+      );
+  String get branchPermLocked => pick(
+        'Locked: Fleet Edit, Bus Delete & Agency Settings',
+        'લોક્ડ: બસ/રૂટ/ટ્રિપ એડિટ અને ટિકિટ ડિલીટ બંધ',
+        'लॉक: बस/रूट/ट्रिप एडिट व टिकट डिलीट बंद',
+      );
+  String get branchFeatureSharedTitle => pick(
+        'Shared Live Seat Inventory',
+        'લાઇવ શેર્ડ સીટ મેપ',
+        'शेयर्ड लाइव सीट मैप',
+      );
+  String get branchFeatureSharedDesc => pick(
+        'Every branch sees instant seat locks across Main & Sub-Offices — zero double-bookings, 0 extra quota.',
+        'દરેક પેટા ઓફિસ એક જ લાઇવ બસ સીટ ચાર્ટ જુએ — ડબલ બુકિંગ ક્યારેય નહીં અને 0 વધારાનો ક્વોટા.',
+        'हर शाखा लाइव सीट चार्ट देखती है — जीरो डबल बुकिंग, कोई अतिरिक्त कोटा नहीं।',
+      );
+  String get branchFeatureGuardTitle => pick(
+        'Protected Counter Access',
+        'સુરક્ષિત કાઉન્ટર એક્સેસ',
+        'सुरक्षित काउंटर एक्सेस',
+      );
+  String get branchFeatureGuardDesc => pick(
+        'Branches book & manage passes safely while buses, routes, drivers & ticket deletes stay locked to Main Office.',
+        'બ્રાન્ચ ટિકિટ બુક કરી શકશે પણ બસ, રૂટ, ટ્રિપ કે ટિકિટ ડિલીટ ફક્ત મેઇન ઓફિસ પાસે રહેશે.',
+        'शाखा बुकिंग कर सकती है जबकि बस, रूट, ट्रिप और डिलीट मुख्य कार्यालय के पास सुरक्षित रहते हैं।',
+      );
+  String get branchFeatureLedgerTitle => pick(
+        'Auto-Tag & Collection Split',
+        'ઓટો-ટેગ અને ઓફિસ હિસાબ',
+        'ऑटो-टैग और शाखा कलेक्शन',
+      );
+  String get branchFeatureLedgerDesc => pick(
+        'Tickets auto-stamp the booking office name for instant Trip Memo filters, CSV ledgers & Overview analytics.',
+        'દરેક ટિકિટ પર ઓફિસનું નામ ઓટો-ટેગ થશે જેથી મેમો, CSV અને ઓફિસ-વાઇઝ હિસાબ તરત મળે.',
+        'हर टिकट पर ऑफिस का नाम ऑटो-टैग होता है — मेमो फ़िल्टर व कलेक्शन रिपोर्ट तुरंत मिलें।',
+      );
+  String get branchManagerShort =>
+      pick('Manager', 'સંચાલક', 'प्रबंधक');
+  String get branchBookingsShort =>
+      pick('Bookings', 'ટિકિટો', 'बुकिंग');
+  String branchesHeroStats(int count, int tickets, String revenue) => pick(
+        '$count Active Branch(es) • $tickets Branch Tickets ($revenue)',
+        '$count ચાલુ પેટા ઓફિસ • $tickets બ્રાન્ચ ટિકિટો ($revenue)',
+        '$count सक्रिय शाखाएं • $tickets शाखा टिकट ($revenue)',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

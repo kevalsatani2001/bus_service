@@ -2845,7 +2845,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       children: [
         Icon(icon, size: 15, color: muted),
         const SizedBox(width: 8),
-        Text('$label: ', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
+        Flexible(
+          child: Text(
+            '$label: ',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 6),
         Expanded(
           child: Text(
             value,
@@ -2860,7 +2868,6 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildBranchesTab() {
     final l10n = context.l10n;
-    const branchAccent = Color(0xFF0EA5E9);
     final allBranches = _staff
         .where((s) => s.role == UserRole.branch)
         .toList();
@@ -2873,6 +2880,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     if (_branchCityFilter != null && !cities.contains(_branchCityFilter)) {
       _branchCityFilter = null;
     }
+
+    final branchIds = allBranches.map((b) => b.uid).toSet();
+    final allBranchTickets = _recentTickets
+        .where((t) => !t.isCancelled && branchIds.contains(t.branchId))
+        .toList();
+    final totalBranchRevenue = allBranchTickets.fold<double>(
+      0,
+      (sum, t) => sum + t.effectiveTotalFare,
+    );
 
     final bq = _branchSearchQuery.trim().toLowerCase();
     final branches = allBranches.where((b) {
@@ -2890,305 +2906,514 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     }).toList();
     final hasFilter = bq.isNotEmpty || _branchCityFilter != null;
 
-    return Container(
-      width: double.infinity,
-      decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: branchAccent),
-      padding: const EdgeInsets.all(20),
+    Widget buildFeatureShowcaseCard({
+      required IconData icon,
+      required Color color,
+      required String title,
+      required String desc,
+    }) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: color),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppDesign.glowingIconBox(
+              icon: icon,
+              color: color,
+              size: 44,
+              iconSize: 21,
+              radius: 13,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: AppDesign.inkOf(context),
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              desc,
+              style: TextStyle(
+                fontSize: 12.2,
+                height: 1.45,
+                color: AppDesign.inkMutedOf(context),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 10,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.agencyBranchesManagement,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 20,
-                        color: AppDesign.inkOf(context),
-                        letterSpacing: -0.3,
-                      ),
+          // 1. Obsidian Aurora Executive Hero Header
+          Container(
+            decoration: AppDesign.obsidianHeroDecoration(
+              accent: _primaryColor,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(
+                children: [
+                  AppDesign.heroBlendArtwork(
+                    assetPath: 'assets/images/branch_office_hero.jpg',
+                    width: 380,
+                    opacity: 0.36,
+                  ),
+                  Positioned(
+                    right: -24,
+                    top: -24,
+                    child: AppDesign.ambientOrb(
+                      color: _primaryColor,
+                      size: 160,
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(22),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 14,
                       children: [
-                        AppDesign.filterChipPill(
-                          context,
-                          label: '${l10n.allOfficesChip} (${allBranches.length})',
-                          selected: _branchCityFilter == null,
-                          accent: branchAccent,
-                          onTap: () => setState(() => _branchCityFilter = null),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AppDesign.glowingIconBox(
+                              icon: Icons.apartment_rounded,
+                              color: _primaryColor,
+                              size: 52,
+                              iconSize: 25,
+                              radius: 15,
+                            ),
+                            const SizedBox(width: 14),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AppDesign.premiumPageTitle(
+                                    context,
+                                    l10n.agencyBranchesManagement,
+                                    accent: _primaryColor,
+                                    fontSize: 21,
+                                    onDarkSurface: true,
+                                    showAccentBar: false,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    l10n.newBranchSubtitle,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.76),
+                                      fontSize: 12.2,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      AppDesign.statusBadge(
+                                        label: l10n.branchesHeroStats(
+                                          allBranches.length,
+                                          allBranchTickets.length,
+                                          '₹${totalBranchRevenue.toStringAsFixed(0)}',
+                                        ),
+                                        color: const Color(0xFF7DD3FC),
+                                        backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.22),
+                                      ),
+                                      AppDesign.statusBadge(
+                                        label: '${l10n.mainOfficeLabel} • ${cities.length} ${cities.length == 1 ? "City" : "Cities"}',
+                                        color: const Color(0xFF6EE7B7),
+                                        backgroundColor: AppDesign.emerald.withValues(alpha: 0.22),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                        for (final city in cities)
-                          AppDesign.filterChipPill(
-                            context,
-                            label: city,
-                            count: allBranches
-                                .where((b) => (b.branchCity ?? '').trim() == city)
-                                .length,
-                            selected: _branchCityFilter == city,
-                            accent: branchAccent,
-                            icon: Icons.location_city_rounded,
-                            onTap: () => setState(() => _branchCityFilter =
-                                _branchCityFilter == city ? null : city),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: _primaryColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
+                          icon: const Icon(Icons.add_business_rounded, size: 19),
+                          label: Text(
+                            l10n.addNewBranchBtn,
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          onPressed: () => _showAddBranchDialog(),
+                        ),
                       ],
                     ),
-                  ],
-                ),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: branchAccent,
-                    foregroundColor: Colors.white,
                   ),
-                  icon: const Icon(Icons.add_business_rounded),
-                  label: Text(l10n.addNewBranchBtn),
-                  onPressed: () => _showAddBranchDialog(),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          if (allBranches.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Row(
+          const SizedBox(height: 16),
+
+          // 2. City Filters + Search Toolbar Card
+          Container(
+            decoration: AppDesign.cardDecorationOf(
+              context,
+              radius: 20,
+              shadowColor: _primaryColor,
+            ),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: AppDesign.filterSearchField(
-                    context,
-                    controller: _branchSearchCtrl,
-                    query: _branchSearchQuery,
-                    hintText: l10n.searchBranchesHint,
-                    accent: branchAccent,
-                    onChanged: (v) => setState(() => _branchSearchQuery = v),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    AppDesign.filterChipPill(
+                      context,
+                      label: l10n.allOfficesChip,
+                      count: allBranches.length,
+                      selected: _branchCityFilter == null,
+                      accent: _primaryColor,
+                      onTap: () => setState(() => _branchCityFilter = null),
+                    ),
+                    for (final city in cities)
+                      AppDesign.filterChipPill(
+                        context,
+                        label: city,
+                        count: allBranches
+                            .where((b) => (b.branchCity ?? '').trim() == city)
+                            .length,
+                        selected: _branchCityFilter == city,
+                        accent: const Color(0xFF0EA5E9),
+                        icon: Icons.location_city_rounded,
+                        onTap: () => setState(() => _branchCityFilter =
+                            _branchCityFilter == city ? null : city),
+                      ),
+                  ],
                 ),
-                if (hasFilter) ...[
-                  const SizedBox(width: 8),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-                    icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
-                    label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
-                    onPressed: () {
-                      _branchSearchCtrl.clear();
-                      setState(() {
-                        _branchSearchQuery = '';
-                        _branchCityFilter = null;
-                      });
-                    },
+                if (allBranches.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppDesign.filterSearchField(
+                          context,
+                          controller: _branchSearchCtrl,
+                          query: _branchSearchQuery,
+                          hintText: l10n.searchBranchesHint,
+                          accent: _primaryColor,
+                          onChanged: (v) => setState(() => _branchSearchQuery = v),
+                        ),
+                      ),
+                      if (hasFilter) ...[
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                          icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                          label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                          onPressed: () {
+                            _branchSearchCtrl.clear();
+                            setState(() {
+                              _branchSearchQuery = '';
+                              _branchCityFilter = null;
+                            });
+                          },
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ],
             ),
-          ],
-          const SizedBox(height: 14),
-          Expanded(
-            child: branches.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AppDesign.iconBadge(
-                            icon: Icons.apartment_rounded,
-                            color: branchAccent,
-                            size: 60,
-                            iconSize: 30,
-                          ),
-                          const SizedBox(height: 14),
-                          Text(
-                            allBranches.isEmpty
-                                ? l10n.noBranchesAddedAgency
-                                : l10n.noItemsMatchFilter,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppDesign.inkMutedOf(context),
-                            ),
-                          ),
-                          if (allBranches.isEmpty) ...[
-                            const SizedBox(height: 14),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: branchAccent,
-                                foregroundColor: Colors.white,
-                              ),
-                              icon: const Icon(Icons.add_business_rounded, size: 18),
-                              label: Text(l10n.addNewBranchBtn),
-                              onPressed: () => _showAddBranchDialog(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  )
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cols = constraints.maxWidth >= 1100
-                          ? 3
-                          : (constraints.maxWidth >= 680 ? 2 : 1);
-                      const spacing = 14.0;
-                      final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
-                      return SingleChildScrollView(
-                        child: Wrap(
-                          spacing: spacing,
-                          runSpacing: spacing,
-                          children: branches.map((branch) {
-                            final officeTitle =
-                                (branch.branchName ?? '').trim().isNotEmpty
-                                    ? branch.branchName!.trim()
-                                    : branch.name;
-                            final cityTitle = (branch.branchCity ?? '').trim();
-                            final branchTickets = _recentTickets
-                                .where((t) => !t.isCancelled && t.branchId == branch.uid)
-                                .toList();
-                            final branchRevenue = branchTickets.fold<double>(
-                              0,
-                              (sum, t) => sum + t.effectiveTotalFare,
-                            );
+          ),
+          const SizedBox(height: 16),
 
-                            return SizedBox(
-                              width: cardWidth,
-                              child: Container(
-                                padding: const EdgeInsets.all(18),
-                                decoration: AppDesign.cardDecorationOf(context, radius: 20),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
+          // 3. Branch Grid or Rich Architectural Bento Showcase when Empty
+          if (branches.isEmpty) ...[
+            if (allBranches.isEmpty) ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final w = constraints.maxWidth;
+                  final cols = w >= 920 ? 3 : (w >= 580 ? 2 : 1);
+                  const gap = 14.0;
+                  final itemW = (w - gap * (cols - 1)) / cols;
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      SizedBox(
+                        width: itemW,
+                        child: buildFeatureShowcaseCard(
+                          icon: Icons.event_seat_rounded,
+                          color: _primaryColor,
+                          title: l10n.branchFeatureSharedTitle,
+                          desc: l10n.branchFeatureSharedDesc,
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemW,
+                        child: buildFeatureShowcaseCard(
+                          icon: Icons.verified_user_rounded,
+                          color: AppDesign.emerald,
+                          title: l10n.branchFeatureGuardTitle,
+                          desc: l10n.branchFeatureGuardDesc,
+                        ),
+                      ),
+                      SizedBox(
+                        width: itemW,
+                        child: buildFeatureShowcaseCard(
+                          icon: Icons.assessment_rounded,
+                          color: const Color(0xFF0EA5E9),
+                          title: l10n.branchFeatureLedgerTitle,
+                          desc: l10n.branchFeatureLedgerDesc,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+            ],
+            Container(
+              decoration: AppDesign.cardDecorationOf(context, radius: 22),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AppDesign.glowingIconBox(
+                    icon: Icons.apartment_rounded,
+                    color: _primaryColor,
+                    size: 62,
+                    iconSize: 30,
+                    radius: 18,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    allBranches.isEmpty
+                        ? l10n.noBranchesAddedAgency
+                        : l10n.noItemsMatchFilter,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                      color: AppDesign.inkMutedOf(context),
+                    ),
+                  ),
+                  if (allBranches.isEmpty) ...[
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add_business_rounded, size: 18),
+                      label: Text(
+                        l10n.addNewBranchBtn,
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      onPressed: () => _showAddBranchDialog(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ] else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final cols = constraints.maxWidth >= 1100
+                    ? 3
+                    : (constraints.maxWidth >= 680 ? 2 : 1);
+                const spacing = 14.0;
+                final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                return Wrap(
+                  spacing: spacing,
+                  runSpacing: spacing,
+                  children: branches.map((branch) {
+                    final officeTitle =
+                        (branch.branchName ?? '').trim().isNotEmpty
+                            ? branch.branchName!.trim()
+                            : branch.name;
+                    final cityTitle = (branch.branchCity ?? '').trim();
+                    final branchTickets = _recentTickets
+                        .where((t) => !t.isCancelled && t.branchId == branch.uid)
+                        .toList();
+                    final branchRevenue = branchTickets.fold<double>(
+                      0,
+                      (sum, t) => sum + t.effectiveTotalFare,
+                    );
+
+                    return SizedBox(
+                      width: cardWidth,
+                      child: Container(
+                        decoration: AppDesign.cardDecorationOf(
+                          context,
+                          radius: 22,
+                          shadowColor: _primaryColor,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(16, 15, 10, 14),
+                              decoration: BoxDecoration(
+                                gradient: AppDesign.heroGradient(_primaryColor),
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(21),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Icon(
+                                      Icons.apartment_rounded,
+                                      color: Colors.white,
+                                      size: 21,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 11),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Container(
-                                          width: 44,
-                                          height: 44,
-                                          decoration: BoxDecoration(
-                                            gradient: AppDesign.heroGradient(branchAccent),
-                                            borderRadius: BorderRadius.circular(13),
-                                          ),
-                                          child: const Icon(
-                                            Icons.apartment_rounded,
+                                        Text(
+                                          officeTitle,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15.5,
                                             color: Colors.white,
-                                            size: 22,
+                                            letterSpacing: -0.2,
                                           ),
+                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                officeTitle,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 15.5,
-                                                  color: AppDesign.inkOf(context),
-                                                ),
-                                                overflow: TextOverflow.ellipsis,
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            AppDesign.statusBadge(
+                                              label: l10n.branchOfficeUpper,
+                                              color: Colors.white,
+                                              backgroundColor: Colors.white.withValues(alpha: 0.18),
+                                            ),
+                                            if (cityTitle.isNotEmpty)
+                                              AppDesign.statusBadge(
+                                                label: cityTitle,
+                                                color: const Color(0xFF6EE7B7),
+                                                backgroundColor: AppDesign.emerald.withValues(alpha: 0.24),
                                               ),
-                                              const SizedBox(height: 3),
-                                              Wrap(
-                                                spacing: 6,
-                                                runSpacing: 4,
-                                                children: [
-                                                  AppDesign.statusBadge(
-                                                    label: l10n.branchOfficeUpper,
-                                                    color: branchAccent,
-                                                  ),
-                                                  if (cityTitle.isNotEmpty)
-                                                    AppDesign.statusBadge(
-                                                      label: cityTitle,
-                                                      color: AppDesign.emerald,
-                                                    ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: l10n.editBranchTitle,
-                                          visualDensity: VisualDensity.compact,
-                                          icon: Icon(Icons.edit_outlined, color: _primaryColor, size: 19),
-                                          onPressed: () => _showAddBranchDialog(initialBranch: branch),
-                                        ),
-                                        IconButton(
-                                          tooltip: l10n.delete,
-                                          visualDensity: VisualDensity.compact,
-                                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
-                                          onPressed: () async {
-                                            final confirm = await showDialog<bool>(
-                                              context: context,
-                                              builder: (ctx) => AlertDialog(
-                                                title: Text(l10n.deleteBranchTitle(officeTitle)),
-                                                content: Text(l10n.removeDriverConfirmBody),
-                                                actions: [
-                                                  TextButton(
-                                                    onPressed: () => Navigator.pop(ctx, false),
-                                                    child: Text(l10n.cancel),
-                                                  ),
-                                                  ElevatedButton(
-                                                    style: ElevatedButton.styleFrom(
-                                                      backgroundColor: Colors.red,
-                                                      foregroundColor: Colors.white,
-                                                    ),
-                                                    onPressed: () => Navigator.pop(ctx, true),
-                                                    child: Text(l10n.delete),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                            if (confirm == true) {
-                                              await FirestoreService.instance.deleteStaff(branch.uid);
-                                              _loadData();
-                                            }
-                                          },
+                                          ],
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 14),
-                                    Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: AppDesign.surfaceSubtleOf(context),
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: AppDesign.borderOf(context)),
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          _driverMetaRow(Icons.person_outline_rounded, l10n.branchManagerNameOpt.split('(').first.trim(), branch.name),
-                                          const SizedBox(height: 6),
-                                          _driverMetaRow(Icons.phone_outlined, l10n.mobileFieldLabel, branch.phone),
-                                          if (branch.email != null && branch.email!.isNotEmpty) ...[
-                                            const SizedBox(height: 6),
-                                            _driverMetaRow(Icons.email_outlined, l10n.emailLabel, branch.email!),
+                                  ),
+                                  IconButton(
+                                    tooltip: l10n.editBranchTitle,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 19),
+                                    onPressed: () => _showAddBranchDialog(initialBranch: branch),
+                                  ),
+                                  IconButton(
+                                    tooltip: l10n.delete,
+                                    visualDensity: VisualDensity.compact,
+                                    icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFFCA5A5), size: 20),
+                                    onPressed: () async {
+                                      final confirm = await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: Text(l10n.deleteBranchTitle(officeTitle)),
+                                          content: Text(l10n.removeDriverConfirmBody),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(ctx, false),
+                                              child: Text(l10n.cancel),
+                                            ),
+                                            ElevatedButton(
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor: Colors.red,
+                                                foregroundColor: Colors.white,
+                                              ),
+                                              onPressed: () => Navigator.pop(ctx, true),
+                                              child: Text(l10n.delete),
+                                            ),
                                           ],
-                                          const SizedBox(height: 6),
-                                          _driverMetaRow(
-                                            Icons.confirmation_number_outlined,
-                                            l10n.navTripMemoBookings,
-                                            '${branchTickets.length} • ₹${branchRevenue.toStringAsFixed(0)}',
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      );
+                                      if (confirm == true) {
+                                        await FirestoreService.instance.deleteStaff(branch.uid);
+                                        _loadData();
+                                      }
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(15),
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppDesign.surfaceSubtleOf(context),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: AppDesign.borderOf(context)),
+                                ),
+                                child: Column(
+                                  children: [
+                                    _driverMetaRow(Icons.person_outline_rounded, l10n.branchManagerShort, branch.name),
+                                    const SizedBox(height: 6),
+                                    _driverMetaRow(Icons.phone_outlined, l10n.mobileFieldLabel, branch.phone),
+                                    if (branch.email != null && branch.email!.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      _driverMetaRow(Icons.email_outlined, l10n.emailLabel, branch.email!),
+                                    ],
+                                    const SizedBox(height: 6),
+                                    _driverMetaRow(
+                                      Icons.confirmation_number_outlined,
+                                      l10n.branchBookingsShort,
+                                      '${branchTickets.length} • ₹${branchRevenue.toStringAsFixed(0)}',
                                     ),
                                   ],
                                 ),
                               ),
-                            );
-                          }).toList(),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
-          ),
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -3196,7 +3421,6 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   void _showAddBranchDialog({UserStaff? initialBranch}) {
     final isEdit = initialBranch != null;
-    const branchAccent = Color(0xFF0EA5E9);
     final officeNameCtrl = TextEditingController(
       text: initialBranch?.branchName ?? '',
     );
@@ -3213,6 +3437,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       text: initialBranch?.email ?? '',
     );
     final passwordCtrl = TextEditingController(text: '123456');
+    var obscurePin = false;
     var saving = false;
     String? dialogError;
 
@@ -3221,13 +3446,27 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         (ctx) => StatefulBuilder(
           builder: (ctx, setDialogState) {
             final l10n = ctx.l10n;
+            final adaptiveAccent = AppDesign.adaptiveAccent(ctx, _primaryColor);
+            final previewOffice = officeNameCtrl.text.trim().isNotEmpty
+                ? officeNameCtrl.text.trim()
+                : 'Varachha Office';
+            final previewCity = cityCtrl.text.trim().isNotEmpty
+                ? cityCtrl.text.trim()
+                : 'Surat';
+            final previewManager = managerCtrl.text.trim().isNotEmpty
+                ? managerCtrl.text.trim()
+                : previewOffice;
+            final previewPhone = phoneCtrl.text.trim().isNotEmpty
+                ? phoneCtrl.text.trim()
+                : '98XXXXXXXX';
+
             return PremiumFormScreen(
               title: isEdit ? l10n.editBranchTitle : l10n.newBranchTitle,
               subtitle: l10n.newBranchSubtitle,
               badgeLabel: isEdit ? l10n.editBranchBadge : l10n.newBranchBadge,
               icon: Icons.apartment_rounded,
-              accentColor: branchAccent,
-              maxWidth: 820,
+              accentColor: _primaryColor,
+              maxWidth: 1040,
               submitLabel: isEdit ? l10n.saveChangesBtn : l10n.saveBranchBtn,
               isSubmitting: saving,
               errorText: dialogError,
@@ -3289,42 +3528,48 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               },
               child: LayoutBuilder(
                 builder: (ctx, constraints) {
-                  final paired = constraints.maxWidth >= 560;
+                  final splitDesktop = constraints.maxWidth >= 760;
+                  final paired = constraints.maxWidth >= 480;
+
                   final officeField = TextField(
                     controller: officeNameCtrl,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.branchOfficeNameReq,
                       prefixIcon: Icons.apartment_rounded,
-                      accent: branchAccent,
+                      accent: _primaryColor,
                     ),
                   );
                   final cityField = TextField(
                     controller: cityCtrl,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.branchCityReq,
                       prefixIcon: Icons.location_city_rounded,
-                      accent: branchAccent,
+                      accent: _primaryColor,
                     ),
                   );
                   final managerField = TextField(
                     controller: managerCtrl,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.branchManagerNameOpt,
                       prefixIcon: Icons.person_outline_rounded,
-                      accent: branchAccent,
+                      accent: _primaryColor,
                     ),
                   );
                   final phoneField = TextField(
                     controller: phoneCtrl,
                     keyboardType: TextInputType.phone,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.phoneReq,
                       prefixIcon: Icons.phone_outlined,
-                      accent: branchAccent,
+                      accent: _primaryColor,
                     ),
                   );
                   final emailField = TextField(
@@ -3334,65 +3579,261 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       ctx,
                       label: l10n.emailOpt,
                       prefixIcon: Icons.email_outlined,
-                      accent: branchAccent,
+                      accent: _primaryColor,
                     ),
                   );
                   final passwordField = TextField(
                     controller: passwordCtrl,
+                    obscureText: obscurePin,
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.pinPasswordReq6,
                       prefixIcon: Icons.lock_outline_rounded,
-                      accent: branchAccent,
+                      accent: _primaryColor,
+                    ).copyWith(
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscurePin
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          size: 18,
+                          color: adaptiveAccent,
+                        ),
+                        onPressed: () =>
+                            setDialogState(() => obscurePin = !obscurePin),
+                      ),
                     ),
                   );
 
-                  return PremiumFormSection(
-                    title: l10n.profileLoginDetailsSection,
-                    icon: Icons.apartment_rounded,
-                    accent: branchAccent,
+                  final leftFormSections = Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (paired) ...[
-                        Row(
-                          children: [
-                            Expanded(child: officeField),
-                            const SizedBox(width: 12),
-                            Expanded(child: cityField),
+                      PremiumFormSection(
+                        title: l10n.officeIdentitySection,
+                        icon: Icons.apartment_rounded,
+                        accent: _primaryColor,
+                        children: [
+                          if (paired) ...[
+                            Row(
+                              children: [
+                                Expanded(child: officeField),
+                                const SizedBox(width: 12),
+                                Expanded(child: cityField),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            managerField,
+                          ] else ...[
+                            officeField,
+                            const SizedBox(height: 12),
+                            cityField,
+                            const SizedBox(height: 12),
+                            managerField,
                           ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(child: managerField),
-                            const SizedBox(width: 12),
-                            Expanded(child: phoneField),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(child: emailField),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      PremiumFormSection(
+                        title: l10n.counterCredentialsSection,
+                        icon: Icons.vpn_key_outlined,
+                        accent: AppDesign.emerald,
+                        children: [
+                          if (paired) ...[
+                            Row(
+                              children: [
+                                Expanded(child: phoneField),
+                                const SizedBox(width: 12),
+                                Expanded(child: emailField),
+                              ],
+                            ),
                             if (!isEdit) ...[
-                              const SizedBox(width: 12),
-                              Expanded(child: passwordField),
+                              const SizedBox(height: 12),
+                              passwordField,
+                            ],
+                          ] else ...[
+                            phoneField,
+                            const SizedBox(height: 12),
+                            emailField,
+                            if (!isEdit) ...[
+                              const SizedBox(height: 12),
+                              passwordField,
                             ],
                           ],
-                        ),
-                      ] else ...[
-                        officeField,
-                        const SizedBox(height: 12),
-                        cityField,
-                        const SizedBox(height: 12),
-                        managerField,
-                        const SizedBox(height: 12),
-                        phoneField,
-                        const SizedBox(height: 12),
-                        emailField,
-                        if (!isEdit) ...[
-                          const SizedBox(height: 12),
-                          passwordField,
                         ],
+                      ),
+                    ],
+                  );
+
+                  final livePreviewCard = PremiumFormSection(
+                    title: l10n.liveBranchPreviewUpper,
+                    icon: Icons.verified_user_outlined,
+                    accent: const Color(0xFF0EA5E9),
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: adaptiveAccent.withValues(alpha: 0.35),
+                          ),
+                          color: AppDesign.surfaceSubtleOf(ctx),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ClipRRect(
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(17),
+                              ),
+                              child: Container(
+                                decoration: AppDesign.obsidianHeroDecoration(
+                                  accent: _primaryColor,
+                                  borderRadius: BorderRadius.zero,
+                                ),
+                                child: Stack(
+                                  children: [
+                                    AppDesign.heroBlendArtwork(
+                                      assetPath: 'assets/images/branch_office_hero.jpg',
+                                      width: 240,
+                                      opacity: 0.42,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          AppDesign.statusBadge(
+                                            label: '${l10n.branchOfficeUpper} • $previewCity',
+                                            color: const Color(0xFF7DD3FC),
+                                            backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.24),
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Text(
+                                            previewOffice,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: -0.3,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '$previewManager • $previewPhone',
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(alpha: 0.8),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(alpha: 0.14),
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.local_offer_outlined,
+                                                  size: 13,
+                                                  color: Colors.white,
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Flexible(
+                                                  child: Text(
+                                                    l10n.autoTaggedBranchBadge(previewOffice),
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.branchAccessScopeTitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppDesign.inkOf(ctx),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  for (final item in [
+                                    (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermBooking),
+                                    (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermMemo),
+                                    (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermRadar),
+                                    (Icons.lock_outline_rounded, AppDesign.coral, l10n.branchPermLocked),
+                                  ]) ...[
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 7),
+                                      child: Row(
+                                        children: [
+                                          Icon(item.$1, size: 15, color: item.$2),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              item.$3,
+                                              style: TextStyle(
+                                                fontSize: 11.8,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppDesign.inkOf(ctx),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  if (splitDesktop) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 6, child: leftFormSections),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 5, child: livePreviewCard),
                       ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      leftFormSections,
+                      const SizedBox(height: 16),
+                      livePreviewCard,
                     ],
                   );
                 },
