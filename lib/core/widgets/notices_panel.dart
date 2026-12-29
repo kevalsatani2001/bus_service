@@ -331,9 +331,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          widget.isAdminMode
-                              ? l10n.ownerToAgencyTitle
-                              : l10n.agencyToOwnerTitle,
+                          l10n.composeNoticeTab,
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 17,

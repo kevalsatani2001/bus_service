@@ -3204,14 +3204,14 @@ class AppL10n {
   // ---------------------------------------------------------------------------
   String get noticesTabLabel => pick('Notices', 'સૂચનાઓ', 'सूचनाएं');
   String get ownerToAgencyTitle => pick(
-        'Send Notice to Agencies',
-        'એજન્સીને સૂચના મોકલો',
-        'एजेंसी को सूचना भेजें',
+        'Broadcast Bulletin & Alerts',
+        'એજન્સી બુલેટિન અને જાહેરાત',
+        'एजेंसी बुलेटिन व घोषणाएं',
       );
   String get agencyToOwnerTitle => pick(
-        'Contact App Owner / Report Issue',
-        'એપ ઓનરને ફરિયાદ / મુશ્કેલી મોકલો',
-        'ऐप ओनर को समस्या / सहायता भेजें',
+        'Priority Helpdesk & Support',
+        'પ્રાયોરિટી હેલ્પડેસ્ક અને સપોર્ટ',
+        'प्रायोरिटी हेल्पडेस्क व सपोर्ट',
       );
   String get allAgenciesTarget => pick('All Active Agencies', 'બધી એજન્સીઓ', 'सभी एजेंसियां');
   String get selectTargetAgencyLabel => pick('Recipient Agency', 'કઈ એજન્સીને મોકલવું છે', 'लक्षित एजेंसी');
@@ -3233,14 +3233,14 @@ class AppL10n {
         'सूचना सफलतापूर्वक भेज दी गई।',
       );
   String get incomingIssuesTitle => pick(
-        'Agency Support Issues',
-        'એજન્સીઓ તરફથી આવેલી સમસ્યાઓ',
-        'एजेंसियों की समस्याएं व शिकायतें',
+        'Partner Helpdesk Tickets',
+        'પાર્ટનર હેલ્પડેસ્ક ટિકિટ્સ',
+        'पार्टनर हेल्पडेस्क टिकट्स',
       );
   String get ownerNoticesTitle => pick(
-        'Notices from App Owner',
-        'એપ ઓનર તરફથી સૂચનાઓ',
-        'ऐप ओनर की सूचनाएं',
+        'Platform Announcements & Updates',
+        'પ્લેટફોર્મ અપડેટ્સ અને સૂચનાઓ',
+        'प्लेटफ़ॉर्म अपडेट्स व सूचनाएं',
       );
   String get sentNoticesHistoryTitle => pick(
         'Sent History',
@@ -3658,7 +3658,7 @@ class AppL10n {
   String get docExpiredBadge =>
       pick('DOC EXPIRED', 'દસ્તાવેજ એક્સપાયર', 'दस्तावेज़ समाप्त');
   String planExpiringWarning(int days) => pick(
-        'Subscription expires in $days day(s). Contact App Owner to renew and avoid booking lock.',
+        'Subscription expires in $days day(s). Reach out via Helpdesk to renew and avoid booking lock.',
         'તમારો પ્લાન $days દિવસમાં પૂરો થશે. બુકિંગ બંધ ન થાય તે માટે સમયસર રિન્યુ કરાવો.',
         'आपका प्लान $days दिन में समाप्त होगा। बुकिंग लॉक से बचने के लिए नवीनीकरण कराएं।',
       );
