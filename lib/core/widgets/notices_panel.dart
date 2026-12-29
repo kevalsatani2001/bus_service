@@ -6,6 +6,7 @@ import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/premium_form_dialog.dart';
 import 'package:bus_service/core/widgets/translated_text.dart';
 
 /// Shared two-way Notice & Support panel:
@@ -130,10 +131,36 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
     }
   }
 
+  IconData _categoryIcon(NoticeCategory c) => switch (c) {
+        NoticeCategory.announcement => Icons.campaign_outlined,
+        NoticeCategory.billing => Icons.payments_outlined,
+        NoticeCategory.maintenance => Icons.build_circle_outlined,
+        NoticeCategory.urgent => Icons.priority_high_rounded,
+        NoticeCategory.bug => Icons.bug_report_outlined,
+        NoticeCategory.support => Icons.support_agent_rounded,
+      };
+
+  Color _categoryColor(NoticeCategory c) => switch (c) {
+        NoticeCategory.urgent => AppDesign.coral,
+        NoticeCategory.billing => Colors.teal,
+        NoticeCategory.maintenance => AppDesign.amber,
+        NoticeCategory.bug => Colors.deepOrange,
+        _ => widget.accentColor,
+      };
+
+  String _formatShortDate(DateTime dt) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final m = dt.minute.toString().padLeft(2, '0');
+    return '${dt.day} ${months[dt.month - 1]} • $h:$m ${dt.hour >= 12 ? "PM" : "AM"}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppL10n.of(context);
     final session = _readSession();
+    final dark = AppDesign.isDark(context);
+    final adaptiveAccent = AppDesign.adaptiveAccent(context, widget.accentColor);
     final categories = widget.isAdminMode
         ? const [
             NoticeCategory.announcement,
@@ -148,172 +175,321 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
             NoticeCategory.urgent,
           ];
 
+    final heroBanner = ValueListenableBuilder<List<PlatformNotice>>(
+      valueListenable: NoticeService.instance.noticesNotifier,
+      builder: (context, items, _) {
+        final unreadCount = items.where((n) => !n.isRead).length;
+        final urgentCount =
+            items.where((n) => n.category == NoticeCategory.urgent).length;
+        final openIssuesCount = items
+            .where((n) =>
+                (n.category == NoticeCategory.bug ||
+                    n.category == NoticeCategory.support) &&
+                !n.resolved)
+            .length;
+        return Container(
+          decoration: AppDesign.obsidianHeroDecoration(
+            accent: widget.accentColor,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              children: [
+                AppDesign.heroBlendArtwork(
+                  assetPath: 'assets/images/agency_portal_hero.jpg',
+                  width: 340,
+                  opacity: 0.34,
+                ),
+                Positioned(
+                  right: -24,
+                  top: -24,
+                  child: AppDesign.ambientOrb(
+                    color: widget.accentColor,
+                    size: 150,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 14,
+                    runSpacing: 12,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppDesign.glowingIconBox(
+                            icon: widget.isAdminMode
+                                ? Icons.campaign_rounded
+                                : Icons.support_agent_rounded,
+                            color: widget.accentColor,
+                            size: 50,
+                            iconSize: 24,
+                            radius: 15,
+                          ),
+                          const SizedBox(width: 14),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AppDesign.premiumPageTitle(
+                                  context,
+                                  widget.isAdminMode
+                                      ? l10n.ownerToAgencyTitle
+                                      : l10n.agencyToOwnerTitle,
+                                  accent: widget.accentColor,
+                                  fontSize: 20,
+                                  onDarkSurface: true,
+                                  showAccentBar: false,
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  widget.isAdminMode
+                                      ? l10n.sentNoticesHistoryTitle
+                                      : l10n.ownerNoticesTitle,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.74),
+                                    fontSize: 12.2,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          AppDesign.statusBadge(
+                            label: '${items.length} ${l10n.inboxNoticeTab}',
+                            color: Colors.white,
+                            backgroundColor: Colors.white.withValues(alpha: 0.14),
+                            icon: Icons.mark_email_read_outlined,
+                          ),
+                          if (unreadCount > 0)
+                            AppDesign.statusBadge(
+                              label: '$unreadCount ${l10n.filterUnreadChip}',
+                              color: AppDesign.amber,
+                              showDot: true,
+                            ),
+                          if (urgentCount > 0)
+                            AppDesign.statusBadge(
+                              label: '$urgentCount ${l10n.filterUrgentChip}',
+                              color: AppDesign.coral,
+                            ),
+                          if (openIssuesCount > 0)
+                            AppDesign.statusBadge(
+                              label: '$openIssuesCount ${l10n.filterIssuesChip}',
+                              color: const Color(0xFF93C5FD),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
     final composerCard = Container(
-      padding: const EdgeInsets.all(20),
       decoration: AppDesign.cardDecorationOf(
         context,
         radius: 22,
         shadowColor: widget.accentColor,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              AppDesign.iconBadge(
-                icon: widget.isAdminMode
-                    ? Icons.campaign_rounded
-                    : Icons.support_agent_rounded,
-                color: widget.accentColor,
-                size: 40,
-                iconSize: 20,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(21),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 3.5,
+              decoration: BoxDecoration(
+                gradient: AppDesign.heroGradient(widget.accentColor),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  widget.isAdminMode
-                      ? l10n.ownerToAgencyTitle
-                      : l10n.agencyToOwnerTitle,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                    color: AppDesign.inkOf(context),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      AppDesign.iconBadge(
+                        icon: Icons.edit_notifications_rounded,
+                        color: widget.accentColor,
+                        size: 42,
+                        iconSize: 21,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          widget.isAdminMode
+                              ? l10n.ownerToAgencyTitle
+                              : l10n.agencyToOwnerTitle,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                            color: AppDesign.inkOf(context),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (widget.isAdminMode) ...[
-            DropdownButtonFormField<String>(
-              value: _targetTenantId,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l10n.selectTargetAgencyLabel,
-                prefixIcon: const Icon(Icons.storefront_outlined),
-                filled: true,
-                fillColor: AppDesign.surfaceSubtleOf(context),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(color: AppDesign.borderOf(context)),
-                ),
-              ),
-              items: [
-                DropdownMenuItem(
-                  value: '__ALL__',
-                  child: Text(l10n.allAgenciesTarget),
-                ),
-                ...widget.agencies.map(
-                  (a) => DropdownMenuItem(
-                    value: a.id,
-                    child: Text(
-                      '${a.name} (${a.id})',
-                      overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: 16),
+                  if (widget.isAdminMode) ...[
+                    DropdownButtonFormField<String>(
+                      value: _targetTenantId,
+                      isExpanded: true,
+                      decoration: premiumInputDecoration(
+                        context,
+                        label: l10n.selectTargetAgencyLabel,
+                        prefixIcon: Icons.storefront_outlined,
+                        accent: widget.accentColor,
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: '__ALL__',
+                          child: Text(l10n.allAgenciesTarget),
+                        ),
+                        ...widget.agencies.map(
+                          (a) => DropdownMenuItem(
+                            value: a.id,
+                            child: Text(
+                              '${a.name} (${a.id})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _targetTenantId = v);
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  Text(
+                    l10n.noticeCategoryLabel.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.9,
+                      color: adaptiveAccent,
                     ),
                   ),
-                ),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => _targetTenantId = v);
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
-          DropdownButtonFormField<NoticeCategory>(
-            value: _selectedCategory,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: l10n.noticeCategoryLabel,
-              prefixIcon: const Icon(Icons.category_outlined),
-              filled: true,
-              fillColor: AppDesign.surfaceSubtleOf(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: AppDesign.borderOf(context)),
-              ),
-            ),
-            items: categories
-                .map(
-                  (c) => DropdownMenuItem(
-                    value: c,
-                    child: Text(l10n.noticeCategoryText(c.name)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: categories.map((c) {
+                      return AppDesign.filterChipPill(
+                        context,
+                        label: l10n.noticeCategoryText(c.name),
+                        selected: _selectedCategory == c,
+                        accent: _categoryColor(c),
+                        icon: _categoryIcon(c),
+                        onTap: () => setState(() => _selectedCategory = c),
+                      );
+                    }).toList(),
                   ),
-                )
-                .toList(),
-            onChanged: (v) {
-              if (v != null) setState(() => _selectedCategory = v);
-            },
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _titleCtrl,
-            maxLength: 90,
-            buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
-            decoration: InputDecoration(
-              labelText: l10n.noticeTitleLabel,
-              prefixIcon: const Icon(Icons.title_rounded),
-              filled: true,
-              fillColor: AppDesign.surfaceSubtleOf(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: AppDesign.borderOf(context)),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _titleCtrl,
+                    maxLength: 90,
+                    buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
+                    decoration: premiumInputDecoration(
+                      context,
+                      label: l10n.noticeTitleLabel,
+                      prefixIcon: Icons.title_rounded,
+                      accent: widget.accentColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _messageCtrl,
+                    maxLines: 4,
+                    maxLength: 500,
+                    buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
+                    decoration: premiumInputDecoration(
+                      context,
+                      label: l10n.noticeMessageLabel,
+                      prefixIcon: Icons.notes_rounded,
+                      accent: widget.accentColor,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  AppDesign.primaryButton(
+                    label: l10n.sendNoticeBtn,
+                    color: widget.accentColor,
+                    icon: Icons.send_rounded,
+                    loading: _sending,
+                    onPressed: () => _submitNotice(l10n),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _messageCtrl,
-            maxLines: 4,
-            maxLength: 500,
-            buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
-            decoration: InputDecoration(
-              labelText: l10n.noticeMessageLabel,
-              alignLabelWithHint: true,
-              filled: true,
-              fillColor: AppDesign.surfaceSubtleOf(context),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: AppDesign.borderOf(context)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          AppDesign.primaryButton(
-            label: l10n.sendNoticeBtn,
-            color: widget.accentColor,
-            icon: Icons.send_rounded,
-            loading: _sending,
-            onPressed: () => _submitNotice(l10n),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
     final feedCard = Container(
-      padding: const EdgeInsets.all(20),
       decoration: AppDesign.cardDecorationOf(context, radius: 22),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.isAdminMode
-                      ? '${l10n.incomingIssuesTitle} / ${l10n.sentNoticesHistoryTitle}'
-                      : l10n.ownerNoticesTitle,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 17,
-                    color: AppDesign.inkOf(context),
-                  ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(21),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 3.5,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    adaptiveAccent.withValues(alpha: 0.7),
+                    AppDesign.emerald.withValues(alpha: 0.6),
+                  ],
                 ),
               ),
-              IconButton(
-                tooltip: l10n.refresh,
-                icon: const Icon(Icons.refresh_rounded),
-                onPressed: () => _loadInitial(forceRefresh: true),
-              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      AppDesign.iconBadge(
+                        icon: Icons.forum_outlined,
+                        color: widget.accentColor,
+                        size: 38,
+                        iconSize: 19,
+                        radius: 11,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          widget.isAdminMode
+                              ? '${l10n.incomingIssuesTitle} / ${l10n.sentNoticesHistoryTitle}'
+                              : l10n.ownerNoticesTitle,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                            color: AppDesign.inkOf(context),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.refresh,
+                        icon: Icon(Icons.refresh_rounded, color: adaptiveAccent),
+                        onPressed: () => _loadInitial(forceRefresh: true),
+                      ),
               if (session != null)
                 ValueListenableBuilder<List<PlatformNotice>>(
                   valueListenable: NoticeService.instance.noticesNotifier,
@@ -523,8 +699,17 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                               AppDesign.statusBadge(
                                 label: l10n.noticeCategoryText(n.category.name),
                                 color: chipColor,
+                                icon: _categoryIcon(n.category),
                               ),
                               const SizedBox(width: 8),
+                              Text(
+                                _formatShortDate(n.createdAt),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppDesign.inkMutedOf(context),
+                                ),
+                              ),
                               Expanded(
                                 child: TranslatedText(
                                   n.agencyName.isNotEmpty
@@ -611,7 +796,11 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
                 );
               },
             ),
-        ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -621,12 +810,19 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
         if (isWide) {
           return SingleChildScrollView(
             padding: const EdgeInsets.all(20),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(flex: 5, child: composerCard),
-                const SizedBox(width: 20),
-                Expanded(flex: 6, child: feedCard),
+                heroBanner,
+                const SizedBox(height: 18),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 5, child: composerCard),
+                    const SizedBox(width: 20),
+                    Expanded(flex: 6, child: feedCard),
+                  ],
+                ),
               ],
             ),
           );
@@ -637,6 +833,8 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              heroBanner,
+              const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(5),
                 decoration: BoxDecoration(

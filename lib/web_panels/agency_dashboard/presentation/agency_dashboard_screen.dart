@@ -2942,210 +2942,213 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 900;
             final isPairedFields = constraints.maxWidth >= 560;
+            final dark = AppDesign.isDark(context);
+            final liveAgencyName = _profileNameCtrl.text.trim().isEmpty
+                ? _agencyTenant!.name
+                : _profileNameCtrl.text.trim();
+            final adaptivePreview = AppDesign.adaptiveAccent(context, previewAccent);
 
-            final identityCard = Container(
-              decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: _primaryColor),
-              padding: const EdgeInsets.all(22),
-              child: PremiumFormSection(
-                title: l10n.businessIdentitySection,
-                icon: Icons.storefront_rounded,
-                accent: _primaryColor,
-                children: [
-                  if (isPairedFields) ...[
-                    Row(
-                      children: [
-                        Expanded(child: nameField),
-                        const SizedBox(width: 14),
-                        Expanded(child: ownerField),
-                      ],
+            final identitySection = PremiumFormSection(
+              title: l10n.businessIdentitySection,
+              icon: Icons.storefront_rounded,
+              accent: _primaryColor,
+              children: [
+                if (isPairedFields) ...[
+                  Row(
+                    children: [
+                      Expanded(child: nameField),
+                      const SizedBox(width: 14),
+                      Expanded(child: ownerField),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(child: phoneField),
+                      const SizedBox(width: 14),
+                      Expanded(child: emailField),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(child: licenseField),
+                      const SizedBox(width: 14),
+                      Expanded(child: logoField),
+                    ],
+                  ),
+                ] else ...[
+                  nameField,
+                  const SizedBox(height: 12),
+                  ownerField,
+                  const SizedBox(height: 12),
+                  phoneField,
+                  const SizedBox(height: 12),
+                  emailField,
+                  const SizedBox(height: 12),
+                  licenseField,
+                  const SizedBox(height: 12),
+                  logoField,
+                ],
+              ],
+            );
+
+            final safetySection = PremiumFormSection(
+              title: l10n.nightEmergencySectionTitle,
+              icon: Icons.sos_rounded,
+              accent: const Color(0xFFDC2626),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDC2626).withValues(alpha: dark ? 0.16 : 0.08),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: const Color(0xFFDC2626).withValues(alpha: dark ? 0.36 : 0.25),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(child: phoneField),
-                        const SizedBox(width: 14),
-                        Expanded(child: emailField),
-                      ],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.nights_stay_rounded,
+                        size: 18,
+                        color: AppDesign.adaptiveAccent(context, const Color(0xFFDC2626)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          l10n.nightEmergencyHintBanner,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.4,
+                            color: AppDesign.inkOf(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (isPairedFields)
+                  Row(
+                    children: [
+                      Expanded(child: nightPhoneField),
+                      const SizedBox(width: 14),
+                      Expanded(child: backupPhoneField),
+                    ],
+                  )
+                else ...[
+                  nightPhoneField,
+                  const SizedBox(height: 12),
+                  backupPhoneField,
+                ],
+              ],
+            );
+
+            final policyAndZReportSection = PremiumFormSection(
+              title: l10n.cancellationPolicySectionTitle,
+              icon: Icons.policy_outlined,
+              accent: _primaryColor,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _policy24PlusCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.tier24PlusFieldLabel,
+                          prefixIcon: Icons.percent_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(child: licenseField),
-                        const SizedBox(width: 14),
-                        Expanded(child: logoField),
-                      ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _policy12To24Ctrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.tier12To24FieldLabel,
+                          prefixIcon: Icons.percent_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
                     ),
-                  ] else ...[
-                    nameField,
-                    const SizedBox(height: 12),
-                    ownerField,
-                    const SizedBox(height: 12),
-                    phoneField,
-                    const SizedBox(height: 12),
-                    emailField,
-                    const SizedBox(height: 12),
-                    licenseField,
-                    const SizedBox(height: 12),
-                    logoField,
                   ],
-                  const SizedBox(height: 18),
-                  Text(
-                    l10n.nightEmergencySectionTitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                      color: Color(0xFFDC2626),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFDC2626).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color(0xFFDC2626).withValues(alpha: 0.25),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _policy4To12Ctrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.tier4To12FieldLabel,
+                          prefixIcon: Icons.percent_rounded,
+                          accent: _primaryColor,
+                        ),
                       ),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.nights_stay_rounded,
-                          size: 16,
-                          color: Color(0xFFDC2626),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _policyUnder4Ctrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.tierUnder4FieldLabel,
+                          prefixIcon: Icons.percent_rounded,
+                          accent: _primaryColor,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            l10n.nightEmergencyHintBanner,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              height: 1.35,
-                              color: AppDesign.inkOf(context),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  if (isPairedFields)
-                    Row(
-                      children: [
-                        Expanded(child: nightPhoneField),
-                        const SizedBox(width: 14),
-                        Expanded(child: backupPhoneField),
-                      ],
-                    )
-                  else ...[
-                    nightPhoneField,
-                    const SizedBox(height: 12),
-                    backupPhoneField,
                   ],
-                  const SizedBox(height: 18),
-                  Text(
-                    l10n.cancellationPolicySectionTitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                      color: AppDesign.inkMutedOf(context),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _policyReschedFeeCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.policyRescheduleFeeLabel,
+                          prefixIcon: Icons.currency_rupee_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _policyMinHoursCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.policyMinHoursLabel,
+                          prefixIcon: Icons.schedule_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppDesign.surfaceSubtleOf(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppDesign.borderOf(context)),
                   ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _policy24PlusCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tier24PlusFieldLabel,
-                            prefixIcon: Icons.percent_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _policy12To24Ctrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tier12To24FieldLabel,
-                            prefixIcon: Icons.percent_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _policy4To12Ctrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tier4To12FieldLabel,
-                            prefixIcon: Icons.percent_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _policyUnder4Ctrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tierUnder4FieldLabel,
-                            prefixIcon: Icons.percent_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _policyReschedFeeCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.policyRescheduleFeeLabel,
-                            prefixIcon: Icons.currency_rupee_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: _policyMinHoursCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.policyMinHoursLabel,
-                            prefixIcon: Icons.schedule_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  InkWell(
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(
                       () => _allowPassengerRequests = !_allowPassengerRequests,
@@ -3155,9 +3158,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         Expanded(
                           child: Text(
                             l10n.allowPassengerRequestsToggle,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                            style: TextStyle(
+                              fontSize: 12.8,
+                              fontWeight: FontWeight.w700,
+                              color: AppDesign.inkOf(context),
                             ),
                           ),
                         ),
@@ -3169,18 +3173,26 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  Text(
-                    l10n.zReportSectionTitle,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                      color: AppDesign.inkMutedOf(context),
-                    ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  l10n.zReportSectionTitle.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                    color: AppDesign.adaptiveAccent(context, _primaryColor),
                   ),
-                  const SizedBox(height: 8),
-                  InkWell(
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppDesign.surfaceSubtleOf(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppDesign.borderOf(context)),
+                  ),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () {
                       final next = !_zReportAutoSave;
@@ -3198,9 +3210,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         Expanded(
                           child: Text(
                             l10n.zReportAutoSaveToggle,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                            style: TextStyle(
+                              fontSize: 12.8,
+                              fontWeight: FontWeight.w700,
+                              color: AppDesign.inkOf(context),
                             ),
                           ),
                         ),
@@ -3220,196 +3233,269 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _zReportDirCtrl,
+                        decoration: premiumInputDecoration(
+                          context,
+                          label: l10n.zReportFolderPathLabel,
+                          hint: l10n.zReportFolderPathHint,
+                          prefixIcon: Icons.folder_open_rounded,
+                          accent: _primaryColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.drive_folder_upload_rounded, size: 18),
+                        label: Text(l10n.browseFolderBtn),
+                        onPressed: () async {
+                          final picked = await ZReportAutoSaveService.instance
+                              .pickDirectoryPath(
+                            initialDirectory: _zReportDirCtrl.text.trim(),
+                          );
+                          if (picked != null && picked.isNotEmpty && mounted) {
+                            setState(() => _zReportDirCtrl.text = picked);
+                            await ZReportAutoSaveService.instance.saveSettings(
+                              _tenantId,
+                              enabled: _zReportAutoSave,
+                              directoryPath: picked,
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: AppDesign.surfaceSubtleOf(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppDesign.borderOf(context)),
+                  ),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Icon(Icons.info_outline_rounded, size: 16, color: AppDesign.adaptiveAccent(context, _primaryColor)),
+                      const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: _zReportDirCtrl,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.zReportFolderPathLabel,
-                            hint: l10n.zReportFolderPathHint,
-                            prefixIcon: Icons.folder_open_rounded,
-                            accent: _primaryColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.drive_folder_upload_rounded, size: 18),
-                          label: Text(l10n.browseFolderBtn),
-                          onPressed: () async {
-                            final picked = await ZReportAutoSaveService.instance
-                                .pickDirectoryPath(
-                              initialDirectory: _zReportDirCtrl.text.trim(),
-                            );
-                            if (picked != null && picked.isNotEmpty && mounted) {
-                              setState(() => _zReportDirCtrl.text = picked);
-                              await ZReportAutoSaveService.instance.saveSettings(
-                                _tenantId,
-                                enabled: _zReportAutoSave,
-                                directoryPath: picked,
-                              );
-                            }
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppDesign.surfaceSubtleOf(context),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppDesign.borderOf(context)),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.info_outline_rounded, size: 16, color: _primaryColor),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            l10n.zReportInfoNote,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              height: 1.35,
-                              color: AppDesign.inkMutedOf(context),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-
-            final brandingAndPreviewCard = Container(
-              decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: previewAccent),
-              padding: const EdgeInsets.all(22),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PremiumFormSection(
-                    title: l10n.brandingThemeColorSection,
-                    icon: Icons.palette_outlined,
-                    accent: previewAccent,
-                    children: [
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: const [
-                          ('#3F51B5', 'Indigo'),
-                          ('#009688', 'Teal'),
-                          ('#E91E63', 'Pink'),
-                          ('#FF5722', 'Orange'),
-                          ('#4CAF50', 'Green'),
-                          ('#2196F3', 'Blue'),
-                          ('#9C27B0', 'Purple'),
-                        ].map((entry) {
-                          final hex = entry.$1;
-                          final color = TenantThemeLoader.hexToColor(hex);
-                          final selected = _profileColorHex.toUpperCase() == hex;
-                          return Tooltip(
-                            message: l10n.themeColorLabel(entry.$2),
-                            child: GestureDetector(
-                              onTap: () => setState(() => _profileColorHex = hex),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: selected ? AppDesign.inkOf(context) : Colors.white,
-                                    width: selected ? 3 : 2,
-                                  ),
-                                  boxShadow: selected
-                                      ? [
-                                          BoxShadow(
-                                            color: color.withValues(alpha: 0.45),
-                                            blurRadius: 10,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                child: selected
-                                    ? const Icon(Icons.check, size: 18, color: Colors.white)
-                                    : null,
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppDesign.surfaceSubtleOf(context),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: previewAccent.withValues(alpha: 0.30)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.livePassengerTicketPreviewUpper,
+                        child: Text(
+                          l10n.zReportInfoNote,
                           style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.0,
+                            fontSize: 11.5,
+                            height: 1.35,
                             color: AppDesign.inkMutedOf(context),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          decoration: BoxDecoration(
-                            gradient: AppDesign.heroGradient(previewAccent),
-                            borderRadius: BorderRadius.circular(14),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+
+            final identityColumn = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                identitySection,
+                const SizedBox(height: 16),
+                safetySection,
+                const SizedBox(height: 16),
+                policyAndZReportSection,
+              ],
+            );
+
+            final brandingAndPreviewCard = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PremiumFormSection(
+                  title: l10n.brandingThemeColorSection,
+                  icon: Icons.palette_outlined,
+                  accent: previewAccent,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: const [
+                        ('#3F51B5', 'Indigo'),
+                        ('#009688', 'Teal'),
+                        ('#E91E63', 'Pink'),
+                        ('#FF5722', 'Orange'),
+                        ('#4CAF50', 'Green'),
+                        ('#2196F3', 'Blue'),
+                        ('#9C27B0', 'Purple'),
+                      ].map((entry) {
+                        final hex = entry.$1;
+                        final color = TenantThemeLoader.hexToColor(hex);
+                        final selected = _profileColorHex.toUpperCase() == hex;
+                        return Tooltip(
+                          message: l10n.themeColorLabel(entry.$2),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _profileColorHex = hex),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: color,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: selected ? AppDesign.inkOf(context) : Colors.white,
+                                  width: selected ? 3 : 2,
+                                ),
+                                boxShadow: selected
+                                    ? [
+                                        BoxShadow(
+                                          color: color.withValues(alpha: 0.45),
+                                          blurRadius: 12,
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: selected
+                                  ? const Icon(Icons.check, size: 19, color: Colors.white)
+                                  : null,
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _profileNameCtrl.text.trim().isEmpty
-                                      ? (_agencyTenant!.name)
-                                      : _profileNameCtrl.text.trim(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 16),
+                    // Perforated Luxury Passenger Pass Mini-Preview
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppDesign.surfaceSubtleOf(context),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: adaptivePreview.withValues(alpha: 0.35)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              gradient: AppDesign.heroGradient(previewAccent),
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  l10n.livePassengerTicketPreviewUpper,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
-                                    fontSize: 14,
+                                    letterSpacing: 1.0,
+                                    color: Colors.white.withValues(alpha: 0.8),
                                   ),
                                 ),
-                              ),
-                              AppDesign.statusBadge(
-                                label: l10n.verifiedBadge,
-                                color: Colors.white,
-                                backgroundColor: Colors.white.withValues(alpha: 0.18),
-                              ),
-                            ],
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.directions_bus_rounded, color: Colors.white, size: 22),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        liveAgencyName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
+                                    AppDesign.statusBadge(
+                                      label: l10n.verifiedBadge,
+                                      color: Colors.white,
+                                      backgroundColor: Colors.white.withValues(alpha: 0.18),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
+                          AppDesign.ticketPerforation(
+                            holeColor: AppDesign.surfaceOf(context),
+                            dashColor: AppDesign.borderOf(context),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                if (_profilePhoneCtrl.text.trim().isNotEmpty)
+                                  AppDesign.statusBadge(
+                                    label: _profilePhoneCtrl.text.trim(),
+                                    color: previewAccent,
+                                    icon: Icons.call_outlined,
+                                  ),
+                                if (_profileNightPhoneCtrl.text.trim().isNotEmpty)
+                                  AppDesign.statusBadge(
+                                    label: 'SOS ${_profileNightPhoneCtrl.text.trim()}',
+                                    color: AppDesign.coral,
+                                    icon: Icons.sos_rounded,
+                                  ),
+                                AppDesign.statusBadge(
+                                  label: _profileColorHex.toUpperCase(),
+                                  color: previewAccent,
+                                  icon: Icons.color_lens_outlined,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    saveBtn,
+                  ],
+                ),
+                const SizedBox(height: 16),
+                PremiumFormSection(
+                  title: l10n.plansTab,
+                  icon: Icons.workspace_premium_rounded,
+                  accent: AppDesign.emerald,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        AppDesign.statusBadge(
+                          label: _agencyTenant!.planName.isNotEmpty
+                              ? _agencyTenant!.planName
+                              : l10n.customPlanLabel,
+                          color: AppDesign.emerald,
+                          icon: Icons.verified_rounded,
                         ),
+                        AppDesign.statusBadge(
+                          label:
+                              '${_buses.length}/${_agencyTenant!.hasBusLimit ? _agencyTenant!.maxBuses : "∞"} ${l10n.navBuses}',
+                          color: _primaryColor,
+                        ),
+                        if (_agencyTenant!.daysRemaining != null)
+                          AppDesign.statusBadge(
+                            label: '${_agencyTenant!.daysRemaining}d',
+                            color: _agencyTenant!.isPlanExpiringSoon()
+                                ? AppDesign.amber
+                                : AppDesign.emerald,
+                          ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  saveBtn,
-                ],
-              ),
+                  ],
+                ),
+              ],
             );
 
             return Column(
@@ -3417,70 +3503,116 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(22),
                   decoration: AppDesign.obsidianHeroDecoration(
                     accent: previewAccent,
                     borderRadius: BorderRadius.circular(24),
                   ),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 14,
-                    runSpacing: 12,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AppDesign.glowingIconBox(
-                            icon: Icons.storefront_rounded,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Stack(
+                      children: [
+                        AppDesign.heroBlendArtwork(
+                          assetPath: 'assets/images/agency_portal_hero.jpg',
+                          width: 340,
+                          opacity: 0.36,
+                        ),
+                        Positioned(
+                          right: -28,
+                          top: -28,
+                          child: AppDesign.ambientOrb(
                             color: previewAccent,
-                            size: 54,
-                            iconSize: 26,
-                            radius: 16,
+                            size: 160,
                           ),
-                          const SizedBox(width: 16),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.manageAgencyProfileTitle,
-                                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Colors.white, letterSpacing: -0.3),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  l10n.manageAgencyProfileSub,
-                                  style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12.5),
-                                ),
-                              ],
-                            ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(22),
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 14,
+                            runSpacing: 12,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppDesign.glowingIconBox(
+                                    icon: Icons.storefront_rounded,
+                                    color: previewAccent,
+                                    size: 56,
+                                    iconSize: 27,
+                                    radius: 17,
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Flexible(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        AppDesign.premiumPageTitle(
+                                          context,
+                                          l10n.manageAgencyProfileTitle,
+                                          accent: previewAccent,
+                                          fontSize: 21,
+                                          onDarkSurface: true,
+                                          showAccentBar: false,
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '$liveAgencyName • ${l10n.manageAgencyProfileSub}',
+                                          style: TextStyle(color: Colors.white.withValues(alpha: 0.76), fontSize: 12.5),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  AppDesign.statusBadge(
+                                    label: l10n.portalStatusBadge(_agencyTenant!.status),
+                                    color: Colors.white,
+                                    backgroundColor: Colors.white.withValues(alpha: 0.14),
+                                    icon: Icons.verified_rounded,
+                                  ),
+                                  ElevatedButton.icon(
+                                    onPressed: saveProfile,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: previewAccent,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.save_rounded, size: 17),
+                                    label: Text(l10n.saveChangesBtn),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      AppDesign.statusBadge(
-                        label: l10n.portalStatusBadge(_agencyTenant!.status),
-                        color: Colors.white,
-                        backgroundColor: Colors.white.withValues(alpha: 0.14),
-                        icon: Icons.verified_rounded,
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 if (isDesktop)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(flex: 6, child: identityCard),
+                      Expanded(flex: 6, child: identityColumn),
                       const SizedBox(width: 18),
                       Expanded(flex: 4, child: brandingAndPreviewCard),
                     ],
                   )
                 else ...[
-                  identityCard,
+                  identityColumn,
                   const SizedBox(height: 16),
                   brandingAndPreviewCard,
                 ],
+                const SizedBox(height: 18),
               ],
             );
           },
@@ -3519,6 +3651,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             badgeLabel: isEdit ? l10n.editCrewBadge : l10n.newCrewBadge,
             icon: Icons.badge_rounded,
           accentColor: _primaryColor,
+          maxWidth: 860,
           submitLabel: isEdit
               ? l10n.saveChangesBtn
               : (selectedRole == UserRole.conductor
@@ -3584,123 +3717,231 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               });
             }
           },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              PremiumFormSection(
-                title: l10n.crewRoleSection,
-                icon: Icons.work_outline_rounded,
-                accent: _primaryColor,
-                children: [
-                  PremiumSegmentedOption<UserRole>(
-                    value: selectedRole,
-                    accent: _primaryColor,
-                    options: [
-                      (value: UserRole.driver, label: l10n.driverRole, icon: Icons.drive_eta_rounded),
-                      (value: UserRole.conductor, label: l10n.conductorRole, icon: Icons.confirmation_number_outlined),
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final paired = constraints.maxWidth >= 560;
+              final adaptiveAccent = AppDesign.adaptiveAccent(ctx, _primaryColor);
+              final nameField = TextField(
+                controller: nameCtrl,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: selectedRole == UserRole.conductor
+                      ? l10n.conductorNameReq
+                      : l10n.driverNameReq,
+                  prefixIcon: Icons.person_outline_rounded,
+                  accent: _primaryColor,
+                ),
+              );
+              final phoneField = TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: l10n.phoneReq,
+                  prefixIcon: Icons.phone_outlined,
+                  accent: _primaryColor,
+                ),
+              );
+              final emailField = TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: l10n.emailOpt,
+                  prefixIcon: Icons.email_outlined,
+                  accent: _primaryColor,
+                ),
+              );
+              final licenseField = TextField(
+                controller: licenseCtrl,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: selectedRole == UserRole.driver
+                      ? l10n.driverLicenseShortReq
+                      : l10n.conductorBadgeIdOpt,
+                  prefixIcon: Icons.badge_outlined,
+                  accent: _primaryColor,
+                ),
+              );
+              final expiryTile = InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: licenseExpiresAt ??
+                        DateTime.now().add(const Duration(days: 365)),
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2040),
+                  );
+                  if (picked != null) {
+                    setDialogState(() => licenseExpiresAt = picked);
+                  }
+                },
+                child: Container(
+                  height: 50,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: AppDesign.surfaceSubtleOf(ctx),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: licenseExpiresAt != null
+                          ? adaptiveAccent.withValues(alpha: 0.55)
+                          : AppDesign.borderOf(ctx),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_available_rounded,
+                        size: 19,
+                        color: adaptiveAccent,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          licenseExpiresAt == null
+                              ? l10n.driverLicenseExpiryLabel
+                              : '${licenseExpiresAt!.day.toString().padLeft(2, '0')}/${licenseExpiresAt!.month.toString().padLeft(2, '0')}/${licenseExpiresAt!.year}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: licenseExpiresAt != null
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: licenseExpiresAt != null
+                                ? AppDesign.inkOf(ctx)
+                                : AppDesign.inkMutedOf(ctx),
+                          ),
+                        ),
+                      ),
+                      if (licenseExpiresAt != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: Icon(Icons.close_rounded,
+                              size: 16, color: AppDesign.inkMutedOf(ctx)),
+                          onPressed: () =>
+                              setDialogState(() => licenseExpiresAt = null),
+                        )
+                      else
+                        Icon(Icons.calendar_today_rounded,
+                            size: 15, color: AppDesign.inkMutedOf(ctx)),
                     ],
-                    onChanged: (v) => setDialogState(() => selectedRole = v),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              PremiumFormSection(
-                title: l10n.profileLoginDetailsSection,
-                icon: Icons.person_outline_rounded,
-                accent: _primaryColor,
+                ),
+              );
+              final vehicleField = TextField(
+                controller: vehicleCtrl,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: selectedRole == UserRole.driver
+                      ? l10n.vehicleDetailsReqExample
+                      : l10n.assignedBusRouteOpt,
+                  prefixIcon: Icons.directions_bus_outlined,
+                  accent: _primaryColor,
+                ),
+              );
+              final passwordField = TextField(
+                controller: passwordCtrl,
+                decoration: premiumInputDecoration(
+                  ctx,
+                  label: l10n.pinPasswordReq6,
+                  prefixIcon: Icons.lock_outline_rounded,
+                  accent: _primaryColor,
+                ),
+              );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextField(
-                    controller: nameCtrl,
-                    decoration: premiumInputDecoration(
-                      ctx,
-                      label: selectedRole == UserRole.conductor ? l10n.conductorNameReq : l10n.driverNameReq,
-                      prefixIcon: Icons.person_outline_rounded,
-                      accent: _primaryColor,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: premiumInputDecoration(
-                      ctx,
-                      label: l10n.phoneReq,
-                      prefixIcon: Icons.phone_outlined,
-                      accent: _primaryColor,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: premiumInputDecoration(
-                      ctx,
-                      label: l10n.emailOpt,
-                      prefixIcon: Icons.email_outlined,
-                      accent: _primaryColor,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: licenseCtrl,
-                    decoration: premiumInputDecoration(
-                      ctx,
-                      label: selectedRole == UserRole.driver
-                          ? l10n.driverLicenseShortReq
-                          : l10n.conductorBadgeIdOpt,
-                      prefixIcon: Icons.badge_outlined,
-                      accent: _primaryColor,
-                    ),
-                  ),
-                  if (selectedRole == UserRole.driver) ...[
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.event_available_outlined, size: 17),
-                      label: Text(
-                        licenseExpiresAt == null
-                            ? l10n.driverLicenseExpiryLabel
-                            : '${l10n.driverLicenseExpiryLabel}: ${licenseExpiresAt!.day}/${licenseExpiresAt!.month}/${licenseExpiresAt!.year}',
-                      ),
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: licenseExpiresAt ?? DateTime.now().add(const Duration(days: 365)),
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2040),
-                        );
-                        if (picked != null) {
-                          setDialogState(() => licenseExpiresAt = picked);
-                        }
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: vehicleCtrl,
-                    decoration: premiumInputDecoration(
-                      ctx,
-                      label: selectedRole == UserRole.driver
-                          ? l10n.vehicleDetailsReqExample
-                          : l10n.assignedBusRouteOpt,
-                      prefixIcon: Icons.directions_bus_outlined,
-                      accent: _primaryColor,
-                    ),
-                  ),
-                  if (!isEdit) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: passwordCtrl,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.pinPasswordReq6,
-                        prefixIcon: Icons.lock_outline_rounded,
+                  PremiumFormSection(
+                    title: l10n.crewRoleSection,
+                    icon: Icons.work_outline_rounded,
+                    accent: _primaryColor,
+                    children: [
+                      PremiumSegmentedOption<UserRole>(
+                        value: selectedRole,
                         accent: _primaryColor,
+                        options: [
+                          (
+                            value: UserRole.driver,
+                            label: l10n.driverRole,
+                            icon: Icons.drive_eta_rounded
+                          ),
+                          (
+                            value: UserRole.conductor,
+                            label: l10n.conductorRole,
+                            icon: Icons.confirmation_number_outlined
+                          ),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedRole = v),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  PremiumFormSection(
+                    title: l10n.profileLoginDetailsSection,
+                    icon: Icons.person_outline_rounded,
+                    accent: _primaryColor,
+                    children: [
+                      if (paired) ...[
+                        Row(
+                          children: [
+                            Expanded(child: nameField),
+                            const SizedBox(width: 12),
+                            Expanded(child: phoneField),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(child: emailField),
+                            const SizedBox(width: 12),
+                            Expanded(child: licenseField),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(child: vehicleField),
+                            if (selectedRole == UserRole.driver) ...[
+                              const SizedBox(width: 12),
+                              Expanded(child: expiryTile),
+                            ] else if (!isEdit) ...[
+                              const SizedBox(width: 12),
+                              Expanded(child: passwordField),
+                            ],
+                          ],
+                        ),
+                        if (selectedRole == UserRole.driver && !isEdit) ...[
+                          const SizedBox(height: 12),
+                          passwordField,
+                        ],
+                      ] else ...[
+                        nameField,
+                        const SizedBox(height: 12),
+                        phoneField,
+                        const SizedBox(height: 12),
+                        emailField,
+                        const SizedBox(height: 12),
+                        licenseField,
+                        if (selectedRole == UserRole.driver) ...[
+                          const SizedBox(height: 12),
+                          expiryTile,
+                        ],
+                        const SizedBox(height: 12),
+                        vehicleField,
+                        if (!isEdit) ...[
+                          const SizedBox(height: 12),
+                          passwordField,
+                        ],
+                      ],
+                    ],
+                  ),
                 ],
-              ),
-            ],
+              );
+            },
           ),
         );
           },

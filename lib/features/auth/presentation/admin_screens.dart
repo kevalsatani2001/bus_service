@@ -744,164 +744,212 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               subtitle: l10n.addStaffDialogSubtitle,
               badgeLabel: l10n.newCrewBadge,
               icon: Icons.group_add_rounded,
-            accentColor: staffAccent,
-            submitLabel: l10n.saveStaffBtn,
-            submitIcon: Icons.person_add_alt_1_rounded,
-            isSubmitting: saving,
-            errorText: dialogError,
-            onCancel: () => Navigator.pop(ctx),
-            onSubmit: () async {
-              if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
-                setDialogState(() => dialogError = l10n.requiredFieldsError);
-                return;
-              }
-              if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
-                setDialogState(() => dialogError = l10n.licenseVehicleRequiredForDrivers);
-                return;
-              }
-              if (pinCtrl.text.trim().length < 6) {
-                setDialogState(() => dialogError = l10n.passwordMin6Error);
-                return;
-              }
+              accentColor: staffAccent,
+              maxWidth: 860,
+              submitLabel: l10n.saveStaffBtn,
+              submitIcon: Icons.person_add_alt_1_rounded,
+              isSubmitting: saving,
+              errorText: dialogError,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () async {
+                if (tenantId == null || phoneCtrl.text.trim().isEmpty || nameCtrl.text.trim().isEmpty) {
+                  setDialogState(() => dialogError = l10n.requiredFieldsError);
+                  return;
+                }
+                if (role == UserRole.driver && (licenseCtrl.text.trim().isEmpty || vehicleCtrl.text.trim().isEmpty)) {
+                  setDialogState(() => dialogError = l10n.licenseVehicleRequiredForDrivers);
+                  return;
+                }
+                if (pinCtrl.text.trim().length < 6) {
+                  setDialogState(() => dialogError = l10n.passwordMin6Error);
+                  return;
+                }
 
-              setDialogState(() {
-                saving = true;
-                dialogError = null;
-              });
-
-              try {
-                final staff = UserStaff(
-                  uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
-                  name: nameCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  role: role,
-                  tenantId: tenantId!,
-                  email: emailCtrl.text.trim(),
-                  licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
-                  vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
-                  status: 'approved',
-                );
-
-                await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
-                if (ctx.mounted) Navigator.pop(ctx);
-                _load();
-              } catch (e) {
                 setDialogState(() {
-                  saving = false;
-                  dialogError = e.toString().replaceFirst('Exception: ', '');
+                  saving = true;
+                  dialogError = null;
                 });
-              }
-            },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PremiumFormSection(
-                  title: l10n.agencyAndRoleSection,
-                  icon: Icons.apartment_rounded,
-                  accent: staffAccent,
-                  children: [
-                    DropdownButtonFormField<String>(
-                      value: tenantId,
-                      isExpanded: true,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.agency,
-                        prefixIcon: Icons.business_outlined,
-                        accent: staffAccent,
-                      ),
-                      items: _tenants
-                          .map((t) => DropdownMenuItem(value: t.id, child: Text(_agencyDisplayLabel(t), overflow: TextOverflow.ellipsis)))
-                          .toList(),
-                      onChanged: (v) => setDialogState(() => tenantId = v),
-                    ),
-                    const SizedBox(height: 12),
-                    PremiumSegmentedOption<UserRole>(
-                      value: role,
+
+                try {
+                  final staff = UserStaff(
+                    uid: 'S${DateTime.now().millisecondsSinceEpoch % 100000}',
+                    name: nameCtrl.text.trim(),
+                    phone: phoneCtrl.text.trim(),
+                    role: role,
+                    tenantId: tenantId!,
+                    email: emailCtrl.text.trim(),
+                    licenseNumber: role == UserRole.driver ? licenseCtrl.text.trim() : null,
+                    vehicleDetails: role == UserRole.driver ? vehicleCtrl.text.trim() : null,
+                    status: 'approved',
+                  );
+
+                  await FirestoreService.instance.saveStaffWithPin(staff, pinCtrl.text.trim());
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _load();
+                } catch (e) {
+                  setDialogState(() {
+                    saving = false;
+                    dialogError = e.toString().replaceFirst('Exception: ', '');
+                  });
+                }
+              },
+              child: LayoutBuilder(
+                builder: (ctx, constraints) {
+                  final paired = constraints.maxWidth >= 560;
+                  final nameField = TextField(
+                    controller: nameCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.nameReq,
+                      prefixIcon: Icons.person_outline,
                       accent: staffAccent,
-                      options: [
-                        (value: UserRole.driver, label: l10n.driver, icon: Icons.drive_eta_outlined),
-                        (value: UserRole.conductor, label: l10n.conductor, icon: Icons.confirmation_num_outlined),
-                        (value: UserRole.agent, label: l10n.agent, icon: Icons.support_agent_outlined),
-                      ],
-                      onChanged: (v) => setDialogState(() => role = v),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                PremiumFormSection(
-                  title: l10n.staffIdentityAccessSection,
-                  icon: Icons.badge_outlined,
-                  accent: staffAccent,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.nameReq,
-                        prefixIcon: Icons.person_outline,
+                  );
+                  final phoneField = TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.mobileReq,
+                      prefixIcon: Icons.phone_outlined,
+                      accent: staffAccent,
+                    ),
+                  );
+                  final emailField = TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.emailLabel,
+                      prefixIcon: Icons.email_outlined,
+                      accent: staffAccent,
+                    ),
+                  );
+                  final licenseField = TextField(
+                    controller: licenseCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.licenseNumberReq,
+                      prefixIcon: Icons.card_membership_outlined,
+                      accent: staffAccent,
+                    ),
+                  );
+                  final vehicleField = TextField(
+                    controller: vehicleCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.vehicleNumberReq,
+                      prefixIcon: Icons.directions_bus_outlined,
+                      accent: staffAccent,
+                    ),
+                  );
+                  final pinField = TextField(
+                    controller: pinCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.passwordReq6,
+                      prefixIcon: Icons.lock_outline_rounded,
+                      accent: staffAccent,
+                    ),
+                  );
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      PremiumFormSection(
+                        title: l10n.agencyAndRoleSection,
+                        icon: Icons.apartment_rounded,
                         accent: staffAccent,
+                        children: [
+                          DropdownButtonFormField<String>(
+                            value: tenantId,
+                            isExpanded: true,
+                            decoration: premiumInputDecoration(
+                              ctx,
+                              label: l10n.agency,
+                              prefixIcon: Icons.business_outlined,
+                              accent: staffAccent,
+                            ),
+                            items: _tenants
+                                .map((t) => DropdownMenuItem(value: t.id, child: Text(_agencyDisplayLabel(t), overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (v) => setDialogState(() => tenantId = v),
+                          ),
+                          const SizedBox(height: 12),
+                          PremiumSegmentedOption<UserRole>(
+                            value: role,
+                            accent: staffAccent,
+                            options: [
+                              (value: UserRole.driver, label: l10n.driver, icon: Icons.drive_eta_outlined),
+                              (value: UserRole.conductor, label: l10n.conductor, icon: Icons.confirmation_num_outlined),
+                              (value: UserRole.agent, label: l10n.agent, icon: Icons.support_agent_outlined),
+                            ],
+                            onChanged: (v) => setDialogState(() => role = v),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.mobileReq,
-                        prefixIcon: Icons.phone_outlined,
+                      const SizedBox(height: 16),
+                      PremiumFormSection(
+                        title: l10n.staffIdentityAccessSection,
+                        icon: Icons.badge_outlined,
                         accent: staffAccent,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.emailLabel,
-                        prefixIcon: Icons.email_outlined,
-                        accent: staffAccent,
-                      ),
-                    ),
-                    if (role == UserRole.driver) ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: licenseCtrl,
-                        decoration: premiumInputDecoration(
-                          ctx,
-                          label: l10n.licenseNumberReq,
-                          prefixIcon: Icons.card_membership_outlined,
-                          accent: staffAccent,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: vehicleCtrl,
-                        decoration: premiumInputDecoration(
-                          ctx,
-                          label: l10n.vehicleNumberReq,
-                          prefixIcon: Icons.directions_bus_outlined,
-                          accent: staffAccent,
-                        ),
+                        children: [
+                          if (paired) ...[
+                            Row(
+                              children: [
+                                Expanded(child: nameField),
+                                const SizedBox(width: 12),
+                                Expanded(child: phoneField),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (role == UserRole.driver) ...[
+                              Row(
+                                children: [
+                                  Expanded(child: emailField),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: licenseField),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(child: vehicleField),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: pinField),
+                                ],
+                              ),
+                            ] else
+                              Row(
+                                children: [
+                                  Expanded(child: emailField),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: pinField),
+                                ],
+                              ),
+                          ] else ...[
+                            nameField,
+                            const SizedBox(height: 12),
+                            phoneField,
+                            const SizedBox(height: 12),
+                            emailField,
+                            if (role == UserRole.driver) ...[
+                              const SizedBox(height: 12),
+                              licenseField,
+                              const SizedBox(height: 12),
+                              vehicleField,
+                            ],
+                            const SizedBox(height: 12),
+                            pinField,
+                          ],
+                        ],
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: pinCtrl,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.passwordReq6,
-                        prefixIcon: Icons.lock_outline_rounded,
-                        accent: staffAccent,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          );
-        },
+                  );
+                },
+              ),
+            );
+          },
       ),
     ),
     );

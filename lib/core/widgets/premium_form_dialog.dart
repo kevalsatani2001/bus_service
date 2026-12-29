@@ -290,36 +290,83 @@ class PremiumFormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = AppDesign.isDark(context);
+    final adaptive = AppDesign.adaptiveAccent(context, accent);
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppDesign.surfaceSubtleOf(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppDesign.borderOf(context)),
+        color: AppDesign.surfaceOf(context),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: dark
+              ? adaptive.withValues(alpha: 0.22)
+              : AppDesign.borderOf(context),
+          width: 1.15,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: (dark ? Colors.black : accent)
+                .withValues(alpha: dark ? 0.28 : 0.06),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 15, color: accent),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                    color: AppDesign.inkMutedOf(context),
-                  ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(19),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 3,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    adaptive.withValues(alpha: 0.85),
+                    adaptive.withValues(alpha: 0.15),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ...children,
-        ],
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: adaptive.withValues(alpha: dark ? 0.18 : 0.11),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: adaptive.withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: Icon(icon, size: 15, color: adaptive),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          title.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.05,
+                            color: adaptive,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  ...children,
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -342,55 +389,78 @@ class PremiumSegmentedOption<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final surface = AppDesign.surfaceOf(context);
+    final dark = AppDesign.isDark(context);
+    final surface = AppDesign.surfaceSubtleOf(context);
     final border = AppDesign.borderOf(context);
     final inkMuted = AppDesign.inkMutedOf(context);
+    final adaptive = AppDesign.adaptiveAccent(context, accent, minDarkLightness: 0.78);
 
     return Row(
       children: [
         for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
+          if (i > 0) const SizedBox(width: 10),
           Expanded(
             child: InkWell(
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(14),
               onTap: () => onChanged(options[i].value),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(
-                  color: value == options[i].value
-                      ? accent.withValues(alpha: 0.14)
-                      : surface,
-                  borderRadius: BorderRadius.circular(13),
+                  gradient: value == options[i].value
+                      ? LinearGradient(
+                          colors: [
+                            accent.withValues(alpha: dark ? 0.36 : 0.16),
+                            adaptive.withValues(alpha: dark ? 0.18 : 0.08),
+                          ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : null,
+                  color: value == options[i].value ? null : surface,
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: value == options[i].value ? accent : border,
-                    width: value == options[i].value ? 1.6 : 1.1,
+                    color: value == options[i].value ? adaptive : border,
+                    width: value == options[i].value ? 1.6 : 1.0,
                   ),
+                  boxShadow: value == options[i].value
+                      ? [
+                          BoxShadow(
+                            color: accent.withValues(alpha: dark ? 0.28 : 0.14),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
                       options[i].icon,
-                      size: 16,
-                      color: value == options[i].value ? accent : inkMuted,
+                      size: 17,
+                      color: value == options[i].value ? adaptive : inkMuted,
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 7),
                     Flexible(
                       child: Text(
                         options[i].label,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: value == options[i].value
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: value == options[i].value
-                              ? accent
+                              ? (dark ? Colors.white : adaptive)
                               : AppDesign.inkOf(context),
                         ),
                       ),
                     ),
+                    if (value == options[i].value) ...[
+                      const SizedBox(width: 6),
+                      Icon(Icons.check_circle_rounded, size: 15, color: adaptive),
+                    ],
                   ],
                 ),
               ),
@@ -402,7 +472,7 @@ class PremiumSegmentedOption<T> extends StatelessWidget {
   }
 }
 
-/// Consistent modern input decoration with subtle fill and prefix icon styling.
+/// Consistent modern input decoration with subtle fill and high-contrast prefix icon styling.
 InputDecoration premiumInputDecoration(
   BuildContext context, {
   required String label,
@@ -410,13 +480,24 @@ InputDecoration premiumInputDecoration(
   required IconData prefixIcon,
   Color? accent,
 }) {
-  final effectiveAccent = accent ?? Theme.of(context).colorScheme.primary;
+  final rawAccent = accent ?? Theme.of(context).colorScheme.primary;
+  final effectiveAccent = AppDesign.adaptiveAccent(context, rawAccent);
   return InputDecoration(
     labelText: label,
     hintText: hint,
     filled: true,
-    fillColor: AppDesign.surfaceOf(context),
+    fillColor: AppDesign.surfaceSubtleOf(context),
     prefixIcon: Icon(prefixIcon, size: 19, color: effectiveAccent),
+    labelStyle: TextStyle(
+      color: AppDesign.inkMutedOf(context),
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    ),
+    floatingLabelStyle: TextStyle(
+      color: effectiveAccent,
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+    ),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
@@ -466,7 +547,7 @@ class PremiumFormScreen extends StatelessWidget {
     required this.onSubmit,
     this.onCancel,
     required this.child,
-    this.maxWidth = 680,
+    this.maxWidth = 820,
   });
 
   @override
@@ -548,14 +629,13 @@ class PremiumFormScreen extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
+                                  AppDesign.premiumPageTitle(
+                                    context,
                                     title,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.35,
-                                    ),
+                                    accent: accentColor,
+                                    fontSize: 19,
+                                    onDarkSurface: true,
+                                    showAccentBar: false,
                                   ),
                                   if (subtitle != null &&
                                       subtitle!.trim().isNotEmpty) ...[
@@ -564,8 +644,8 @@ class PremiumFormScreen extends StatelessWidget {
                                       subtitle!,
                                       style: TextStyle(
                                         color: Colors.white
-                                            .withValues(alpha: 0.74),
-                                        fontSize: 12,
+                                            .withValues(alpha: 0.78),
+                                        fontSize: 12.2,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
