@@ -652,13 +652,13 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
             letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         TextField(
           controller: _phoneController,
           keyboardType: TextInputType.phone,
           decoration: premiumInputDecoration(
             context,
-            label: l10n.mobileNumberLabel,
+            hint: l10n.mobileNumberLabel,
             prefixIcon: Icons.phone_outlined,
             accent: widget.accentColor,
           ),
@@ -673,7 +673,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
             letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         TextField(
           controller: _pinController,
           obscureText: _obscurePin,
@@ -681,7 +681,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           onSubmitted: (_) => _login(),
           decoration: premiumInputDecoration(
             context,
-            label: l10n.pinPassword6PlusLabel,
+            hint: l10n.pinPassword6PlusLabel,
             prefixIcon: Icons.lock_outline_rounded,
             accent: widget.accentColor,
           ).copyWith(

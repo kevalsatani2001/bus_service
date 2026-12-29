@@ -473,12 +473,14 @@ class PremiumSegmentedOption<T> extends StatelessWidget {
 }
 
 /// Consistent modern input decoration with subtle fill and high-contrast prefix icon styling.
+/// Pass [label] = null when an external field header is already rendered above the input.
 InputDecoration premiumInputDecoration(
   BuildContext context, {
-  required String label,
+  String? label,
   String? hint,
   required IconData prefixIcon,
   Color? accent,
+  FloatingLabelBehavior? floatingLabelBehavior,
 }) {
   final rawAccent = accent ?? Theme.of(context).colorScheme.primary;
   final effectiveAccent = AppDesign.adaptiveAccent(context, rawAccent);
@@ -486,6 +488,9 @@ InputDecoration premiumInputDecoration(
     labelText: label,
     hintText: hint,
     hintMaxLines: 1,
+    floatingLabelBehavior: label == null
+        ? FloatingLabelBehavior.never
+        : (floatingLabelBehavior ?? FloatingLabelBehavior.auto),
     filled: true,
     fillColor: AppDesign.surfaceSubtleOf(context),
     prefixIcon: Icon(prefixIcon, size: 19, color: effectiveAccent),
@@ -497,15 +502,15 @@ InputDecoration premiumInputDecoration(
     ),
     floatingLabelStyle: TextStyle(
       color: effectiveAccent,
-      fontSize: 13,
+      fontSize: 12.2,
       fontWeight: FontWeight.w700,
     ),
     hintStyle: TextStyle(
       color: AppDesign.inkMutedOf(context).withValues(alpha: 0.68),
-      fontSize: 12.5,
+      fontSize: 12.8,
       overflow: TextOverflow.ellipsis,
     ),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15.5),
     border: OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),
       borderSide: BorderSide(color: AppDesign.borderOf(context)),
