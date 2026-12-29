@@ -102,7 +102,18 @@ class _PassengerChartScreenState extends State<PassengerChartScreen> {
             borderRadius: BorderRadius.zero,
           ),
         ),
-        title: Text(l10n.digitalPassengerChartTitle),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AppDesign.premiumPageTitle(
+            context,
+            l10n.digitalPassengerChartTitle,
+            accent: Colors.indigoAccent,
+            fontSize: 18.5,
+            onDarkSurface: true,
+            showAccentBar: false,
+          ),
+        ),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: 12),

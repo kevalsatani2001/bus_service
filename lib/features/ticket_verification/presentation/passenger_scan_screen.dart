@@ -615,7 +615,18 @@ class _PassengerScanScreenState extends State<PassengerScanScreen> {
                 onPressed: () => context.canPop() ? context.pop() : context.go('/'),
               )
             : null,
-        title: Text(l10n.scanQrTicketTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AppDesign.premiumPageTitle(
+            context,
+            l10n.scanQrTicketTitle,
+            accent: Colors.indigoAccent,
+            fontSize: 18.5,
+            onDarkSurface: true,
+            showAccentBar: false,
+          ),
+        ),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: 12),

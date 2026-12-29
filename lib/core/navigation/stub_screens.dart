@@ -161,15 +161,12 @@ class PassengerHomeScreen extends StatelessWidget {
                                                     ),
                                                     const SizedBox(width: 14),
                                                     Flexible(
-                                                      child: Text(
+                                                      child: AppDesign.premiumPageTitle(
+                                                        context,
                                                         'Yatra Pulse',
-                                                        style: TextStyle(
-                                                          fontSize: isDesktop ? 42 : 34,
-                                                          fontWeight: FontWeight.w900,
-                                                          color: Colors.white,
-                                                          height: 1.06,
-                                                          letterSpacing: -1.0,
-                                                        ),
+                                                        accent: themeColor,
+                                                        fontSize: isDesktop ? 42 : 34,
+                                                        onDarkSurface: true,
                                                       ),
                                                     ),
                                                   ],
@@ -1527,15 +1524,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
+                                        AppDesign.premiumPageTitle(
+                                          context,
                                           '${session?.name ?? l10n.driverRole} ($roleLabel)',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 18,
-                                            letterSpacing: -0.3,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
+                                          accent: const Color(0xFFEA580C),
+                                          fontSize: 19,
+                                          onDarkSurface: true,
+                                          showAccentBar: false,
                                         ),
                                         const SizedBox(height: 2),
                                         Text(

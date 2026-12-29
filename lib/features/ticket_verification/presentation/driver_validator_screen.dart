@@ -227,7 +227,18 @@ class _DriverValidatorScreenState extends State<DriverValidatorScreen> {
     return Scaffold(
       backgroundColor: AppDesign.obsidian,
       appBar: AppBar(
-        title: Text(l10n.boardingVerificationTitle, style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: AppDesign.premiumPageTitle(
+            context,
+            l10n.boardingVerificationTitle,
+            accent: Colors.indigoAccent,
+            fontSize: 18.5,
+            onDarkSurface: true,
+            showAccentBar: false,
+          ),
+        ),
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: 12),

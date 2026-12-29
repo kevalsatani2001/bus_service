@@ -1048,13 +1048,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: AppDesign.premiumPageTitle(
+                  context,
                   AppL10n.of(context).superAdminPanel,
-                  maxLines: 1,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: isMobile ? 16 : 17.5,
-                  ),
+                  accent: Colors.deepPurpleAccent,
+                  fontSize: isMobile ? 16.5 : 19,
+                  onDarkSurface: true,
+                  showAccentBar: false,
                 ),
               ),
             ),
@@ -1165,7 +1165,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ? AppDesign.ambientBackdrop(
                   context,
                   accent: Colors.deepPurple,
-                  child: _buildTab(),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) =>
+                        AppDesign.slideFadeTransition(anim, child),
+                    child: KeyedSubtree(
+                      key: ValueKey('admin_tab_m_$_tabIndex'),
+                      child: _buildTab(),
+                    ),
+                  ),
                 )
               : Row(
                   children: [
@@ -1208,7 +1218,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             constraints: const BoxConstraints(maxWidth: 1600),
                             child: SizedBox(
                               width: double.infinity,
-                              child: _buildTab(),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 260),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, anim) =>
+                                    AppDesign.slideFadeTransition(anim, child),
+                                child: KeyedSubtree(
+                                  key: ValueKey('admin_tab_d_$_tabIndex'),
+                                  child: _buildTab(),
+                                ),
+                              ),
                             ),
                           ),
                         ),

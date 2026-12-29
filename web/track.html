@@ -149,6 +149,34 @@
       letter-spacing: -0.02em;
     }
 
+    .brand-name {
+      font-weight: 900 !important;
+      background: linear-gradient(110deg, #FFFFFF 35%, #FDE68A 50%, #FFFFFF 65%);
+      background-size: 220% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: titleSweep 4.5s ease-in-out infinite;
+    }
+
+    @keyframes titleSweep {
+      0%, 100% { background-position: 120% 0; }
+      50% { background-position: -60% 0; }
+    }
+
+    .info-card, .state-card, .crew-tile {
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .info-card {
+      animation: cardFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes cardFadeUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
     /* Layout Shell */
     .app-shell {
       display: flex;

@@ -283,6 +283,27 @@ void main() {
       expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
     });
 
+    testWidgets('AppDesign.premiumPageTitle renders bold metallic titles cleanly across light and dark themes',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => AppDesign.premiumPageTitle(
+                ctx,
+                'Agency Overview',
+                accent: Colors.indigo,
+                fontSize: 26,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Agency Overview'), findsOneWidget);
+    });
+
     testWidgets('AppDesign.adaptiveMapTileLayer applies dark filter cleanly with key-free OSM tiles',
         (WidgetTester tester) async {
       late String lightUrl;

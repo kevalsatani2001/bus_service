@@ -504,9 +504,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               title: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: AppDesign.premiumPageTitle(
+                  context,
                   '${navItems[_activeTabIndex]['title']}',
-                  maxLines: 1,
+                  accent: _primaryColor,
+                  fontSize: 18,
+                  onDarkSurface: true,
+                  showAccentBar: false,
                 ),
               ),
               backgroundColor: AppDesign.obsidian,
@@ -648,17 +652,13 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                AppDesign.premiumPageTitle(
+                  context,
                   navItems[_activeTabIndex]['title'] as String,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    color: AppDesign.inkOf(context),
-                    letterSpacing: -0.4,
-                  ),
+                  accent: _primaryColor,
+                  fontSize: 26,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text(
                   l10n.agencyWelcomeSummary,
                   overflow: TextOverflow.ellipsis,

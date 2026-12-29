@@ -86,11 +86,16 @@ class AppRouter {
   static Page<void> _motionPage(GoRouterState state, Widget child) {
     return CustomTransitionPage<void>(
       key: state.pageKey,
-      transitionDuration: const Duration(milliseconds: 260),
-      reverseTransitionDuration: const Duration(milliseconds: 200),
+      transitionDuration: const Duration(milliseconds: 300),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
       child: child,
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
-        return AppDesign.slideFadeTransition(animation, child);
+        return AppDesign.slideFadeTransition(
+          animation,
+          child,
+          beginOffset: const Offset(0, 0.035),
+          beginScale: 0.985,
+        );
       },
     );
   }
