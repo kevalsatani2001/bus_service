@@ -148,7 +148,7 @@ void main() {
       await tester.tap(find.text('Plans'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Subscription Plans (CRUD)'), findsOneWidget);
+      expect(find.text('Subscription Plans'), findsOneWidget);
       expect(find.text('Starter'), findsOneWidget);
       expect(find.text('Growth'), findsOneWidget);
       expect(find.text('Unlimited Drivers & Conductors'), findsAtLeastNWidgets(1));

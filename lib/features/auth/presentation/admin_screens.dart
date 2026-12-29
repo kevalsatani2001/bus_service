@@ -844,6 +844,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       backgroundColor: AppDesign.canvasOf(context),
       drawer: isMobile ? _buildAdminDrawer(context, userName) : null,
       appBar: AppBar(
+        titleSpacing: isMobile ? 0 : null,
         flexibleSpace: Container(
           decoration: AppDesign.obsidianHeroDecoration(
             accent: Colors.deepPurple,
@@ -862,16 +863,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const SizedBox(width: 10),
             ],
             Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    AppL10n.of(context).superAdminPanel,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16.5),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  AppL10n.of(context).superAdminPanel,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: isMobile ? 16 : 17.5,
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -1033,39 +1035,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ],
                 ),
       bottomNavigationBar: isMobile ? _buildMobileBottomDock(context) : null,
-      floatingActionButton: _tabIndex == 1
-          ? FloatingActionButton.extended(
-              onPressed: _showAddAgencyDialog,
-              icon: const Icon(Icons.add_business_rounded),
-              label: Text(AppL10n.of(context).addAgency),
-              backgroundColor: Colors.deepPurple,
-              foregroundColor: Colors.white,
-            )
-          : _tabIndex == 2
-              ? FloatingActionButton.extended(
-                  onPressed: _showAddStaffDialog,
-                  icon: const Icon(Icons.person_add_rounded),
-                  label: Text(AppL10n.of(context).addStaffDriver),
-                  backgroundColor: Colors.deepPurple,
-                  foregroundColor: Colors.white,
-                )
-              : (_tabIndex == 3 && _isOwnerAdmin)
-                  ? FloatingActionButton.extended(
-                      onPressed: _showAddSubAdminDialog,
-                      icon: const Icon(Icons.shield_rounded),
-                      label: Text(AppL10n.of(context).addSubAdmin),
-                      backgroundColor: Colors.deepPurple,
-                      foregroundColor: Colors.white,
-                    )
-                  : (_tabIndex == 4 && _isOwnerAdmin)
-                      ? FloatingActionButton.extended(
-                          onPressed: () => _showPlanFormDialog(),
-                          icon: const Icon(Icons.add_card_rounded),
-                          label: Text(AppL10n.of(context).addPlan),
-                          backgroundColor: Colors.deepPurple,
-                          foregroundColor: Colors.white,
-                        )
-                      : null,
     );
   }
 
@@ -1134,40 +1103,54 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   final selected = _tabIndex == item.index;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      selected: selected,
-                      selectedTileColor: Colors.deepPurple.withValues(alpha: 0.12),
-                      selectedColor: Colors.deepPurple,
-                      leading: Icon(item.icon),
-                      title: Text(
-                        item.label,
-                        style: TextStyle(
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    child: Material(
+                      color: selected
+                          ? Colors.deepPurple.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                      child: ListTile(
+                        dense: true,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        leading: Icon(
+                          item.icon,
+                          size: 20,
+                          color: selected
+                              ? Colors.deepPurple
+                              : AppDesign.inkMutedOf(context),
                         ),
+                        title: Text(
+                          item.label,
+                          style: TextStyle(
+                            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                            fontSize: 13.5,
+                            color: selected
+                                ? Colors.deepPurple
+                                : AppDesign.inkOf(context),
+                          ),
+                        ),
+                        trailing: item.index == noticesIndex
+                            ? ValueListenableBuilder<int>(
+                                valueListenable: NoticeService.instance.unreadCountNotifier,
+                                builder: (_, unread, __) => unread > 0
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.deepPurple,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          '$unread',
+                                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink(),
+                              )
+                            : null,
+                        onTap: () {
+                          setState(() => _tabIndex = item.index);
+                          Navigator.of(context).pop();
+                        },
                       ),
-                      trailing: item.index == noticesIndex
-                          ? ValueListenableBuilder<int>(
-                              valueListenable: NoticeService.instance.unreadCountNotifier,
-                              builder: (_, unread, __) => unread > 0
-                                  ? Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: Colors.deepPurple,
-                                        borderRadius: BorderRadius.circular(999),
-                                      ),
-                                      child: Text(
-                                        '$unread',
-                                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
-                            )
-                          : null,
-                      onTap: () {
-                        setState(() => _tabIndex = item.index);
-                        Navigator.of(context).pop();
-                      },
                     ),
                   );
                 }),
@@ -1179,20 +1162,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     try {
                       session = ctx.read<AuthBloc>().state.session;
                     } catch (_) {}
-                    return SwitchListTile.adaptive(
-                      secondary: Icon(
+                    return ListTile(
+                      dense: true,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      leading: Icon(
                         enabled ? Icons.sos_rounded : Icons.nights_stay_outlined,
-                        color: enabled ? Colors.redAccent : null,
+                        size: 20,
+                        color: enabled ? Colors.redAccent : AppDesign.inkMutedOf(ctx),
                       ),
                       title: Text(
                         l10n.nightWatchToggleLabel,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                       ),
-                      value: enabled,
-                      onChanged: session == null
+                      trailing: Transform.scale(
+                        scale: 0.82,
+                        child: Switch.adaptive(
+                          value: enabled,
+                          onChanged: session == null
+                              ? null
+                              : (val) async {
+                                  await SosService.instance.setNightWatchEnabled(session!, enabled: val);
+                                },
+                        ),
+                      ),
+                      onTap: session == null
                           ? null
-                          : (val) async {
-                              await SosService.instance.setNightWatchEnabled(session!, enabled: val);
+                          : () async {
+                              await SosService.instance.setNightWatchEnabled(session!, enabled: !enabled);
                             },
                     );
                   },
@@ -1553,21 +1549,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 18),
           LayoutBuilder(
             builder: (context, constraints) {
-              final cols = constraints.maxWidth < 420
-                  ? 1
-                  : (constraints.maxWidth < 760 ? 2 : 4);
-              final cardWidth = (constraints.maxWidth - (16 * (cols - 1))) / cols;
+              final cols = constraints.maxWidth >= 900
+                  ? 4
+                  : (constraints.maxWidth >= 320 ? 2 : 1);
+              final spacing = isMobile ? 12.0 : 16.0;
+              final cardWidth =
+                  (constraints.maxWidth - (spacing * (cols - 1))) / cols;
               return Wrap(
-                spacing: 16,
-                runSpacing: 16,
+                spacing: spacing,
+                runSpacing: spacing,
                 children: [
-                  _statCard(l10n.totalAgencies, '${_tenants.length}', Icons.business_rounded, Colors.teal, cardWidth),
-                  _statCard(l10n.totalDrivers, '$totalDrivers', Icons.directions_bus_rounded, Colors.orange, cardWidth),
-                  _statCard(l10n.totalBookings, '$_totalTicketCount', Icons.confirmation_number_rounded, Colors.blue, cardWidth),
-                  _statCard(l10n.totalRevenue, '₹$totalRevenue', Icons.currency_rupee_rounded, Colors.green, cardWidth),
+                  _statCard(l10n.totalAgencies, '${_tenants.length}', Icons.business_rounded, Colors.teal, cardWidth, compact: isMobile),
+                  _statCard(l10n.totalDrivers, '$totalDrivers', Icons.directions_bus_rounded, Colors.orange, cardWidth, compact: isMobile),
+                  _statCard(l10n.totalBookings, '$_totalTicketCount', Icons.confirmation_number_rounded, Colors.blue, cardWidth, compact: isMobile),
+                  _statCard(l10n.totalRevenue, '₹$totalRevenue', Icons.currency_rupee_rounded, Colors.green, cardWidth, compact: isMobile),
                 ],
               );
             },
@@ -1629,32 +1627,71 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _statCard(String title, String value, IconData icon, Color color, double width) {
+  Widget _statCard(
+    String title,
+    String value,
+    IconData icon,
+    Color color,
+    double width, {
+    bool compact = false,
+  }) {
     return SizedBox(
       width: width,
       child: Container(
         decoration: AppDesign.cardDecorationOf(
           context,
-          radius: 22,
+          radius: compact ? 18 : 22,
           borderColor: color.withValues(alpha: 0.22),
           shadowColor: color,
         ),
-        padding: const EdgeInsets.all(20),
+        padding: EdgeInsets.all(compact ? 14 : 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                AppDesign.glowingIconBox(icon: icon, color: color, size: 44, iconSize: 21, radius: 14),
-                AppDesign.statusBadge(label: AppL10n.of(context).liveBadge, color: color, showDot: true),
+                AppDesign.glowingIconBox(
+                  icon: icon,
+                  color: color,
+                  size: compact ? 36 : 44,
+                  iconSize: compact ? 18 : 21,
+                  radius: compact ? 11 : 14,
+                ),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 7 : 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AppDesign.liveDot(color: color, size: 5.5),
+                      if (!compact) ...[
+                        const SizedBox(width: 5),
+                        Text(
+                          AppL10n.of(context).liveBadge,
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: compact ? 12 : 16),
             Text(
               value,
               style: TextStyle(
-                fontSize: 27,
+                fontSize: compact ? 22 : 27,
                 fontWeight: FontWeight.w900,
                 color: AppDesign.inkOf(context),
                 letterSpacing: -0.6,
@@ -1662,10 +1699,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
               title,
-              style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 13, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: AppDesign.inkMutedOf(context),
+                fontSize: compact ? 12 : 13,
+                fontWeight: FontWeight.w600,
+              ),
               overflow: TextOverflow.ellipsis,
             ),
           ],
@@ -1750,7 +1791,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         const spacing = 14.0;
         final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
         return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 84),
+          padding: const EdgeInsets.only(bottom: 98),
           child: Wrap(
             spacing: spacing,
             runSpacing: spacing,
@@ -1925,7 +1966,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final agencyDropdown = DropdownButtonFormField<String?>(
       value: _selectedFilterAgencyId,
       isExpanded: true,
-      decoration: InputDecoration(labelText: l10n.filterByAgency, border: const OutlineInputBorder()),
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.filterByAgency,
+        prefixIcon: Icons.storefront_outlined,
+        accent: Colors.deepPurple,
+      ),
       items: [
         DropdownMenuItem<String?>(value: null, child: Text(l10n.allAgencies, overflow: TextOverflow.ellipsis)),
         ..._tenants.where((t) => t.status == 'approved' || t.isActive).map((t) => DropdownMenuItem<String?>(
@@ -1937,10 +1983,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
 
     final searchField = TextField(
-      decoration: InputDecoration(
-        labelText: l10n.searchByNameOrPhone,
-        prefixIcon: const Icon(Icons.search),
-        border: const OutlineInputBorder(),
+      decoration: premiumInputDecoration(
+        context,
+        label: l10n.searchByNameOrPhone,
+        prefixIcon: Icons.search_rounded,
+        accent: Colors.deepPurple,
       ),
       onChanged: (val) => setState(() => _driverSearchQuery = val),
     );
@@ -2007,40 +2054,114 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             return SizedBox(
                               width: cardWidth,
                               child: Container(
+                                padding: const EdgeInsets.all(16),
                                 decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: Colors.deepOrange),
-                                child: ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                                  leading: AppDesign.iconBadge(
-                                    icon: Icons.directions_bus_rounded,
-                                    color: Colors.deepOrange,
-                                    size: 46,
-                                    iconSize: 22,
-                                    radius: 14,
-                                  ),
-                                  title: Text(
-                                    driver.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontWeight: FontWeight.w800, color: AppDesign.inkOf(context)),
-                                  ),
-                                  subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Text(
-                                      l10n.driverRowSubtitle(
-                                        driver.phone,
-                                        agencyName,
-                                        driver.licenseNumber ?? l10n.naLabel,
-                                        driver.vehicleDetails ?? l10n.naLabel,
-                                      ),
-                                      style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.2, height: 1.35),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        AppDesign.glowingIconBox(
+                                          icon: driver.role == UserRole.conductor
+                                              ? Icons.confirmation_number_rounded
+                                              : Icons.directions_bus_rounded,
+                                          color: driver.role == UserRole.conductor
+                                              ? Colors.indigo
+                                              : Colors.deepOrange,
+                                          size: 42,
+                                          iconSize: 20,
+                                          radius: 13,
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                driver.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15.5,
+                                                  color: AppDesign.inkOf(context),
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              AppDesign.statusBadge(
+                                                label: driver.role == UserRole.conductor
+                                                    ? l10n.conductorUpper
+                                                    : l10n.driverUpper,
+                                                color: driver.role == UserRole.conductor
+                                                    ? Colors.indigo
+                                                    : Colors.deepOrange,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                                          onPressed: () => _deleteStaff(driver.uid),
+                                          tooltip: l10n.removeDriverTooltip,
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                  isThreeLine: true,
-                                  trailing: IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
-                                    onPressed: () => _deleteStaff(driver.uid),
-                                    tooltip: l10n.removeDriverTooltip,
-                                  ),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: AppDesign.surfaceSubtleOf(context),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: AppDesign.borderOf(context)),
+                                      ),
+                                      child: Wrap(
+                                        spacing: 12,
+                                        runSpacing: 6,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.phone_outlined, size: 14, color: AppDesign.inkMutedOf(context)),
+                                              const SizedBox(width: 5),
+                                              Text(driver.phone, style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppDesign.inkOf(context))),
+                                            ],
+                                          ),
+                                          if ((driver.vehicleDetails ?? '').isNotEmpty)
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.directions_bus_outlined, size: 14, color: AppDesign.inkMutedOf(context)),
+                                                const SizedBox(width: 5),
+                                                Text(driver.vehicleDetails!, style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700, color: AppDesign.inkOf(context))),
+                                              ],
+                                            ),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.storefront_outlined, size: 14, color: AppDesign.inkMutedOf(context)),
+                                              const SizedBox(width: 5),
+                                              Flexible(
+                                                child: Text(
+                                                  agencyName,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMutedOf(context)),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if ((driver.licenseNumber ?? '').isNotEmpty)
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.badge_outlined, size: 14, color: AppDesign.inkMutedOf(context)),
+                                                const SizedBox(width: 5),
+                                                Text(driver.licenseNumber!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMutedOf(context))),
+                                              ],
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             );
@@ -2410,7 +2531,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       const spacing = 14.0;
                       final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
                       return SingleChildScrollView(
-                        padding: const EdgeInsets.only(bottom: 84),
+                        padding: const EdgeInsets.only(bottom: 104),
                         child: Wrap(
                           spacing: spacing,
                           runSpacing: spacing,
@@ -2419,98 +2540,135 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             return SizedBox(
                               width: cardWidth,
                               child: Container(
-                                padding: const EdgeInsets.all(18),
                                 decoration: AppDesign.cardDecorationOf(
                                   context,
-                                  radius: 20,
+                                  radius: 22,
+                                  borderColor: cardColor.withValues(alpha: 0.24),
                                   shadowColor: cardColor,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            plan.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w800,
-                                              color: AppDesign.inkOf(context),
-                                            ),
-                                          ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(21),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        height: 4,
+                                        decoration: BoxDecoration(
+                                          gradient: AppDesign.heroGradient(cardColor),
                                         ),
-                                        if (plan.badge.isNotEmpty)
-                                          AppDesign.statusBadge(
-                                            label: plan.badge,
-                                            color: Colors.deepPurple,
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      plan.monthlyPriceInr <= 0
-                                          ? '₹0 • ${plan.durationDays}d'
-                                          : '₹${plan.monthlyPriceInr}/mo${plan.yearlyPriceInr > 0 ? " • ₹${plan.yearlyPriceInr}/yr" : ""}',
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.deepPurple,
                                       ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 6,
-                                      children: [
-                                        AppDesign.statusBadge(
-                                          label: l10n.maxBusesCount(plan.maxBuses),
-                                          color: Colors.teal,
-                                        ),
-                                        AppDesign.statusBadge(
-                                          label: l10n.unlimitedCrew,
-                                          color: AppDesign.emerald,
-                                        ),
-                                        if (!plan.isActive)
-                                          AppDesign.statusBadge(
-                                            label: 'HIDDEN',
-                                            color: Colors.redAccent,
-                                          ),
-                                      ],
-                                    ),
-                                    if (plan.description.isNotEmpty) ...[
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        plan.description,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          color: AppDesign.inkMutedOf(context),
-                                          height: 1.4,
+                                      Padding(
+                                        padding: const EdgeInsets.all(18),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    plan.name,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 18,
+                                                      fontWeight: FontWeight.w900,
+                                                      color: AppDesign.inkOf(context),
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (plan.badge.isNotEmpty)
+                                                  AppDesign.statusBadge(
+                                                    label: plan.badge,
+                                                    color: Colors.deepPurple,
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 10),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                              decoration: BoxDecoration(
+                                                color: Colors.deepPurple.withValues(alpha: 0.08),
+                                                borderRadius: BorderRadius.circular(12),
+                                              ),
+                                              child: Text(
+                                                plan.monthlyPriceInr <= 0
+                                                    ? '₹0 • ${plan.durationDays} Days Trial'
+                                                    : '₹${plan.monthlyPriceInr}/mo${plan.yearlyPriceInr > 0 ? "  •  ₹${plan.yearlyPriceInr}/yr" : ""}',
+                                                style: const TextStyle(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: Colors.deepPurple,
+                                                  fontFeatures: [FontFeature.tabularFigures()],
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            Row(
+                                              children: [
+                                                Icon(Icons.check_circle_rounded, size: 16, color: Colors.teal.shade600),
+                                                const SizedBox(width: 7),
+                                                Text(
+                                                  l10n.maxBusesCount(plan.maxBuses),
+                                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppDesign.inkOf(context)),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 6),
+                                            Row(
+                                              children: [
+                                                const Icon(Icons.check_circle_rounded, size: 16, color: AppDesign.emerald),
+                                                const SizedBox(width: 7),
+                                                Expanded(
+                                                  child: Text(
+                                                    l10n.unlimitedCrew,
+                                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppDesign.inkOf(context)),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            if (!plan.isActive) ...[
+                                              const SizedBox(height: 8),
+                                              AppDesign.statusBadge(label: 'HIDDEN', color: Colors.redAccent),
+                                            ],
+                                            if (plan.description.isNotEmpty) ...[
+                                              const SizedBox(height: 10),
+                                              Text(
+                                                plan.description,
+                                                style: TextStyle(
+                                                  fontSize: 12.2,
+                                                  color: AppDesign.inkMutedOf(context),
+                                                  height: 1.4,
+                                                ),
+                                              ),
+                                            ],
+                                            const Divider(height: 22),
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: OutlinedButton.icon(
+                                                    onPressed: () => _showPlanFormDialog(initialPlan: plan),
+                                                    icon: const Icon(Icons.edit_outlined, size: 16),
+                                                    label: Text(l10n.editPlan, overflow: TextOverflow.ellipsis),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                OutlinedButton.icon(
+                                                  style: OutlinedButton.styleFrom(
+                                                    foregroundColor: Colors.redAccent,
+                                                    side: BorderSide(color: Colors.redAccent.withValues(alpha: 0.35)),
+                                                  ),
+                                                  onPressed: () => _deletePlan(plan.id),
+                                                  icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                                                  label: Text(l10n.delete),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ],
-                                    const Divider(height: 22),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        TextButton.icon(
-                                          onPressed: () => _showPlanFormDialog(initialPlan: plan),
-                                          icon: const Icon(Icons.edit_outlined, size: 17),
-                                          label: Text(l10n.editPlan),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        TextButton.icon(
-                                          style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-                                          onPressed: () => _deletePlan(plan.id),
-                                          icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                                          label: Text(l10n.delete),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                  ),
                                 ),
                               ),
                             );
@@ -2680,7 +2838,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               controller: badgeCtrl,
                               decoration: premiumInputDecoration(
                                 ctx,
-                                label: 'Badge (e.g. POPULAR)',
+                                label: 'Badge Tag',
                                 prefixIcon: Icons.auto_awesome_outlined,
                                 accent: accent,
                               ),

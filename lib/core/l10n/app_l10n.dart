@@ -2942,7 +2942,7 @@ class AppL10n {
   // ---------------------------------------------------------------------------
   String get plansTab => pick('Plans', 'પ્લાન્સ', 'प्लान');
   String get plansManagement =>
-      pick('Subscription Plans (CRUD)', 'સબ્સ્ક્રિપ્શન પ્લાન્સ (CRUD)', 'सब्सक्रिप्शन प्लान (CRUD)');
+      pick('Subscription Plans', 'સબ્સ્ક્રિપ્શન પ્લાન્સ', 'सब्सक्रिप्शन प्लान');
   String get addPlan => pick('Add Plan', 'નવો પ્લાન ઉમેરો', 'नया प्लान जोड़ें');
   String get editPlan => pick('Edit Plan', 'પ્લાન સુધારો', 'प्लान संपादित करें');
   String get createPlanTitle =>
@@ -2955,7 +2955,11 @@ class AppL10n {
       pick('Unlimited Drivers & Conductors', 'અનલિમિટેડ ડ્રાઇવર અને કંડક્ટર', 'अनलिमिटेड ड्राइवर व कंडक्टर');
   String maxBusesCount(int count) => count <= 0
       ? unlimitedBuses
-      : pick('$count Buses Max', 'મહત્તમ $count બસ', 'अधिकतम $count बसें');
+      : pick(
+          count == 1 ? 'Up to 1 Bus' : 'Up to $count Buses',
+          'મહત્તમ $count બસ',
+          'अधिकतम $count बसें',
+        );
   String get assignSubscriptionPlanSection =>
       pick('SUBSCRIPTION & BUS LIMIT', 'સબ્સ્ક્રિપ્શન અને બસ લિમિટ', 'सब्सक्रिप्शन व बस लिमिट');
   String get changePlanBtn =>

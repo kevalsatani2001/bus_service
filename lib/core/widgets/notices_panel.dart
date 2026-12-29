@@ -243,6 +243,7 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
           TextField(
             controller: _titleCtrl,
             maxLength: 90,
+            buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
             decoration: InputDecoration(
               labelText: l10n.noticeTitleLabel,
               prefixIcon: const Icon(Icons.title_rounded),
@@ -254,11 +255,12 @@ class _PlatformNoticesPanelState extends State<PlatformNoticesPanel> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _messageCtrl,
-            maxLines: 3,
+            maxLines: 4,
             maxLength: 500,
+            buildCounter: (_, {required currentLength, required isFocused, required maxLength}) => null,
             decoration: InputDecoration(
               labelText: l10n.noticeMessageLabel,
               alignLabelWithHint: true,
