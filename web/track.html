@@ -427,8 +427,24 @@
     }
 
     .track-btn:disabled {
-      opacity: 0.65;
+      background: var(--brand);
+      color: #fff;
+      opacity: 0.82;
       cursor: not-allowed;
+    }
+
+    .track-btn-spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      border-top-color: #ffffff;
+      animation: ypSpin 0.7s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes ypSpin {
+      to { transform: rotate(360deg); }
     }
 
     /* Main Workspace: Mobile stacked, Desktop 2-col */
@@ -3294,6 +3310,8 @@
       window.history.replaceState(null, "", nextUrl);
 
       el.trackBtn.disabled = true;
+      el.trackBtn.innerHTML = `<span class="track-btn-spinner"></span><span id="trackBtnLabel">${t().trackBtn}</span>`;
+      el.trackBtnLabel = document.getElementById("trackBtnLabel");
       lastErrorState = null;
       setStatus("waiting", t().statusLoading);
       showView("loading");
@@ -3421,6 +3439,8 @@
         showErrorState({ kind: "load_error", code: err?.code || "" });
       } finally {
         el.trackBtn.disabled = false;
+        el.trackBtn.innerHTML = `<span id="trackBtnLabel">${t().trackBtn}</span>`;
+        el.trackBtnLabel = document.getElementById("trackBtnLabel");
       }
     }
 
@@ -3596,6 +3616,8 @@
         submittedAt: nowIso
       };
       el.submitModifyBtn.disabled = true;
+      const origModifyHtml = el.submitModifyBtn.innerHTML;
+      el.submitModifyBtn.innerHTML = `<span class="track-btn-spinner"></span><span>${origModifyHtml}</span>`;
       try {
         await setDoc(doc(db, "ticketRequests", payload.id), payload);
         _docMemCache.set(`yp_doc_ticketRequests_${payload.id}`, {
@@ -3611,6 +3633,7 @@
         alert(tr.reqFailedAlert(err?.code || err?.message || ""));
       } finally {
         el.submitModifyBtn.disabled = false;
+        el.submitModifyBtn.innerHTML = origModifyHtml;
       }
     });
 

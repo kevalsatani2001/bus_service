@@ -480,6 +480,8 @@ class _DriverSosSheetState extends State<DriverSosSheet> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFDC2626),
                       foregroundColor: Colors.white,
+                      disabledBackgroundColor: const Color(0xFFDC2626).withValues(alpha: 0.80),
+                      disabledForegroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -510,8 +512,10 @@ class _DriverSosSheetState extends State<DriverSosSheet> {
                         width: double.infinity,
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.green.shade800,
-                            side: BorderSide(color: Colors.green.shade400),
+                            foregroundColor: AppDesign.adaptiveAccent(context, Colors.green.shade800),
+                            side: BorderSide(
+                              color: AppDesign.adaptiveAccent(context, Colors.green.shade400),
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),

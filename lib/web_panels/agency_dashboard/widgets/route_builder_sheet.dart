@@ -643,10 +643,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           // Quick Gujarat Presets
           Text(
             l10n.quickPresetsLabel,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: Colors.black54,
+              color: AppDesign.inkMutedOf(context),
             ),
           ),
           const SizedBox(height: 6),
@@ -794,6 +794,8 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: widget.themeColor,
                 foregroundColor: Colors.white,
+                disabledBackgroundColor: widget.themeColor.withValues(alpha: 0.78),
+                disabledForegroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
@@ -922,7 +924,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             const SizedBox(height: 4),
             Text(
               l10n.toggleBoardingDropHint,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 11.5),
+              style: TextStyle(
+                color: AppDesign.inkMutedOf(context),
+                fontSize: 11.5,
+              ),
             ),
             if (_stops.length > 10) ...[
               const SizedBox(height: 8),
@@ -1109,8 +1114,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
       children: [
         Text(
           l10n.highwayOptionsFound(_routeOptions.length),
-          style: const TextStyle(
-              fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black87),
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: AppDesign.inkOf(context)),
         ),
         const SizedBox(height: 6),
         Wrap(
@@ -1120,9 +1127,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             final idx = entry.key;
             final opt = entry.value;
             final selected = idx == _selectedOptionIndex;
+            final accentFg = AppDesign.adaptiveAccent(context, widget.themeColor);
             return ChoiceChip(
               selected: selected,
-              selectedColor: widget.themeColor.withOpacity(0.16),
+              selectedColor: accentFg.withValues(alpha: 0.18),
               label: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
@@ -1138,7 +1146,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.bold,
-                      color: selected ? widget.themeColor : Colors.black87,
+                      color: selected ? accentFg : AppDesign.inkOf(context),
                     ),
                   ),
                   Text(
@@ -1146,7 +1154,8 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                       opt.corridorSummary,
                       opt.stops.length,
                     ),
-                    style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700),
+                    style: TextStyle(
+                        fontSize: 10.5, color: AppDesign.inkMutedOf(context)),
                   ),
                 ],
               ),
@@ -1268,7 +1277,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             padding: const EdgeInsets.only(top: 4, left: 6),
             child: Text(
               context.l10n.noExactMatchPlaceMsg(controller.text.trim()),
-              style: TextStyle(fontSize: 11, color: Colors.orange.shade800),
+              style: TextStyle(
+                fontSize: 11,
+                color: AppDesign.adaptiveAccent(context, Colors.orange.shade800),
+              ),
             ),
           ),
         if (suggestions.isNotEmpty)
@@ -1276,9 +1288,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             margin: const EdgeInsets.only(top: 4),
             constraints: const BoxConstraints(maxHeight: 190),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppDesign.surfaceOf(context),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade300),
+              border: Border.all(color: AppDesign.borderOf(context)),
               boxShadow: const [
                 BoxShadow(color: Colors.black12, blurRadius: 6)
               ],
@@ -1287,7 +1299,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               shrinkWrap: true,
               itemCount: suggestions.length,
               separatorBuilder: (_, __) =>
-                  Divider(height: 1, color: Colors.grey.shade100),
+                  Divider(height: 1, color: AppDesign.borderOf(context)),
               itemBuilder: (_, idx) {
                 final place = suggestions[idx];
                 return ListTile(
@@ -1373,7 +1385,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
             children: [
               Text(
                 context.l10n.sampleDeparturePreview,
-                style: const TextStyle(fontSize: 12, color: Colors.black54),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: AppDesign.inkMutedOf(context),
+                ),
               ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
@@ -1415,10 +1430,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? activeBg : Colors.white,
+          color: selected ? activeBg : AppDesign.surfaceSubtleOf(context),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: selected ? activeBorder : Colors.grey.shade300,
+            color: selected ? activeBorder : AppDesign.borderOf(context),
           ),
         ),
         child: Row(
@@ -1433,7 +1448,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                color: selected ? activeFg : Colors.black87,
+                color: selected ? activeFg : AppDesign.inkOf(context),
               ),
             ),
           ],
@@ -1453,14 +1468,15 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
         : (!stop.isBoardingPoint && stop.isDropPoint
             ? Colors.red
             : Colors.orange.shade700);
+    final isDark = AppDesign.isDark(context);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppDesign.surfaceOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppDesign.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1485,14 +1501,16 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                   children: [
                     Text(
                       stop.name,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13.5),
+                      style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13.5,
+                          color: AppDesign.inkOf(context)),
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
                       '${_formatClockOffset(mins)}  •  +${RouteDiscoveryService.formatDuration(mins)}  •  ${km.toStringAsFixed(0)} km',
-                      style:
-                          TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                      style: TextStyle(
+                          fontSize: 11, color: AppDesign.inkMutedOf(context)),
                     ),
                   ],
                 ),
@@ -1542,9 +1560,15 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               _stopTogglePill(
                 label: context.l10n.boardingToggleLabel,
                 selected: stop.isBoardingPoint,
-                activeBg: Colors.green.shade100,
-                activeBorder: Colors.green.shade400,
-                activeFg: Colors.green.shade900,
+                activeBg: isDark
+                    ? AppDesign.emerald.withValues(alpha: 0.22)
+                    : Colors.green.shade100,
+                activeBorder: isDark
+                    ? AppDesign.emerald.withValues(alpha: 0.65)
+                    : Colors.green.shade400,
+                activeFg: isDark
+                    ? const Color(0xFF6EE7B7)
+                    : Colors.green.shade900,
                 onTap: () {
                   final copy = List<RouteStop>.from(_stops);
                   copy[index] =
@@ -1555,9 +1579,15 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               _stopTogglePill(
                 label: context.l10n.dropHaltToggleLabel,
                 selected: stop.isDropPoint,
-                activeBg: Colors.orange.shade100,
-                activeBorder: Colors.orange.shade400,
-                activeFg: Colors.orange.shade900,
+                activeBg: isDark
+                    ? AppDesign.amber.withValues(alpha: 0.22)
+                    : Colors.orange.shade100,
+                activeBorder: isDark
+                    ? AppDesign.amber.withValues(alpha: 0.65)
+                    : Colors.orange.shade400,
+                activeFg: isDark
+                    ? const Color(0xFFFCD34D)
+                    : Colors.orange.shade900,
                 onTap: () {
                   final copy = List<RouteStop>.from(_stops);
                   copy[index] = stop.copyWith(isDropPoint: !stop.isDropPoint);
@@ -1648,8 +1678,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppDesign.surfaceOf(context),
                           borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppDesign.borderOf(context)),
                           boxShadow: const [
                             BoxShadow(color: Colors.black26, blurRadius: 3)
                           ],
@@ -1658,8 +1689,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                           '${idx + 1}. ${s.name}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 10, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: AppDesign.inkOf(context)),
                         ),
                       ),
                     );
@@ -1709,8 +1742,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.95),
+                  color: AppDesign.surfaceOf(context).withValues(alpha: 0.94),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: AppDesign.borderOf(context)),
                   boxShadow: const [
                     BoxShadow(color: Colors.black12, blurRadius: 6)
                   ],
@@ -1723,8 +1757,9 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                           ? Icons.hourglass_top
                           : (_mapTapAddsVia ? Icons.turn_right : Icons.touch_app),
                       size: 15,
-                      color:
-                          _mapTapAddsVia ? Colors.deepPurple : widget.themeColor,
+                      color: _mapTapAddsVia
+                          ? AppDesign.adaptiveAccent(context, Colors.deepPurple)
+                          : AppDesign.adaptiveAccent(context, widget.themeColor),
                     ),
                     const SizedBox(width: 6),
                     Flexible(
@@ -1736,8 +1771,10 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                                 : context.l10n.tapMapAddStop),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 11.5, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppDesign.inkOf(context)),
                       ),
                     ),
                   ],
@@ -1751,8 +1788,8 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
                 ),
                 selected: _mapTapAddsVia,
-                selectedColor: Colors.deepPurple.shade100,
-                backgroundColor: Colors.white,
+                selectedColor: Colors.deepPurple.withValues(alpha: 0.22),
+                backgroundColor: AppDesign.surfaceOf(context),
                 visualDensity: VisualDensity.compact,
                 onSelected: (v) => setState(() => _mapTapAddsVia = v),
               ),

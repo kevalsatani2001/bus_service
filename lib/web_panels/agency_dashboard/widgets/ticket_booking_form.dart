@@ -776,7 +776,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         const SizedBox(height: 14),
                         Text(
                           l10n.ticketBookedSuccessTitle,
-                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19.5, color: AppDesign.ink, letterSpacing: -0.3),
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 19.5, color: AppDesign.inkOf(context), letterSpacing: -0.3),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 4),
@@ -785,9 +785,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: AppDesign.surfaceSubtle,
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: AppDesign.border),
+                            border: Border.all(color: AppDesign.borderOf(context)),
                           ),
                           child: QrImageView(
                             data: trackingUrl,
@@ -2209,7 +2209,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                     Flexible(
                       child: Text(
                         l10n.differentWhatsappQuestion,
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMuted),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppDesign.inkMutedOf(context)),
                       ),
                     ),
                   ],

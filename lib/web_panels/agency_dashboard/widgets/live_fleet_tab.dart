@@ -318,7 +318,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                         Text(
                           l10n.speedAndTripSub(speedKmh.toStringAsFixed(1), effTrip.id),
                           style: TextStyle(
-                              fontSize: 12, color: Colors.grey.shade600),
+                              fontSize: 12, color: AppDesign.inkMutedOf(context)),
                         ),
                       ],
                     ),
@@ -338,9 +338,12 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                       itemBuilder: (_, idx) {
                         final p = preds[idx];
                         final color = switch (p.status) {
-                          StopStatus.passed => Colors.green.shade700,
-                          StopStatus.current => Colors.deepOrange.shade700,
-                          StopStatus.upcoming => Colors.indigo,
+                          StopStatus.passed =>
+                            AppDesign.adaptiveAccent(context, Colors.green.shade700),
+                          StopStatus.current =>
+                            AppDesign.adaptiveAccent(context, Colors.deepOrange.shade700),
+                          StopStatus.upcoming =>
+                            AppDesign.adaptiveAccent(context, Colors.indigo),
                         };
                         final tag = switch (p.status) {
                           StopStatus.passed => l10n.etaPassed,
@@ -534,12 +537,14 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
   }
 
   Widget _statPill(String label, String count, Color color) {
+    final fg = AppDesign.adaptiveAccent(context, color);
+    final isDark = AppDesign.isDark(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
+        color: fg.withValues(alpha: isDark ? 0.16 : 0.09),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: fg.withValues(alpha: isDark ? 0.34 : 0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -547,13 +552,13 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
           Text(
             count,
             style: TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 13, color: color),
+                fontWeight: FontWeight.w800, fontSize: 13, color: fg),
           ),
           const SizedBox(width: 5),
           Text(
             label,
             style: TextStyle(
-                fontSize: 11.5, fontWeight: FontWeight.w600, color: color),
+                fontSize: 11.5, fontWeight: FontWeight.w600, color: fg),
           ),
         ],
       ),
@@ -571,7 +576,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
         children: [
           Container(
             decoration: BoxDecoration(
-              color: Colors.grey.shade200,
+              color: AppDesign.surfaceSubtleOf(context),
               borderRadius: BorderRadius.circular(18),
             ),
             child: Center(
@@ -934,7 +939,8 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                                   : '',
                             ),
                             style: TextStyle(
-                                fontSize: 11.5, color: Colors.grey.shade800),
+                                fontSize: 11.5,
+                                color: AppDesign.inkMutedOf(context)),
                           )
                         else
                           Text(
@@ -943,7 +949,8 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                               pos.longitude.toStringAsFixed(4),
                             ),
                             style: TextStyle(
-                                fontSize: 11.5, color: Colors.grey.shade700),
+                                fontSize: 11.5,
+                                color: AppDesign.inkMutedOf(context)),
                           ),
                       ] else if (eff.status == TripStatus.scheduled) ...[
                         Text(
@@ -985,7 +992,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
                         _relativePing(l10n, lastPing),
                       ),
                       style: TextStyle(
-                          fontSize: 11, color: Colors.grey.shade600),
+                          fontSize: 11, color: AppDesign.inkMutedOf(context)),
                     ),
                     if (delayMin > 0)
                       AppDesign.statusBadge(

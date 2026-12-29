@@ -346,5 +346,70 @@ void main() {
       expect(darkUrl, contains('openstreetmap.org'));
       expect(darkHasFilter, isTrue);
     });
+
+    testWidgets('AppDesign.primaryButton keeps colored gradient and label when loading even if onPressed is null',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: Scaffold(
+            body: Center(
+              child: AppDesign.primaryButton(
+                label: 'Confirm Seat',
+                color: const Color(0xFF3F51B5),
+                loading: true,
+                onPressed: null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Confirm Seat'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      final buttonContainers = tester.widgetList<Container>(find.byType(Container)).where((c) {
+        final dec = c.decoration;
+        return dec is BoxDecoration && dec.gradient != null;
+      }).toList();
+      expect(buttonContainers, isNotEmpty);
+    });
+
+    testWidgets('AppDesign.adaptiveAccent lightens dark indigo for dark surfaces and preserves on light',
+        (WidgetTester tester) async {
+      const darkIndigo = Color(0xFF3F51B5);
+      late Color lightColor;
+      late Color darkColor;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: Builder(
+            builder: (ctx) {
+              lightColor = AppDesign.adaptiveAccent(ctx, darkIndigo);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(lightColor, darkIndigo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.dark,
+          home: Builder(
+            builder: (ctx) {
+              darkColor = AppDesign.adaptiveAccent(ctx, darkIndigo);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(HSLColor.fromColor(darkColor).lightness, greaterThanOrEqualTo(0.70));
+    });
   });
 }

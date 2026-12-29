@@ -259,6 +259,9 @@ class TenantThemeLoader {
     final inkColor = isDark ? AppDesign.darkInk : AppDesign.ink;
     final mutedInk = isDark ? AppDesign.darkInkMuted : AppDesign.inkMuted;
     final borderColor = isDark ? AppDesign.darkBorder : AppDesign.border;
+    final adaptivePrimary = isDark
+        ? AppDesign.lightenForDark(primaryColor, minLightness: 0.74)
+        : primaryColor;
     final fallbacks = _fallbacksFor(language);
     final isIndic = language != AppLanguage.en;
 
@@ -346,9 +349,9 @@ class TenantThemeLoader {
         side: BorderSide(color: borderColor),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: primaryColor,
+        labelColor: adaptivePrimary,
         unselectedLabelColor: mutedInk,
-        indicatorColor: primaryColor,
+        indicatorColor: adaptivePrimary,
         labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
         unselectedLabelStyle:
             const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
@@ -363,7 +366,7 @@ class TenantThemeLoader {
           return TextStyle(
             fontSize: 11.5,
             fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            color: selected ? primaryColor : mutedInk,
+            color: selected ? adaptivePrimary : mutedInk,
           );
         }),
       ),
@@ -420,7 +423,7 @@ class TenantThemeLoader {
           fontWeight: FontWeight.w600,
         ),
         hintStyle: TextStyle(
-          color: mutedInk.withValues(alpha: 0.7),
+          color: mutedInk.withValues(alpha: isDark ? 0.78 : 0.70),
           fontSize: 13,
         ),
         border: OutlineInputBorder(
@@ -433,7 +436,7 @@ class TenantThemeLoader {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: primaryColor, width: 1.8),
+          borderSide: BorderSide(color: adaptivePrimary, width: 1.8),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -446,17 +449,37 @@ class TenantThemeLoader {
         style: ElevatedButton.styleFrom(
           backgroundColor: primaryColor,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: primaryColor.withValues(alpha: 0.74),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.92),
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
           textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primaryColor,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: primaryColor.withValues(alpha: 0.74),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.92),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: adaptivePrimary,
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: isDark ? Colors.white : primaryColor,
           side: BorderSide(
-            color: (isDark ? Colors.white : primaryColor).withValues(alpha: 0.30),
+            color: (isDark ? Colors.white : primaryColor).withValues(alpha: isDark ? 0.24 : 0.30),
             width: 1.3,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),

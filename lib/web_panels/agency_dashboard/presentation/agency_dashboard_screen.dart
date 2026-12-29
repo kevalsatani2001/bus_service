@@ -578,7 +578,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             : Icons.warning_amber_rounded,
                                         color: _agencyTenant!.isSubscriptionLocked()
                                             ? AppDesign.coral
-                                            : Colors.amber.shade800,
+                                            : AppDesign.adaptiveAccent(
+                                                context,
+                                                Colors.amber.shade800,
+                                              ),
                                         size: 20,
                                       ),
                                       const SizedBox(width: 10),
@@ -1047,7 +1050,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.directions_bus_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(l10n.noBusesAddedYet, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(l10n.noBusesAddedYet, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
                       ],
                     ),
                   )
@@ -1139,7 +1142,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 visualDensity: VisualDensity.compact,
                                                 constraints: const BoxConstraints(),
                                                 padding: const EdgeInsets.all(6),
-                                                icon: Icon(Icons.edit_outlined, size: 18, color: _primaryColor),
+                                                icon: Icon(Icons.edit_outlined, size: 18, color: AppDesign.adaptiveAccent(context, _primaryColor)),
                                                 onPressed: () => _showAddBusDialog(initialBus: bus),
                                               ),
                                               IconButton(
@@ -1356,7 +1359,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                           child: Text(
                                             l10n.bookSeatArrow,
                                             style: TextStyle(
-                                              color: _primaryColor,
+                                              color: AppDesign.adaptiveAccent(context, _primaryColor),
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                             ),
@@ -1415,7 +1418,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             const SizedBox(height: 6),
             Text(
               l10n.routesTabDesc,
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 12.5),
+              style: TextStyle(color: AppDesign.inkMutedOf(context), fontSize: 12.5),
             ),
             const SizedBox(height: 16),
             Expanded(
@@ -1423,7 +1426,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   ? Center(
                       child: Text(
                         l10n.noRoutesDefinedYet,
-                        style: TextStyle(color: Colors.grey.shade500),
+                        style: TextStyle(color: AppDesign.inkMutedOf(context)),
                       ),
                     )
                   : LayoutBuilder(
@@ -1509,7 +1512,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                   IconButton(
                                     tooltip: l10n.editRouteMapTooltip,
                                     icon: Icon(Icons.edit_location_alt,
-                                        color: _primaryColor),
+                                        color: AppDesign.adaptiveAccent(context, _primaryColor)),
                                     onPressed: () =>
                                         _openRouteBuilder(initialRoute: route),
                                   ),
@@ -1702,7 +1705,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.route_outlined, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(l10n.noTripsScheduledYet, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(l10n.noTripsScheduledYet, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
                       ],
                     ),
                   )
@@ -1776,12 +1779,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                       margin: const EdgeInsets.only(right: 4),
                                       decoration: BoxDecoration(
-                                        color: (trip.isBusPendingAssign ? Colors.amber : _primaryColor)
-                                            .withValues(alpha: 0.14),
+                                        color: (trip.isBusPendingAssign
+                                                ? AppDesign.amber
+                                                : AppDesign.adaptiveAccent(context, _primaryColor))
+                                            .withValues(alpha: 0.16),
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
-                                          color: (trip.isBusPendingAssign ? Colors.amber : _primaryColor)
-                                              .withValues(alpha: 0.4),
+                                          color: (trip.isBusPendingAssign
+                                                  ? AppDesign.amber
+                                                  : AppDesign.adaptiveAccent(context, _primaryColor))
+                                              .withValues(alpha: 0.42),
                                         ),
                                       ),
                                       child: Row(
@@ -1791,8 +1798,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                             Icons.directions_bus_filled_outlined,
                                             size: 14,
                                             color: trip.isBusPendingAssign
-                                                ? Colors.amber.shade800
-                                                : _primaryColor,
+                                                ? AppDesign.adaptiveAccent(context, Colors.amber.shade800)
+                                                : AppDesign.adaptiveAccent(context, _primaryColor),
                                           ),
                                           const SizedBox(width: 4),
                                           Text(
@@ -1801,8 +1808,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w800,
                                               color: trip.isBusPendingAssign
-                                                  ? Colors.amber.shade900
-                                                  : _primaryColor,
+                                                  ? AppDesign.adaptiveAccent(context, Colors.amber.shade900)
+                                                  : AppDesign.adaptiveAccent(context, _primaryColor),
                                             ),
                                           ),
                                         ],
@@ -1812,7 +1819,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 IconButton(
                                   tooltip: l10n.editTripTooltip,
                                   visualDensity: VisualDensity.compact,
-                                  icon: Icon(Icons.edit_outlined, size: 18, color: _primaryColor),
+                                  icon: Icon(Icons.edit_outlined, size: 18, color: AppDesign.adaptiveAccent(context, _primaryColor)),
                                   onPressed: () => _showScheduleTripDialog(initialTrip: trip),
                                 ),
                                 IconButton(
@@ -2196,7 +2203,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       children: [
                         AppDesign.iconBadge(icon: Icons.people_outline_rounded, color: _primaryColor, size: 56, iconSize: 28),
                         const SizedBox(height: 12),
-                        Text(context.l10n.noDriversAddedAgency, style: const TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMuted)),
+                        Text(context.l10n.noDriversAddedAgency, style: TextStyle(fontWeight: FontWeight.w700, color: AppDesign.inkMutedOf(context))),
                       ],
                     ),
                   )

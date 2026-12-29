@@ -52,6 +52,27 @@ class AppDesign {
   static Color borderOf(BuildContext context) =>
       isDark(context) ? darkBorder : border;
 
+  /// Lightens deep brand/semantic colors so badges, links, and icons remain
+  /// crisp and readable on dark obsidian surfaces.
+  static Color lightenForDark(Color color, {double minLightness = 0.72}) {
+    final hsl = HSLColor.fromColor(color);
+    if (hsl.lightness >= minLightness) return color;
+    return hsl
+        .withLightness(minLightness.clamp(0.0, 0.94))
+        .withSaturation((hsl.saturation * 0.95).clamp(0.35, 1.0))
+        .toColor();
+  }
+
+  /// Returns [color] on light surfaces and a luminous lifted variant in dark mode.
+  static Color adaptiveAccent(
+    BuildContext context,
+    Color color, {
+    double minDarkLightness = 0.74,
+  }) =>
+      isDark(context)
+          ? lightenForDark(color, minLightness: minDarkLightness)
+          : color;
+
   static const String osmTileUrl =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
@@ -413,37 +434,45 @@ class AppDesign {
     Color? backgroundColor,
     bool showDot = false,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: backgroundColor ?? color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showDot) ...[
-            liveDot(color: color, size: 6.5),
-            const SizedBox(width: 6),
-          ] else if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 5),
-          ],
-          Flexible(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.35,
-              ),
-              overflow: TextOverflow.ellipsis,
+    return Builder(
+      builder: (context) {
+        final dark = isDark(context);
+        final fg = dark ? lightenForDark(color, minLightness: 0.74) : color;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: backgroundColor ?? fg.withValues(alpha: dark ? 0.16 : 0.10),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: fg.withValues(alpha: dark ? 0.36 : 0.24),
             ),
           ),
-        ],
-      ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDot) ...[
+                liveDot(color: fg, size: 6.5),
+                const SizedBox(width: 6),
+              ] else if (icon != null) ...[
+                Icon(icon, size: 13, color: fg),
+                const SizedBox(width: 5),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.35,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -455,22 +484,30 @@ class AppDesign {
     double iconSize = 23,
     double radius = 14,
   }) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            color.withValues(alpha: 0.18),
-            color.withValues(alpha: 0.06),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Icon(icon, color: color, size: iconSize),
+    return Builder(
+      builder: (context) {
+        final dark = isDark(context);
+        final fg = dark ? lightenForDark(color, minLightness: 0.74) : color;
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                fg.withValues(alpha: dark ? 0.24 : 0.18),
+                fg.withValues(alpha: dark ? 0.10 : 0.06),
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(
+              color: fg.withValues(alpha: dark ? 0.34 : 0.22),
+            ),
+          ),
+          child: Icon(icon, color: fg, size: iconSize),
+        );
+      },
     );
   }
 
@@ -509,62 +546,79 @@ class AppDesign {
     bool loading = false,
     double height = 52,
   }) {
-    final inner = Container(
-      height: height,
-      decoration: BoxDecoration(
-        gradient: onPressed != null && !loading ? heroGradient(color) : null,
-        color: onPressed == null || loading ? border : null,
-        borderRadius: BorderRadius.circular(16),
-        border: onPressed != null && !loading
-            ? Border.all(
-                color: Colors.white.withValues(alpha: 0.22),
-                width: 1.0,
-              )
-            : null,
-        boxShadow: onPressed != null && !loading
-            ? [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.34),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: loading ? null : onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Center(
-              child: loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.3),
+    final isInteractive = onPressed != null && !loading;
+    final keepBrandSurface = loading || onPressed != null;
+
+    final inner = Builder(
+      builder: (context) {
+        final dark = isDark(context);
+        final disabledBg = dark ? darkSurfaceSubtle : const Color(0xFFD5DEE9);
+        final disabledFg = dark ? darkInkMuted : const Color(0xFF475569);
+        final labelColor = keepBrandSurface ? Colors.white : disabledFg;
+
+        return AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: loading ? 0.90 : 1.0,
+          child: Container(
+            height: height,
+            decoration: BoxDecoration(
+              gradient: keepBrandSurface ? heroGradient(color) : null,
+              color: keepBrandSurface ? null : disabledBg,
+              borderRadius: BorderRadius.circular(16),
+              border: keepBrandSurface
+                  ? Border.all(
+                      color: Colors.white.withValues(alpha: loading ? 0.28 : 0.22),
+                      width: 1.0,
                     )
-                  : Row(
+                  : Border.all(color: borderOf(context), width: 1.0),
+              boxShadow: keepBrandSurface
+                  ? [
+                      BoxShadow(
+                        color: color.withValues(alpha: loading ? 0.24 : 0.34),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.12),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: loading ? null : onPressed,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Center(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        if (icon != null) ...[
-                          Icon(icon, color: Colors.white, size: 19),
+                        if (loading) ...[
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.3,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                        ] else if (icon != null) ...[
+                          Icon(icon, color: labelColor, size: 19),
                           const SizedBox(width: 8),
                         ],
                         Flexible(
                           child: Text(
                             label,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: labelColor,
                               fontWeight: FontWeight.w800,
                               fontSize: 14.5,
                               letterSpacing: -0.1,
@@ -573,12 +627,15 @@ class AppDesign {
                         ),
                       ],
                     ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
-    if (onPressed == null || loading) return inner;
+    if (!isInteractive) return inner;
     return TactilePress(pressedScale: 0.975, child: inner);
   }
 
