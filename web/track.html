@@ -1604,6 +1604,7 @@
         reasonHint: "Reason or note for travel agency",
         submitReqBtn: "Submit Request to Agency",
         reqSentAlert: "Your request has been sent to the travel agency!",
+        reqFailedAlert: (msg) => `Could not send request. Please try again.${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `Request (${tp}) • ${st}`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
@@ -1737,6 +1738,7 @@
         reasonHint: "ટ્રાવેલ્સ માટે કારણ / નોંધ",
         submitReqBtn: "એજન્સીને વિનંતી મોકલો",
         reqSentAlert: "તમારી વિનંતી ટ્રાવેલ એજન્સીને મોકલાઈ ગઈ છે!",
+        reqFailedAlert: (msg) => `વિનંતી મોકલી શકાઈ નથી. કૃપા કરીને ફરી પ્રયાસ કરો.${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `વિનંતી (${tp}) • ${st}`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
@@ -1870,6 +1872,7 @@
         reasonHint: "ट्रैवल एजेंसी के लिए कारण / नोट",
         submitReqBtn: "एजेंसी को अनुरोध भेजें",
         reqSentAlert: "आपका अनुरोध ट्रैवल एजेंसी को भेज दिया गया है!",
+        reqFailedAlert: (msg) => `अनुरोध भेजा नहीं जा सका। कृपया पुनः प्रयास करें।${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `अनुरोध (${tp}) • ${st}`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
@@ -3159,7 +3162,7 @@
       if (hrs >= 24) pct = p.hours24PlusFeePct ?? 10;
       else if (hrs >= 12) pct = p.hours12To24FeePct ?? 25;
       else if (hrs >= 4) pct = p.hours4To12FeePct ?? 50;
-      const fare = Number(currentTicket?.fareAmount || 0);
+      const fare = Math.max(0, Number(currentTicket?.fareAmount || 0) + Number(currentTicket?.adjustmentAmount || 0));
       const fee = Math.round(fare * (pct / 100));
       const refund = Math.max(0, Math.round(fare - fee));
       el.policyEstimateBox.textContent = tr.policyLine(hrs, pct, fare, fee, refund);
@@ -3226,6 +3229,7 @@
         alert(tr.reqSentAlert);
       } catch (err) {
         console.error("Failed to submit request:", err);
+        alert(tr.reqFailedAlert(err?.code || err?.message || ""));
       } finally {
         el.submitModifyBtn.disabled = false;
       }

@@ -1831,9 +1831,13 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
               Text(
                 [
                   if (r.currentSeat.isNotEmpty) 'Seat ${r.currentSeat}',
+                  if (r.passengerPhone.isNotEmpty) r.passengerPhone,
                   if (r.requestedSeats.isNotEmpty) 'Wanted: ${r.requestedSeats}',
                   if (r.requestedDateOrTrip.isNotEmpty)
                     'Date/Trip: ${r.requestedDateOrTrip}',
+                  if (r.type == TicketRequestType.cancel &&
+                      (r.estimatedFee > 0 || r.estimatedRefund > 0))
+                    'Est. Fee ₹${r.estimatedFee.toStringAsFixed(0)} • Refund ₹${r.estimatedRefund.toStringAsFixed(0)}',
                   if (r.reason.isNotEmpty) r.reason,
                 ].join(' • '),
                 style: TextStyle(
@@ -1841,12 +1845,18 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                   color: AppDesign.inkMutedOf(context),
                 ),
               ),
-              if (r.isPending) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (r.passengerPhone.isNotEmpty)
+                    OutlinedButton.icon(
+                      onPressed: () => _callPassenger(r.passengerPhone),
+                      icon: const Icon(Icons.call_rounded, size: 15),
+                      label: Text(l10n.callBtn),
+                    ),
+                  if (r.isPending) ...[
                     FilledButton.icon(
                       onPressed: () => _approvePassengerRequest(r),
                       style: FilledButton.styleFrom(
@@ -1862,8 +1872,8 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                       label: Text(l10n.rejectReqBtn),
                     ),
                   ],
-                ),
-              ],
+                ],
+              ),
             ],
           ),
         );

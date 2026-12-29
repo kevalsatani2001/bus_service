@@ -1763,8 +1763,17 @@ class _ModifyCancelSheetState extends State<_ModifyCancelSheet> {
                   estimatedRefund: quote.refundAmount,
                   createdAt: DateTime.now(),
                 );
-                await FirestoreService.instance.submitTicketRequest(req);
-                if (context.mounted) Navigator.pop(context, req);
+                try {
+                  await FirestoreService.instance.submitTicketRequest(req);
+                  if (context.mounted) Navigator.pop(context, req);
+                } catch (e) {
+                  if (mounted) {
+                    setState(() => _submitting = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Failed to submit request: $e')),
+                    );
+                  }
+                }
               },
             ),
           ],

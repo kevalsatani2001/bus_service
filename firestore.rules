@@ -195,7 +195,16 @@ service cloud.firestore {
         || (hasStaffProfile()
             && resource.data.tenantId == callerStaff().tenantId
             && isActiveAgency(callerStaff().tenantId));
-      allow update, delete: if isAdmin() || isAgentFor(resource.data.tenantId);
+      allow update: if isAdmin()
+        || isAgentFor(resource.data.tenantId)
+        || (resource.data.status in ['pending', 'rejected']
+            && request.resource.data.status == 'pending'
+            && request.resource.data.ticketId == resource.data.ticketId
+            && request.resource.data.tenantId == resource.data.tenantId
+            && requestId == ('REQ_' + request.resource.data.ticketId)
+            && isActiveAgency(request.resource.data.tenantId)
+            && exists(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId)));
+      allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
 
     // Highway SOS / Emergency alerts (1 create triggers isolated FCM push; no public read)
