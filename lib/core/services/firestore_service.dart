@@ -1183,6 +1183,178 @@ class FirestoreService {
     }
   }
 
+  /// Creates multiple recurring/return trips using a single Firestore [WriteBatch]
+  /// and patches local cache in memory (0 extra Firestore reads).
+  Future<void> addTripsBatch(List<Trip> trips) async {
+    if (trips.isEmpty) return;
+    await _ensureLocalDbInitialized();
+    for (final trip in trips) {
+      _localTrips.removeWhere((t) => t.id == trip.id);
+      _localTrips.add(trip);
+      _ttlCache['trip:${trip.id}'] =
+          _CacheEntry<Trip>(trip, DateTime.now().add(_dynamicTripTtl));
+      _patchListCache<Trip>('trips:${trip.tenantId}', (list) {
+        list.removeWhere((t) => t.id == trip.id);
+        list.add(trip);
+        return list;
+      });
+    }
+    await _saveLocalTrips();
+
+    final db = _db;
+    if (db != null) {
+      for (var i = 0; i < trips.length; i += 450) {
+        final chunk = trips.sublist(
+          i,
+          i + 450 > trips.length ? trips.length : i + 450,
+        );
+        final batch = db.batch();
+        for (final trip in chunk) {
+          final (dataDays, _) = retentionForTenant(trip.tenantId);
+          final expireDate = AppConfig.resolveTripExpireAt(
+            trip.completedAt ?? trip.startDateTime,
+            retentionDays: dataDays,
+          );
+          batch.set(db.collection('trips').doc(trip.id), {
+            ...trip.toJson(),
+            'expireAt': Timestamp.fromDate(expireDate),
+          });
+        }
+        await batch.commit();
+      }
+    }
+  }
+
+  Future<Trip?> _updateTripEmbeddedLists(
+    String tripId,
+    Trip Function(Trip current) mutator, {
+    required Map<String, dynamic> Function(Trip next) firestorePatch,
+  }) async {
+    await _ensureLocalDbInitialized();
+    Trip? current =
+        _localTrips.where((t) => t.id == tripId).firstOrNull ??
+            await getTrip(tripId);
+    if (current == null) return null;
+    final next = mutator(current);
+    _localTrips.removeWhere((t) => t.id == tripId);
+    _localTrips.add(next);
+    _ttlCache['trip:$tripId'] =
+        _CacheEntry<Trip>(next, DateTime.now().add(_dynamicTripTtl));
+    _patchListCache<Trip>('trips:${next.tenantId}', (list) {
+      list.removeWhere((t) => t.id == tripId);
+      list.add(next);
+      return list;
+    });
+    await _saveLocalTrips();
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('trips').doc(tripId).set(
+        {'tenantId': next.tenantId, ...firestorePatch(next)},
+        SetOptions(merge: true),
+      );
+    }
+    return next;
+  }
+
+  Future<Trip?> addTripExpense(String tripId, TripExpense expense) {
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(expenses: [...cur.expenses, expense]),
+      firestorePatch: (next) => {
+        'expenses': next.expenses.map((e) => e.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> removeTripExpense(String tripId, String expenseId) {
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(
+        expenses: cur.expenses.where((e) => e.id != expenseId).toList(),
+      ),
+      firestorePatch: (next) => {
+        'expenses': next.expenses.map((e) => e.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> addTripParcel(String tripId, TripParcel parcel) {
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(parcels: [...cur.parcels, parcel]),
+      firestorePatch: (next) => {
+        'parcels': next.parcels.map((p) => p.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> toggleTripParcelDelivered(
+    String tripId,
+    String parcelId, {
+    required bool delivered,
+  }) {
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(
+        parcels: cur.parcels
+            .map((p) => p.id == parcelId ? p.copyWith(isDelivered: delivered) : p)
+            .toList(),
+      ),
+      firestorePatch: (next) => {
+        'parcels': next.parcels.map((p) => p.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> removeTripParcel(String tripId, String parcelId) {
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(
+        parcels: cur.parcels.where((p) => p.id != parcelId).toList(),
+      ),
+      firestorePatch: (next) => {
+        'parcels': next.parcels.map((p) => p.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> holdTripSeats(
+    String tripId,
+    List<SeatHold> newHolds, {
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) {
+        final newSeatSet = newHolds.map((h) => h.seat).toSet();
+        final activeKept = cur.seatHolds
+            .where((h) => ref.isBefore(h.heldUntil) && !newSeatSet.contains(h.seat))
+            .toList();
+        return cur.copyWith(seatHolds: [...activeKept, ...newHolds]);
+      },
+      firestorePatch: (next) => {
+        'seatHolds': next.seatHolds.map((h) => h.toJson()).toList(),
+      },
+    );
+  }
+
+  Future<Trip?> releaseTripSeatHold(String tripId, String seat, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    return _updateTripEmbeddedLists(
+      tripId,
+      (cur) => cur.copyWith(
+        seatHolds: cur.seatHolds
+            .where((h) => h.seat != seat.trim() && ref.isBefore(h.heldUntil))
+            .toList(),
+      ),
+      firestorePatch: (next) => {
+        'seatHolds': next.seatHolds.map((h) => h.toJson()).toList(),
+      },
+    );
+  }
+
   /// Deletes a trip from Firestore & local cache and clears related trip/seat caches.
   Future<void> deleteTrip(String tripId, {String? tenantId}) async {
     await _ensureLocalDbInitialized();
@@ -1316,8 +1488,12 @@ class FirestoreService {
       maxAllowed > 0 ? maxAllowed : (ticket.paidAmount + safeAdd),
     );
     final remaining = (maxAllowed - nextPaid).clamp(0.0, double.infinity);
+    final normalizedMode = method.trim().toLowerCase();
     final updated = ticket.copyWith(
       paidAmount: nextPaid,
+      paymentMode: normalizedMode == 'upi' || normalizedMode == 'card'
+          ? normalizedMode
+          : ticket.paymentMode,
       modificationHistory: [
         ...ticket.modificationHistory,
         TicketChangeLog(

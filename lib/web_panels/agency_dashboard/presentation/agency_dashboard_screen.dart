@@ -539,6 +539,58 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 _buildDesktopHeader(),
                                 const SizedBox(height: 20),
                               ],
+                              if (_agencyTenant != null &&
+                                  (_agencyTenant!.isPlanExpired ||
+                                      _agencyTenant!.isPlanExpiringSoon())) ...[
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 14),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: (_agencyTenant!.isSubscriptionLocked()
+                                            ? AppDesign.coral
+                                            : AppDesign.amber)
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: (_agencyTenant!.isSubscriptionLocked()
+                                              ? AppDesign.coral
+                                              : AppDesign.amber)
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _agencyTenant!.isSubscriptionLocked()
+                                            ? Icons.lock_clock_rounded
+                                            : Icons.warning_amber_rounded,
+                                        color: _agencyTenant!.isSubscriptionLocked()
+                                            ? AppDesign.coral
+                                            : Colors.amber.shade800,
+                                        size: 20,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          _agencyTenant!.isSubscriptionLocked()
+                                              ? '${l10n.subscriptionLockedTitle} — ${l10n.subscriptionLockedDesc}'
+                                              : l10n.planExpiringWarning(
+                                                  (_agencyTenant!.daysRemaining ?? 0).clamp(0, 365),
+                                                ),
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppDesign.inkOf(context),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               Expanded(
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 260),
@@ -898,6 +950,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   Widget _buildOverviewTab() {
     return AgencyOverviewTab(
+      tenantId: _tenantId,
       agencyName: _agencyTenant?.name ?? context.l10n.travelAgencyFallback,
       primaryColor: _primaryColor,
       buses: _buses,
@@ -906,6 +959,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       staff: _staff,
       recentTickets: _recentTickets,
       onNavigateTab: (idx) => setState(() => _activeTabIndex = idx),
+      onTicketPaidUpdated: _refreshTicketsOnly,
     );
   }
 
@@ -1059,6 +1113,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
+                                              if (bus.expiringDocuments().isNotEmpty) ...[
+                                                AppDesign.statusBadge(
+                                                  label: bus.expiringDocuments().any((d) => d.isExpired)
+                                                      ? l10n.docExpiredBadge
+                                                      : l10n.docExpiringSoonBadge,
+                                                  color: bus.expiringDocuments().any((d) => d.isExpired)
+                                                      ? AppDesign.coral
+                                                      : AppDesign.amber,
+                                                ),
+                                                const SizedBox(width: 4),
+                                              ],
                                               AppDesign.statusBadge(
                                                 label: l10n.readyBadge,
                                                 color: AppDesign.emerald,
@@ -2189,6 +2254,17 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 label: driver.role == UserRole.conductor ? context.l10n.conductorUpper : context.l10n.driverUpper,
                                                 color: driver.role == UserRole.conductor ? Colors.indigo : AppDesign.emerald,
                                               ),
+                                              if (driver.isLicenseExpiringSoon()) ...[
+                                                const SizedBox(height: 4),
+                                                AppDesign.statusBadge(
+                                                  label: driver.isLicenseExpired()
+                                                      ? context.l10n.docExpiredBadge
+                                                      : context.l10n.docExpiringSoonBadge,
+                                                  color: driver.isLicenseExpired()
+                                                      ? AppDesign.coral
+                                                      : AppDesign.amber,
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),
@@ -2997,6 +3073,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final licenseCtrl = TextEditingController(text: initialStaff?.licenseNumber ?? '');
     final vehicleCtrl = TextEditingController(text: initialStaff?.vehicleDetails ?? '');
     final passwordCtrl = TextEditingController(text: '123456');
+    DateTime? licenseExpiresAt = initialStaff?.licenseExpiresAt;
     var selectedRole = initialStaff?.role == UserRole.conductor
         ? UserRole.conductor
         : UserRole.driver;
@@ -3054,6 +3131,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   email: emailCtrl.text.trim(),
                   licenseNumber: licenseCtrl.text.trim(),
                   vehicleDetails: vehicleCtrl.text.trim(),
+                  licenseExpiresAt: licenseExpiresAt,
+                  clearLicenseExpiresAt: licenseExpiresAt == null,
                 );
                 await FirestoreService.instance.updateStaffProfile(updated);
               } else {
@@ -3068,6 +3147,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   licenseNumber: licenseCtrl.text.trim(),
                   vehicleDetails: vehicleCtrl.text.trim(),
                   status: 'approved',
+                  licenseExpiresAt: licenseExpiresAt,
                 );
                 await FirestoreService.instance.saveStaffWithPin(member, passwordCtrl.text.trim());
               }
@@ -3148,6 +3228,28 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       accent: _primaryColor,
                     ),
                   ),
+                  if (selectedRole == UserRole.driver) ...[
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.event_available_outlined, size: 17),
+                      label: Text(
+                        licenseExpiresAt == null
+                            ? l10n.driverLicenseExpiryLabel
+                            : '${l10n.driverLicenseExpiryLabel}: ${licenseExpiresAt!.day}/${licenseExpiresAt!.month}/${licenseExpiresAt!.year}',
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: licenseExpiresAt ?? DateTime.now().add(const Duration(days: 365)),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2040),
+                        );
+                        if (picked != null) {
+                          setDialogState(() => licenseExpiresAt = picked);
+                        }
+                      },
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   TextField(
                     controller: vehicleCtrl,
@@ -3216,6 +3318,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     var interiorPhotoUrl = initialBus?.interiorPhotoUrl ?? '';
     var berthPhotoUrls = List<String>.from(initialBus?.berthPhotoUrls ?? const []);
     var layout = initialBus?.layoutType ?? BusLayoutType.sleeper;
+    DateTime? insExp = initialBus?.insuranceExpiresAt;
+    DateTime? pucExp = initialBus?.pucExpiresAt;
+    DateTime? fitExp = initialBus?.fitnessExpiresAt;
+    DateTime? perExp = initialBus?.permitExpiresAt;
     var saving = false;
     String? dialogError;
 
@@ -3258,6 +3364,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   exteriorPhotoUrl: exteriorPhotoUrl.trim(),
                   interiorPhotoUrl: interiorPhotoUrl.trim(),
                   berthPhotoUrls: berthPhotoUrls,
+                  insuranceExpiresAt: insExp,
+                  pucExpiresAt: pucExp,
+                  fitnessExpiresAt: fitExp,
+                  permitExpiresAt: perExp,
                 );
               await FirestoreService.instance.addBus(bus);
               if (ctx.mounted) Navigator.pop(ctx);
@@ -3419,6 +3529,46 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 onInteriorChanged: (val) => setDialogState(() => interiorPhotoUrl = val),
                 onBerthsChanged: (list) => setDialogState(() => berthPhotoUrls = list),
               ),
+              const SizedBox(height: 16),
+              PremiumFormSection(
+                title: l10n.complianceDocsTitle,
+                icon: Icons.verified_user_outlined,
+                accent: _primaryColor,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final docItem in [
+                        (l10n.insuranceExpiryLabel, insExp, (DateTime d) => insExp = d),
+                        (l10n.pucExpiryLabel, pucExp, (DateTime d) => pucExp = d),
+                        (l10n.fitnessExpiryLabel, fitExp, (DateTime d) => fitExp = d),
+                        (l10n.permitExpiryLabel, perExp, (DateTime d) => perExp = d),
+                      ])
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.event_note_outlined, size: 15),
+                          label: Text(
+                            docItem.$2 == null
+                                ? docItem.$1
+                                : '${docItem.$1}: ${docItem.$2!.day}/${docItem.$2!.month}/${docItem.$2!.year}',
+                            style: const TextStyle(fontSize: 11.5),
+                          ),
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: docItem.$2 ?? DateTime.now().add(const Duration(days: 180)),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2040),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => docItem.$3(picked));
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ],
           ),
         );
@@ -3430,6 +3580,23 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
 
   void _showScheduleTripDialog({Trip? initialTrip}) {
     final isEdit = initialTrip != null;
+    if (!isEdit && (_agencyTenant?.isSubscriptionLocked() ?? false)) {
+      final l10n = context.l10n;
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l10n.subscriptionLockedTitle),
+          content: Text(l10n.subscriptionLockedDesc),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.gotItOk),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final availableRoutes = _routes.isNotEmpty
         ? _routes
         : [
@@ -3456,6 +3623,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         : availableRoutes.first.id;
     var status = initialTrip?.status ?? TripStatus.scheduled;
     var departureDateTime = initialTrip?.startDateTime ?? DateTime.now();
+    int repeatDays = 1;
+    bool alsoReturn = false;
     var saving = false;
     String? dialogError;
 
@@ -3492,32 +3661,102 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               }
               setDialogState(() => saving = true);
               try {
-                final trip = Trip(
-                  id: initialTrip?.id ?? 'TR${DateTime.now().millisecondsSinceEpoch % 10000}',
-                  tenantId: _tenantId,
-                  busId: busId!,
-                  driverId: driverId!,
-                  conductorId: conductorId ?? '',
-                  routeId: routeId,
-                  status: status,
-                  startDateTime: departureDateTime,
-                  departedAt: status == TripStatus.live
-                      ? (initialTrip?.departedAt ?? DateTime.now())
-                      : initialTrip?.departedAt,
-                  completedAt: status == TripStatus.completed
-                      ? (initialTrip?.completedAt ?? DateTime.now())
-                      : initialTrip?.completedAt,
-                  delayMinutes: initialTrip?.delayMinutes ?? 0,
-                );
                 final chosenBusNum = _buses
                         .where((b) => b.id == busId)
                         .map((b) => b.busNumber)
                         .firstOrNull ??
                     '';
-                await FirestoreService.instance.addTrip(
-                  trip,
-                  busNumber: chosenBusNum,
-                );
+                if (isEdit || repeatDays <= 1) {
+                  final trip = Trip(
+                    id: initialTrip?.id ?? 'TR${DateTime.now().millisecondsSinceEpoch % 10000}',
+                    tenantId: _tenantId,
+                    busId: busId!,
+                    driverId: driverId!,
+                    conductorId: conductorId ?? '',
+                    routeId: routeId,
+                    status: status,
+                    startDateTime: departureDateTime,
+                    departedAt: status == TripStatus.live
+                        ? (initialTrip?.departedAt ?? DateTime.now())
+                        : initialTrip?.departedAt,
+                    completedAt: status == TripStatus.completed
+                        ? (initialTrip?.completedAt ?? DateTime.now())
+                        : initialTrip?.completedAt,
+                    delayMinutes: initialTrip?.delayMinutes ?? 0,
+                    expenses: initialTrip?.expenses ?? const [],
+                    parcels: initialTrip?.parcels ?? const [],
+                    seatHolds: initialTrip?.seatHolds ?? const [],
+                  );
+                  await FirestoreService.instance.addTrip(
+                    trip,
+                    busNumber: chosenBusNum,
+                  );
+                  if (!isEdit && alsoReturn) {
+                    final revRoute = availableRoutes
+                        .where((r) =>
+                            r.id != routeId &&
+                            r.origin.trim().toLowerCase() ==
+                                selectedRoute.destination.trim().toLowerCase() &&
+                            r.destination.trim().toLowerCase() ==
+                                selectedRoute.origin.trim().toLowerCase())
+                        .firstOrNull;
+                    if (revRoute != null) {
+                      final retTrip = Trip(
+                        id: 'TRR${DateTime.now().millisecondsSinceEpoch % 10000}',
+                        tenantId: _tenantId,
+                        busId: busId!,
+                        driverId: driverId!,
+                        conductorId: conductorId ?? '',
+                        routeId: revRoute.id,
+                        status: TripStatus.scheduled,
+                        startDateTime: departureDateTime.add(const Duration(days: 1)),
+                      );
+                      await FirestoreService.instance.addTrip(
+                        retTrip,
+                        busNumber: chosenBusNum,
+                      );
+                    }
+                  }
+                } else {
+                  final batchTrips = <Trip>[];
+                  final baseStamp = DateTime.now().millisecondsSinceEpoch % 100000;
+                  final revRoute = alsoReturn
+                      ? availableRoutes
+                          .where((r) =>
+                              r.id != routeId &&
+                              r.origin.trim().toLowerCase() ==
+                                  selectedRoute.destination.trim().toLowerCase() &&
+                              r.destination.trim().toLowerCase() ==
+                                  selectedRoute.origin.trim().toLowerCase())
+                          .firstOrNull
+                      : null;
+                  for (var d = 0; d < repeatDays; d++) {
+                    final dt = departureDateTime.add(Duration(days: d));
+                    batchTrips.add(Trip(
+                      id: 'TR${baseStamp}_D$d',
+                      tenantId: _tenantId,
+                      busId: busId!,
+                      driverId: driverId!,
+                      conductorId: conductorId ?? '',
+                      routeId: routeId,
+                      status: d == 0 ? status : TripStatus.scheduled,
+                      startDateTime: dt,
+                    ));
+                    if (revRoute != null) {
+                      batchTrips.add(Trip(
+                        id: 'TRR${baseStamp}_D$d',
+                        tenantId: _tenantId,
+                        busId: busId!,
+                        driverId: driverId!,
+                        conductorId: conductorId ?? '',
+                        routeId: revRoute.id,
+                        status: TripStatus.scheduled,
+                        startDateTime: dt.add(const Duration(days: 1)),
+                      ));
+                    }
+                  }
+                  await FirestoreService.instance.addTripsBatch(batchTrips);
+                }
                 if (ctx.mounted) Navigator.pop(ctx);
                 _loadData();
               } catch (e) {
@@ -3732,6 +3971,61 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         ),
                       ),
                     ),
+                    if (!isEdit) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        l10n.repeatTripLabel,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppDesign.inkOf(ctx),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final opt in [
+                            (1, l10n.repeatSingle),
+                            (7, l10n.repeat7Days),
+                            (15, l10n.repeat15Days),
+                            (30, l10n.repeat30Days),
+                          ])
+                            ChoiceChip(
+                              selected: repeatDays == opt.$1,
+                              label: Text(opt.$2, style: const TextStyle(fontSize: 11.5)),
+                              onSelected: (_) =>
+                                  setDialogState(() => repeatDays = opt.$1),
+                            ),
+                        ],
+                      ),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () =>
+                            setDialogState(() => alsoReturn = !alsoReturn),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: alsoReturn,
+                              visualDensity: VisualDensity.compact,
+                              activeColor: _primaryColor,
+                              onChanged: (v) =>
+                                  setDialogState(() => alsoReturn = v ?? false),
+                            ),
+                            Expanded(
+                              child: Text(
+                                l10n.alsoCreateReturnTrip,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],
@@ -3787,6 +4081,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   tenantId: _tenantId,
                   themeColor: _primaryColor,
                   agencyName: _agencyTenant?.name,
+                  isBookingLocked: _agencyTenant?.isSubscriptionLocked() ?? false,
                   onTicketBooked: _refreshTicketsOnly,
                   refreshVersion: _trips.length * 100 + _routes.length * 10 + _buses.length,
                 ),

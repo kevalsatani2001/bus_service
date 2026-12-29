@@ -34,12 +34,24 @@ class SleeperLayout extends StatefulWidget {
   /// When true (or when container width >= 860), wide Web layouts render Lower & Upper decks side-by-side.
   final bool showBothDecksOnWide;
 
+  /// List of seat numbers that are temporarily held on phone enquiry.
+  final Set<String> heldSeats;
+
+  /// When true on 1+2 / 2+1 sleeper coaches, double cabin seats (e.g. L2 & L3)
+  /// auto-select together as one indivisible Double Sofa unit.
+  final bool autoPairDoubleSofa;
+
   /// Callback triggered when an available seat is tapped.
   final ValueChanged<String> onSeatSelected;
+
+  /// Optional callback fired with the full updated seat selection set
+  /// (recommended when [autoPairDoubleSofa] is enabled).
+  final ValueChanged<Set<String>>? onSeatsChanged;
 
   const SleeperLayout({
     super.key,
     required this.bookedSeats,
+    this.heldSeats = const {},
     this.themeColor,
     this.selectedSeat,
     this.selectedSeats,
@@ -48,8 +60,50 @@ class SleeperLayout extends StatefulWidget {
     this.totalSeaterSeats = 40,
     this.multiSelect = false,
     this.showBothDecksOnWide = false,
+    this.autoPairDoubleSofa = true,
     required this.onSeatSelected,
+    this.onSeatsChanged,
   });
+
+  /// Returns the paired berth inside a double sofa cabin (e.g. `L2` <-> `L3`),
+  /// or `null` if [seat] is a single window berth / seater seat.
+  static String? doublePartnerFor(
+    String seat, {
+    int seatsPerDeck = 15,
+    bool singleOnLeft = true,
+  }) {
+    final trimmed = seat.trim().toUpperCase();
+    if (trimmed.length < 2) return null;
+    final prefix = trimmed[0];
+    if (prefix != 'L' && prefix != 'U') return null;
+    final num = int.tryParse(trimmed.substring(1));
+    if (num == null || num < 1 || num > seatsPerDeck) return null;
+    final posInRow = (num - 1) % 3;
+    int? partnerNum;
+    if (singleOnLeft) {
+      if (posInRow == 1) partnerNum = num + 1;
+      if (posInRow == 2) partnerNum = num - 1;
+    } else {
+      if (posInRow == 0) partnerNum = num + 1;
+      if (posInRow == 1) partnerNum = num - 1;
+    }
+    if (partnerNum == null || partnerNum < 1 || partnerNum > seatsPerDeck) {
+      return null;
+    }
+    return '$prefix$partnerNum';
+  }
+
+  static bool isDoubleCabinSeat(
+    String seat, {
+    int seatsPerDeck = 15,
+    bool singleOnLeft = true,
+  }) =>
+      doublePartnerFor(
+        seat,
+        seatsPerDeck: seatsPerDeck,
+        singleOnLeft: singleOnLeft,
+      ) !=
+      null;
 
   @override
   State<SleeperLayout> createState() => _SleeperLayoutState();
@@ -60,6 +114,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
   final Set<String> _selectedSeats = {};
   int _activeDeck = 0; // 0 = Lower, 1 = Upper
   bool _singleOnLeft = true; // Standard Indian 1+2: Single Left (Door), Double Right (Driver)
+  late bool _autoPairDoubleSofa = widget.autoPairDoubleSofa;
 
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
 
@@ -105,23 +160,43 @@ class _SleeperLayoutState extends State<SleeperLayout> {
   }
 
   void _handleSeatTap(String seatLabel) {
+    final partner = (_autoPairDoubleSofa &&
+            widget.layoutType == BusLayoutType.sleeper)
+        ? SleeperLayout.doublePartnerFor(
+            seatLabel,
+            seatsPerDeck: widget.seatsPerDeck,
+            singleOnLeft: _singleOnLeft,
+          )
+        : null;
+    if (partner != null &&
+        (widget.bookedSeats.contains(partner) ||
+            widget.heldSeats.contains(partner))) {
+      return;
+    }
+
     setState(() {
+      final targets = <String>[
+        seatLabel,
+        if (partner != null) partner,
+      ];
+      final allAlreadySelected = targets.every(_selectedSeats.contains);
       if (widget.multiSelect) {
-        if (_selectedSeats.contains(seatLabel)) {
-          _selectedSeats.remove(seatLabel);
+        if (allAlreadySelected) {
+          _selectedSeats.removeAll(targets);
         } else {
-          _selectedSeats.add(seatLabel);
+          _selectedSeats.addAll(targets);
         }
       } else {
-        if (_selectedSeats.contains(seatLabel)) {
+        if (allAlreadySelected) {
           _selectedSeats.clear();
         } else {
           _selectedSeats
             ..clear()
-            ..add(seatLabel);
+            ..addAll(targets);
         }
       }
     });
+    widget.onSeatsChanged?.call(Set<String>.from(_selectedSeats));
     widget.onSeatSelected(seatLabel);
   }
 
@@ -376,7 +451,14 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                   accent: AppDesign.inkMutedOf(context),
                   isLocked: true,
                 ),
-                if (!isSeater)
+                if (widget.heldSeats.isNotEmpty)
+                  _buildLegendItem(
+                    label: AppL10n.of(context).holdLegendLabel,
+                    fill: const Color(0xFFFEF3C7),
+                    border: const Color(0xFFD97706),
+                    accent: const Color(0xFFB45309),
+                  ),
+                if (!isSeater) ...[
                   InkWell(
                     borderRadius: BorderRadius.circular(8),
                     onTap: () => setState(() => _singleOnLeft = !_singleOnLeft),
@@ -406,6 +488,55 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                       ),
                     ),
                   ),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => setState(
+                        () => _autoPairDoubleSofa = !_autoPairDoubleSofa),
+                    child: Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: _autoPairDoubleSofa
+                            ? _primaryColor.withValues(alpha: 0.12)
+                            : AppDesign.surfaceSubtleOf(context),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _autoPairDoubleSofa
+                              ? _primaryColor.withValues(alpha: 0.45)
+                              : AppDesign.borderOf(context),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _autoPairDoubleSofa
+                                ? Icons.weekend_rounded
+                                : Icons.splitscreen_rounded,
+                            size: 13,
+                            color: _autoPairDoubleSofa
+                                ? _primaryColor
+                                : AppDesign.inkMutedOf(context),
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              AppL10n.of(context).doubleSofaLockLabel,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: _autoPairDoubleSofa
+                                    ? _primaryColor
+                                    : AppDesign.inkMutedOf(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
 
@@ -1030,12 +1161,25 @@ class _SleeperLayoutState extends State<SleeperLayout> {
     int secondNum, {
     required _WindowSide windowSide,
   }) {
+    final s1 = '$prefix$firstNum';
+    final s2 = '$prefix$secondNum';
+    final pairSelected =
+        _selectedSeats.contains(s1) && _selectedSeats.contains(s2);
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: AppDesign.surfaceSubtleOf(context),
+        color: pairSelected
+            ? _primaryColor.withValues(alpha: 0.08)
+            : AppDesign.surfaceSubtleOf(context),
         borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppDesign.borderOf(context)),
+        border: Border.all(
+          color: pairSelected
+              ? _primaryColor.withValues(alpha: 0.55)
+              : (_autoPairDoubleSofa
+                  ? _primaryColor.withValues(alpha: 0.25)
+                  : AppDesign.borderOf(context)),
+          width: _autoPairDoubleSofa ? 1.3 : 1.0,
+        ),
       ),
       child: Row(
         children: [
@@ -1047,7 +1191,7 @@ class _SleeperLayoutState extends State<SleeperLayout> {
                   windowSide == _WindowSide.left ? _WindowSide.left : null,
             ),
           ),
-          const SizedBox(width: 5),
+          SizedBox(width: _autoPairDoubleSofa ? 3 : 5),
           Expanded(
             child: _buildBerthCell(
               prefix,
@@ -1071,17 +1215,19 @@ class _SleeperLayoutState extends State<SleeperLayout> {
     }
     final seatLabel = '$prefix$seatNumber';
     final isBooked = widget.bookedSeats.contains(seatLabel);
+    final isHeld = !isBooked && widget.heldSeats.contains(seatLabel);
     final isSelected = _selectedSeats.contains(seatLabel);
 
     return _SleeperSeatWidget(
       label: seatLabel,
       isBooked: isBooked,
+      isHeld: isHeld,
       isSelected: isSelected,
       isWindow: windowSide != null,
       themeColor: _primaryColor,
       availableAccent: _availableAccent,
       onTap: () {
-        if (!isBooked) {
+        if (!isBooked && !isHeld) {
           _handleSeatTap(seatLabel);
         }
       },
@@ -1120,6 +1266,7 @@ class _SteeringWheelIcon extends StatelessWidget {
 class _SleeperSeatWidget extends StatefulWidget {
   final String label;
   final bool isBooked;
+  final bool isHeld;
   final bool isSelected;
   final bool isWindow;
   final Color themeColor;
@@ -1129,6 +1276,7 @@ class _SleeperSeatWidget extends StatefulWidget {
   const _SleeperSeatWidget({
     required this.label,
     required this.isBooked,
+    this.isHeld = false,
     required this.isSelected,
     required this.isWindow,
     required this.themeColor,
@@ -1146,6 +1294,7 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
   @override
   Widget build(BuildContext context) {
     final isDark = AppDesign.isDark(context);
+    final blocked = widget.isBooked || widget.isHeld;
     final Color backgroundColor;
     final Color borderColor;
     final Color pillowFill;
@@ -1158,6 +1307,12 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
       pillowFill = isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1);
       pillowBorder = isDark ? const Color(0xFF475569) : const Color(0xFF94A3B8);
       textColor = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    } else if (widget.isHeld) {
+      backgroundColor = isDark ? const Color(0xFF422006) : const Color(0xFFFEF3C7);
+      borderColor = const Color(0xFFD97706);
+      pillowFill = isDark ? const Color(0xFF78350F) : const Color(0xFFFDE68A);
+      pillowBorder = const Color(0xFFD97706);
+      textColor = isDark ? const Color(0xFFFDE68A) : const Color(0xFF92400E);
     } else if (widget.isSelected) {
       backgroundColor = widget.themeColor;
       borderColor = widget.themeColor;
@@ -1173,18 +1328,18 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
     }
 
     return MouseRegion(
-      cursor: widget.isBooked
+      cursor: blocked
           ? SystemMouseCursors.basic
           : SystemMouseCursors.click,
       child: GestureDetector(
       onTapDown: (_) {
-        if (!widget.isBooked) setState(() => _isTapping = true);
+        if (!blocked) setState(() => _isTapping = true);
       },
       onTapUp: (_) {
-        if (!widget.isBooked) setState(() => _isTapping = false);
+        if (!blocked) setState(() => _isTapping = false);
       },
       onTapCancel: () {
-        if (!widget.isBooked) setState(() => _isTapping = false);
+        if (!blocked) setState(() => _isTapping = false);
       },
       onTap: widget.onTap,
       child: AnimatedScale(
@@ -1210,7 +1365,7 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
                       offset: const Offset(0, 3),
                     ),
                   ]
-                : (widget.isBooked
+                : (blocked
                     ? null
                     : [
                         BoxShadow(
@@ -1239,6 +1394,9 @@ class _SleeperSeatWidgetState extends State<_SleeperSeatWidget> {
               else if (widget.isBooked)
                 const Icon(Icons.lock_outline_rounded,
                     size: 14, color: Color(0xFF64748B))
+              else if (widget.isHeld)
+                const Icon(Icons.hourglass_bottom_rounded,
+                    size: 14, color: Color(0xFFD97706))
               else if (widget.isWindow)
                 Container(
                   padding:

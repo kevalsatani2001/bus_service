@@ -86,7 +86,7 @@ service cloud.firestore {
         || (isCrewFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['status', 'departedAt', 'completedAt', 'delayMinutes', 'startDateTime', 'currentLocation', 'expireAt']));
+                .hasOnly(['status', 'departedAt', 'completedAt', 'delayMinutes', 'startDateTime', 'currentLocation', 'expireAt', 'expenses', 'parcels']));
     }
 
     // Routes and buses contain no personal data and are queried by passenger tracking screens

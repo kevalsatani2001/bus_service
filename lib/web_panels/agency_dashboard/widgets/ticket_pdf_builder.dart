@@ -291,14 +291,18 @@ class TicketPdfBuilder {
                           ],
                           pw.Expanded(
                             child: _infoTile(
-                              data.discountAmount > 0 ? 'NET FARE' : 'TOTAL FARE',
-                              'INR ${data.fareAmount.toStringAsFixed(0)}',
+                              data.gstAmount > 0
+                                  ? 'TOTAL (incl. 5% GST)'
+                                  : (data.discountAmount > 0
+                                      ? 'NET FARE'
+                                      : 'TOTAL FARE'),
+                              'INR ${data.fareAmount.toStringAsFixed(0)}${data.gstAmount > 0 ? " (GST ${data.gstAmount.toStringAsFixed(0)})" : ""}',
                             ),
                           ),
                           pw.SizedBox(width: 8),
                           pw.Expanded(
                             child: _infoTile(
-                              'DEPOSIT PAID',
+                              'PAID (${_pdfSafe(data.paymentMode).toUpperCase()})',
                               'INR ${data.paidAmount.toStringAsFixed(0)}',
                             ),
                           ),

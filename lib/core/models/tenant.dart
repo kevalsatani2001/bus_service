@@ -49,6 +49,25 @@ class Tenant {
   int? get daysRemaining =>
       planExpiresAt == null ? null : planExpiresAt!.difference(DateTime.now()).inDays;
 
+  int daysPastPlanExpiry({DateTime? now}) {
+    if (planExpiresAt == null) return 0;
+    final ref = now ?? DateTime.now();
+    if (!ref.isAfter(planExpiresAt!)) return 0;
+    return ref.difference(planExpiresAt!).inDays;
+  }
+
+  bool isPlanExpiringSoon({int withinDays = 5, DateTime? now}) {
+    if (planExpiresAt == null) return false;
+    final ref = now ?? DateTime.now();
+    return !ref.isAfter(planExpiresAt!) &&
+        planExpiresAt!.difference(ref).inDays <= withinDays;
+  }
+
+  bool isSubscriptionLocked({int graceDays = 3, DateTime? now}) {
+    if (planExpiresAt == null) return false;
+    return daysPastPlanExpiry(now: now) > graceDays;
+  }
+
   const Tenant({
     required this.id,
     required this.name,

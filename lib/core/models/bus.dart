@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 import '../l10n/app_l10n.dart';
+import 'utils.dart';
 
 enum BusLayoutType {
   sleeper,
@@ -27,6 +28,10 @@ class Bus {
   final String exteriorPhotoUrl;
   final String interiorPhotoUrl;
   final List<String> berthPhotoUrls;
+  final DateTime? insuranceExpiresAt;
+  final DateTime? pucExpiresAt;
+  final DateTime? fitnessExpiresAt;
+  final DateTime? permitExpiresAt;
 
   const Bus({
     required this.id,
@@ -37,7 +42,32 @@ class Bus {
     this.exteriorPhotoUrl = '',
     this.interiorPhotoUrl = '',
     this.berthPhotoUrls = const [],
+    this.insuranceExpiresAt,
+    this.pucExpiresAt,
+    this.fitnessExpiresAt,
+    this.permitExpiresAt,
   });
+
+  List<({String docType, DateTime expiry, bool isExpired})> expiringDocuments({
+    int withinDays = 15,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    final cutoff = ref.add(Duration(days: withinDays));
+    final items = <({String docType, DateTime expiry, bool isExpired})>[];
+    void check(String label, DateTime? dt) {
+      if (dt == null) return;
+      if (!dt.isAfter(cutoff)) {
+        items.add((docType: label, expiry: dt, isExpired: dt.isBefore(ref)));
+      }
+    }
+
+    check('Insurance', insuranceExpiresAt);
+    check('PUC', pucExpiresAt);
+    check('Fitness', fitnessExpiresAt);
+    check('Permit', permitExpiresAt);
+    return items;
+  }
 
   static const int minSleeperSeats = 24;
   static const int maxSleeperSeats = 42;
@@ -81,6 +111,11 @@ class Bus {
     String? exteriorPhotoUrl,
     String? interiorPhotoUrl,
     List<String>? berthPhotoUrls,
+    DateTime? insuranceExpiresAt,
+    DateTime? pucExpiresAt,
+    DateTime? fitnessExpiresAt,
+    DateTime? permitExpiresAt,
+    bool clearComplianceDates = false,
   }) {
     return Bus(
       id: id ?? this.id,
@@ -91,6 +126,17 @@ class Bus {
       exteriorPhotoUrl: exteriorPhotoUrl ?? this.exteriorPhotoUrl,
       interiorPhotoUrl: interiorPhotoUrl ?? this.interiorPhotoUrl,
       berthPhotoUrls: berthPhotoUrls ?? this.berthPhotoUrls,
+      insuranceExpiresAt: clearComplianceDates
+          ? insuranceExpiresAt
+          : (insuranceExpiresAt ?? this.insuranceExpiresAt),
+      pucExpiresAt:
+          clearComplianceDates ? pucExpiresAt : (pucExpiresAt ?? this.pucExpiresAt),
+      fitnessExpiresAt: clearComplianceDates
+          ? fitnessExpiresAt
+          : (fitnessExpiresAt ?? this.fitnessExpiresAt),
+      permitExpiresAt: clearComplianceDates
+          ? permitExpiresAt
+          : (permitExpiresAt ?? this.permitExpiresAt),
     );
   }
 
@@ -107,6 +153,10 @@ class Bus {
       berthPhotoUrls: (json['berthPhotoUrls'] as List<dynamic>? ?? [])
           .map((e) => e.toString())
           .toList(),
+      insuranceExpiresAt: parseDateTime(json['insuranceExpiresAt']),
+      pucExpiresAt: parseDateTime(json['pucExpiresAt']),
+      fitnessExpiresAt: parseDateTime(json['fitnessExpiresAt']),
+      permitExpiresAt: parseDateTime(json['permitExpiresAt']),
     );
   }
 
@@ -121,6 +171,13 @@ class Bus {
       'exteriorPhotoUrl': exteriorPhotoUrl,
       'interiorPhotoUrl': interiorPhotoUrl,
       'berthPhotoUrls': berthPhotoUrls,
+      if (insuranceExpiresAt != null)
+        'insuranceExpiresAt': insuranceExpiresAt!.toIso8601String(),
+      if (pucExpiresAt != null) 'pucExpiresAt': pucExpiresAt!.toIso8601String(),
+      if (fitnessExpiresAt != null)
+        'fitnessExpiresAt': fitnessExpiresAt!.toIso8601String(),
+      if (permitExpiresAt != null)
+        'permitExpiresAt': permitExpiresAt!.toIso8601String(),
     };
   }
 

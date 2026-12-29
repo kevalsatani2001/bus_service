@@ -34,6 +34,10 @@ class Ticket {
   final Map<String, String> seatBoardings;
   final Map<String, String> seatDrops;
   final List<String> pickedSeats;
+  final String paymentMode; // 'cash' | 'upi' | 'card' | 'credit'
+  final String bookingAgentName;
+  final double agentCommission;
+  final double gstAmount;
 
   const Ticket({
     required this.id,
@@ -65,6 +69,10 @@ class Ticket {
     this.seatBoardings = const {},
     this.seatDrops = const {},
     this.pickedSeats = const [],
+    this.paymentMode = 'cash',
+    this.bookingAgentName = '',
+    this.agentCommission = 0.0,
+    this.gstAmount = 0.0,
   });
 
   bool get isCancelled => status == TicketStatus.cancelled;
@@ -205,6 +213,10 @@ class Ticket {
     Map<String, String>? seatBoardings,
     Map<String, String>? seatDrops,
     List<String>? pickedSeats,
+    String? paymentMode,
+    String? bookingAgentName,
+    double? agentCommission,
+    double? gstAmount,
   }) {
     return Ticket(
       id: id ?? this.id,
@@ -236,6 +248,10 @@ class Ticket {
       seatBoardings: seatBoardings ?? this.seatBoardings,
       seatDrops: seatDrops ?? this.seatDrops,
       pickedSeats: pickedSeats ?? this.pickedSeats,
+      paymentMode: paymentMode ?? this.paymentMode,
+      bookingAgentName: bookingAgentName ?? this.bookingAgentName,
+      agentCommission: agentCommission ?? this.agentCommission,
+      gstAmount: gstAmount ?? this.gstAmount,
     );
   }
 
@@ -297,6 +313,10 @@ class Ticket {
       seatBoardings: parsedSeatBoardings,
       seatDrops: parsedSeatDrops,
       pickedSeats: parsedPickedSeats,
+      paymentMode: json['paymentMode'] as String? ?? 'cash',
+      bookingAgentName: json['bookingAgentName'] as String? ?? '',
+      agentCommission: (json['agentCommission'] as num?)?.toDouble() ?? 0.0,
+      gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -336,6 +356,10 @@ class Ticket {
       if (seatBoardings.isNotEmpty) 'seatBoardings': seatBoardings,
       if (seatDrops.isNotEmpty) 'seatDrops': seatDrops,
       if (pickedSeats.isNotEmpty) 'pickedSeats': pickedSeats,
+      if (paymentMode != 'cash') 'paymentMode': paymentMode,
+      if (bookingAgentName.isNotEmpty) 'bookingAgentName': bookingAgentName,
+      if (agentCommission > 0) 'agentCommission': agentCommission,
+      if (gstAmount > 0) 'gstAmount': gstAmount,
     };
   }
 
@@ -388,7 +412,11 @@ class Ticket {
         changeLogListEquals(other.modificationHistory, modificationHistory) &&
         _stringMapEquals(other.seatBoardings, seatBoardings) &&
         _stringMapEquals(other.seatDrops, seatDrops) &&
-        _stringListEquals(other.pickedSeats, pickedSeats);
+        _stringListEquals(other.pickedSeats, pickedSeats) &&
+        other.paymentMode == paymentMode &&
+        other.bookingAgentName == bookingAgentName &&
+        other.agentCommission == agentCommission &&
+        other.gstAmount == gstAmount;
   }
 
   @override

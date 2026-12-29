@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'utils.dart';
 
 enum UserRole {
   driver,
@@ -36,6 +37,7 @@ class UserStaff {
   final String? licenseNumber;
   final String? vehicleDetails;
   final String? status; // 'pending', 'approved'
+  final DateTime? licenseExpiresAt;
 
   const UserStaff({
     required this.uid,
@@ -47,7 +49,18 @@ class UserStaff {
     this.licenseNumber,
     this.vehicleDetails,
     this.status = 'approved',
+    this.licenseExpiresAt,
   });
+
+  bool isLicenseExpired({DateTime? now}) =>
+      licenseExpiresAt != null &&
+      licenseExpiresAt!.isBefore(now ?? DateTime.now());
+
+  bool isLicenseExpiringSoon({int withinDays = 15, DateTime? now}) {
+    if (licenseExpiresAt == null) return false;
+    final ref = now ?? DateTime.now();
+    return !licenseExpiresAt!.isAfter(ref.add(Duration(days: withinDays)));
+  }
 
   /// Returns a new [UserStaff] instance with optionally modified fields.
   UserStaff copyWith({
@@ -60,6 +73,8 @@ class UserStaff {
     String? licenseNumber,
     String? vehicleDetails,
     String? status,
+    DateTime? licenseExpiresAt,
+    bool clearLicenseExpiresAt = false,
   }) {
     return UserStaff(
       uid: uid ?? this.uid,
@@ -71,6 +86,9 @@ class UserStaff {
       licenseNumber: licenseNumber ?? this.licenseNumber,
       vehicleDetails: vehicleDetails ?? this.vehicleDetails,
       status: status ?? this.status,
+      licenseExpiresAt: clearLicenseExpiresAt
+          ? null
+          : (licenseExpiresAt ?? this.licenseExpiresAt),
     );
   }
 
@@ -86,6 +104,7 @@ class UserStaff {
       licenseNumber: json['licenseNumber'] as String?,
       vehicleDetails: json['vehicleDetails'] as String?,
       status: json['status'] as String? ?? 'approved',
+      licenseExpiresAt: parseDateTime(json['licenseExpiresAt']),
     );
   }
 
@@ -101,6 +120,8 @@ class UserStaff {
       if (licenseNumber != null) 'licenseNumber': licenseNumber,
       if (vehicleDetails != null) 'vehicleDetails': vehicleDetails,
       if (status != null) 'status': status,
+      if (licenseExpiresAt != null)
+        'licenseExpiresAt': licenseExpiresAt!.toIso8601String(),
     };
   }
 

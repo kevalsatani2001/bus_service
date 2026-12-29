@@ -1621,6 +1621,21 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.directions_rounded, size: 17),
+                    label: Text(
+                      l10n.navigateToPickupBtn,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onPressed: _openPickupDirections,
+                  ),
+                ),
                 if (_activeTicket != null &&
                     !_activeTicket!.isCancelled &&
                     (_tenant?.cancellationPolicy.allowPassengerRequests ??
@@ -1689,6 +1704,34 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         ],
       ),
     );
+  }
+
+  Future<void> _openPickupDirections() async {
+    final route = _route ?? SeedDataService.suratRirampurRoute;
+    final bLower = (_activeTicket?.boardingPoint ?? '').trim().toLowerCase();
+    RouteStop? matched;
+    if (bLower.isNotEmpty) {
+      for (final s in route.stops) {
+        if (s.name.trim().toLowerCase() == bLower ||
+            s.nameGuj.trim().toLowerCase() == bLower ||
+            s.name.toLowerCase().contains(bLower)) {
+          matched = s;
+          break;
+        }
+      }
+    }
+    matched ??= route.stops.isNotEmpty ? route.stops.first : null;
+    final uri = matched != null &&
+            (matched.latitude != 0 || matched.longitude != 0)
+        ? Uri.parse(
+            'https://www.google.com/maps/dir/?api=1&destination=${matched.latitude},${matched.longitude}',
+          )
+        : Uri.parse(
+            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(_activeTicket?.boardingPoint ?? route.origin)}',
+          );
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
   }
 
   Future<void> _showModifyOrCancelSheet() async {

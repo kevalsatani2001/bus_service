@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:typed_data';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -212,5 +214,103 @@ class ZReportAutoSaveService {
     }
 
     return savedLocations;
+  }
+
+  static String _csvCell(Object? value) {
+    final raw = (value ?? '').toString().replaceAll('"', '""');
+    return '"$raw"';
+  }
+
+  /// Builds an Excel-ready UTF-8 BOM CSV ledger from tickets + optional trips (0 Firestore reads).
+  static Uint8List buildLedgerCsvBytes(
+    List<Ticket> tickets, {
+    List<Trip> trips = const [],
+  }) {
+    final tripMap = {for (final tr in trips) tr.id: tr};
+    final buf = StringBuffer();
+    buf.writeln(
+      'Ticket ID,Trip ID,Booked At,Passenger,Phone,Seats,Boarding,Drop,Payment Mode,Total Fare,Paid Amount,Balance Due,Discount,GST,Agent,Commission,Status',
+    );
+    for (final t in tickets) {
+      buf.writeln([
+        _csvCell(t.id),
+        _csvCell(t.tripId),
+        _csvCell(t.bookedAt.toIso8601String()),
+        _csvCell(t.passengerName),
+        _csvCell(t.passengerPhone),
+        _csvCell(t.seatNumber),
+        _csvCell(t.boardingPoint),
+        _csvCell(t.dropPoint),
+        _csvCell(t.paymentMode.toUpperCase()),
+        t.effectiveTotalFare.toStringAsFixed(0),
+        t.paidAmount.toStringAsFixed(0),
+        t.balanceDue.toStringAsFixed(0),
+        t.discountAmount.toStringAsFixed(0),
+        t.gstAmount.toStringAsFixed(0),
+        _csvCell(t.bookingAgentName),
+        t.agentCommission.toStringAsFixed(0),
+        _csvCell(t.isCancelled ? 'CANCELLED' : (t.isFullyPaid ? 'PAID' : 'DUE')),
+      ].join(','));
+    }
+
+    final tripsWithExtras =
+        trips.where((tr) => tr.expenses.isNotEmpty || tr.parcels.isNotEmpty);
+    if (tripsWithExtras.isNotEmpty) {
+      buf.writeln();
+      buf.writeln('Trip Expenses & Parcels');
+      buf.writeln('Trip ID,Kind,Ref / Category,Details,Amount,Paid,Status');
+      for (final tr in tripsWithExtras) {
+        for (final ex in tr.expenses) {
+          buf.writeln([
+            _csvCell(tr.id),
+            'EXPENSE',
+            _csvCell(ex.category.toUpperCase()),
+            _csvCell(ex.note),
+            ex.amount.toStringAsFixed(0),
+            ex.amount.toStringAsFixed(0),
+            'EXPENSE',
+          ].join(','));
+        }
+        for (final p in tr.parcels) {
+          buf.writeln([
+            _csvCell(tr.id),
+            'PARCEL',
+            _csvCell(p.lrNumber),
+            _csvCell('${p.fromStop} -> ${p.toStop} (${p.receiverName})'),
+            p.freightAmount.toStringAsFixed(0),
+            p.paidAmount.toStringAsFixed(0),
+            p.isDelivered ? 'DELIVERED' : 'IN_TRANSIT',
+          ].join(','));
+        }
+      }
+    } else if (tickets.isNotEmpty && tripMap.isEmpty) {
+      // Nothing extra when trips omitted
+    }
+
+    // UTF-8 BOM + payload so Excel renders Gujarati / Hindi cleanly
+    final utf8Bytes = utf8.encode(buf.toString());
+    return Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8Bytes]);
+  }
+
+  /// Exports [tickets] & optional [trips] ledger to `.csv` (0 extra Firestore reads).
+  Future<String> exportLedgerCsv({
+    required String tenantId,
+    required List<Ticket> tickets,
+    List<Trip> trips = const [],
+    String? filenamePrefix,
+  }) async {
+    final settings = await loadSettings(tenantId);
+    final now = DateTime.now();
+    final tag =
+        '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
+    final prefix = (filenamePrefix ?? 'YatraPulse_Ledger')
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    final filename = '${prefix}_$tag.csv';
+    final bytes = buildLedgerCsvBytes(tickets, trips: trips);
+    return zio.saveZReportBytes(
+      bytes: bytes,
+      filename: filename,
+      preferredDirectory: settings.directoryPath,
+    );
   }
 }

@@ -19,6 +19,7 @@ class TicketBookingForm extends StatefulWidget {
   final String? agencyName;
   final VoidCallback? onTicketBooked;
   final int refreshVersion;
+  final bool isBookingLocked;
 
   const TicketBookingForm({
     super.key,
@@ -27,6 +28,7 @@ class TicketBookingForm extends StatefulWidget {
     this.agencyName,
     this.onTicketBooked,
     this.refreshVersion = 0,
+    this.isBookingLocked = false,
   });
 
   @override
@@ -39,11 +41,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _phoneController = TextEditingController();
   final _whatsappPhoneController = TextEditingController();
   final _seatFareController = TextEditingController(text: '700');
+  final _sofaFareController = TextEditingController();
   final _discountController = TextEditingController();
   final _depositController = TextEditingController(text: '700');
+  final _agentNameController = TextEditingController();
+  final _commissionController = TextEditingController();
   bool _discountIsPercent = false;
   bool _depositCustomEdited = false;
   bool _hasSeparateWhatsapp = false;
+  bool _includeGst5 = false;
+  String _paymentMode = 'cash';
 
   String? _selectedTripId;
   final Set<String> _selectedSeats = {};
@@ -81,27 +88,73 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     _phoneController.dispose();
     _whatsappPhoneController.dispose();
     _seatFareController.dispose();
+    _sofaFareController.dispose();
     _discountController.dispose();
     _depositController.dispose();
+    _agentNameController.dispose();
+    _commissionController.dispose();
     super.dispose();
   }
 
-  ({double gross, double discountRs, double netFare, String discountLabel})
-      _computePricing() {
+  ({
+    double gross,
+    double discountRs,
+    double gstAmount,
+    double netFare,
+    String discountLabel,
+    int sofaPairCount,
+  }) _computePricing() {
     final perSeat = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
-    final count = _selectedSeats.isEmpty ? 1 : _selectedSeats.length;
-    final gross = (perSeat * count).clamp(0.0, double.infinity);
+    final sofaCustom = double.tryParse(_sofaFareController.text.trim()) ?? 0.0;
+    final matchedBus = _selectedTrip == null
+        ? null
+        : _buses.where((b) => b.id == _selectedTrip!.busId).firstOrNull;
+    final isSleeper =
+        (matchedBus?.layoutType ?? BusLayoutType.sleeper) == BusLayoutType.sleeper;
+    final deckCap = matchedBus == null
+        ? 15
+        : (matchedBus.totalSeats / 2).ceil().clamp(6, 24);
+
+    int sofaPairCount = 0;
+    final counted = <String>{};
+    if (isSleeper && _selectedSeats.isNotEmpty) {
+      for (final s in _selectedSeats) {
+        if (counted.contains(s)) continue;
+        final partner = SleeperLayout.doublePartnerFor(s, seatsPerDeck: deckCap);
+        if (partner != null && _selectedSeats.contains(partner)) {
+          sofaPairCount++;
+          counted.add(s);
+          counted.add(partner);
+        }
+      }
+    }
+
+    final double gross;
+    if (_selectedSeats.isEmpty) {
+      gross = perSeat.clamp(0.0, double.infinity);
+    } else if (sofaCustom > 0 && sofaPairCount > 0) {
+      final singleCount = _selectedSeats.length - (sofaPairCount * 2);
+      gross = ((sofaPairCount * sofaCustom) + (singleCount * perSeat))
+          .clamp(0.0, double.infinity);
+    } else {
+      gross = (perSeat * _selectedSeats.length).clamp(0.0, double.infinity);
+    }
+
     final rawDisc = double.tryParse(_discountController.text.trim()) ?? 0.0;
     final res = Ticket.computeDiscount(
       grossFare: gross,
       value: rawDisc,
       isPercent: _discountIsPercent,
     );
+    final gst =
+        _includeGst5 && res.netFare > 0 ? (res.netFare * 0.05).roundToDouble() : 0.0;
     return (
       gross: gross,
       discountRs: res.discountRs,
-      netFare: res.netFare,
+      gstAmount: gst,
+      netFare: res.netFare + gst,
       discountLabel: res.label,
+      sofaPairCount: sofaPairCount,
     );
   }
 
@@ -413,6 +466,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
   Future<void> _submitForm() async {
     final l10n = context.l10n;
+    if (widget.isBookingLocked) {
+      _showSnack(l10n.subscriptionLockedTitle);
+      return;
+    }
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
@@ -500,15 +557,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           ? _formatClockTime(depDt.add(Duration(minutes: boardingStop!.estimatedMinutesFromOrigin!)))
           : depLabel;
 
-      final perSeatFare = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
-      final grossFare = perSeatFare > 0 ? perSeatFare * chosenList.length : 0.0;
-      final rawDiscount = double.tryParse(_discountController.text.trim()) ?? 0.0;
-      final discRes = Ticket.computeDiscount(
-        grossFare: grossFare,
-        value: rawDiscount,
-        isPercent: _discountIsPercent,
-      );
-      final totalFare = discRes.netFare;
+      final pricing = _computePricing();
+      final totalFare = pricing.netFare;
       final rawDeposit = double.tryParse(_depositController.text.trim()) ??
           (_depositCustomEdited ? 0.0 : totalFare);
       final paidAmount = rawDeposit < 0
@@ -516,6 +566,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           : (totalFare > 0 && rawDeposit > totalFare ? totalFare : rawDeposit);
       final balanceDue =
           (totalFare - paidAmount) < 0 ? 0.0 : (totalFare - paidAmount);
+      final agentName = _agentNameController.text.trim();
+      final agentComm =
+          (double.tryParse(_commissionController.text.trim()) ?? 0.0)
+              .clamp(0.0, totalFare > 0 ? totalFare : double.infinity);
+      final bookedPaymentMode = _paymentMode;
       final now = DateTime.now();
 
       final ticket = Ticket(
@@ -534,16 +589,20 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         bookedAt: now,
         fareAmount: totalFare,
         paidAmount: paidAmount,
-        discountAmount: discRes.discountRs,
-        discountLabel: discRes.label,
+        discountAmount: pricing.discountRs,
+        discountLabel: pricing.discountLabel,
         seatBoardings: seatBoardingOverrides,
         seatDrops: seatDropOverrides,
+        paymentMode: bookedPaymentMode,
+        bookingAgentName: agentName,
+        agentCommission: agentComm,
+        gstAmount: pricing.gstAmount,
         modificationHistory: [
           TicketChangeLog(
             timestamp: now,
             action: 'booked',
             summary:
-                'Booked $bookedSeatLabel${totalFare > 0 ? " (Net ₹${totalFare.toStringAsFixed(0)}${discRes.discountRs > 0 ? ", Disc -₹${discRes.discountRs.toStringAsFixed(0)}" : ""} • Paid ₹${paidAmount.toStringAsFixed(0)} • Due ₹${balanceDue.toStringAsFixed(0)})" : ""}',
+                'Booked $bookedSeatLabel${totalFare > 0 ? " (Net ₹${totalFare.toStringAsFixed(0)}${pricing.discountRs > 0 ? ", Disc -₹${pricing.discountRs.toStringAsFixed(0)}" : ""} • ${bookedPaymentMode.toUpperCase()} Paid ₹${paidAmount.toStringAsFixed(0)} • Due ₹${balanceDue.toStringAsFixed(0)})" : ""}',
           ),
         ],
       );
@@ -562,10 +621,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _phoneController.clear();
       _whatsappPhoneController.clear();
       _discountController.clear();
+      _commissionController.clear();
       setState(() {
         _hasSeparateWhatsapp = false;
         _discountIsPercent = false;
         _depositCustomEdited = false;
+        _includeGst5 = false;
+        _paymentMode = 'cash';
         _usePerSeatStops = false;
         _perSeatBoarding.clear();
         _perSeatDrop.clear();
@@ -594,8 +656,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           boardingTimeLabel: pickupTimeLabel,
           fareAmount: totalFare,
           paidAmount: paidAmount,
-          discountAmount: discRes.discountRs,
-          discountLabel: discRes.label,
+          discountAmount: pricing.discountRs,
+          discountLabel: pricing.discountLabel,
+          paymentMode: bookedPaymentMode,
+          gstAmount: pricing.gstAmount,
         );
       }
     } catch (e) {
@@ -628,6 +692,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     double paidAmount = 0.0,
     double discountAmount = 0.0,
     String discountLabel = '',
+    String paymentMode = 'cash',
+    double gstAmount = 0.0,
   }) {
     final l10n = context.l10n;
     final basePrintData = TicketPrintData(
@@ -650,6 +716,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       paidAmount: paidAmount,
       discountAmount: discountAmount,
       discountLabel: discountLabel,
+      paymentMode: paymentMode,
+      gstAmount: gstAmount,
     );
 
     final waController = TextEditingController(
@@ -682,6 +750,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
               paidAmount: basePrintData.paidAmount,
               discountAmount: basePrintData.discountAmount,
               discountLabel: basePrintData.discountLabel,
+              paymentMode: basePrintData.paymentMode,
+              gstAmount: basePrintData.gstAmount,
             );
 
             return Dialog(
@@ -1341,8 +1411,10 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                             const Divider(height: 20),
                             SleeperLayout(
                               key: ValueKey(
-                                  'sleeper_${_selectedTripId}_${matchedBus?.layoutType.name}_${_bookedSeats.length}'),
+                                  'sleeper_${_selectedTripId}_${matchedBus?.layoutType.name}_${_bookedSeats.length}_${activeTrip?.activeHeldSeatSet().length ?? 0}'),
                               bookedSeats: _bookedSeats,
+                              heldSeats:
+                                  activeTrip?.activeHeldSeatSet() ?? const {},
                               selectedSeats: _selectedSeats,
                               seatsPerDeck: deckCapacity,
                               layoutType:
@@ -1351,17 +1423,106 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                               multiSelect: true,
                               showBothDecksOnWide: true,
                               themeColor: _primaryColor,
-                              onSeatSelected: (seatLabel) {
+                              onSeatSelected: (_) {},
+                              onSeatsChanged: (nextSet) {
                                 setState(() {
-                                  if (_selectedSeats.contains(seatLabel)) {
-                                    _selectedSeats.remove(seatLabel);
-                                  } else {
-                                    _selectedSeats.add(seatLabel);
-                                  }
+                                  _selectedSeats
+                                    ..clear()
+                                    ..addAll(nextSet);
                                   _syncDepositIfAuto();
                                 });
                               },
                             ),
+                            if (_selectedTripId != null &&
+                                (orderedSelected.isNotEmpty ||
+                                    (activeTrip
+                                            ?.activeHeldSeatSet()
+                                            .isNotEmpty ??
+                                        false))) ...[
+                              const SizedBox(height: 10),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  if (orderedSelected.isNotEmpty)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.hourglass_bottom_rounded,
+                                        size: 15,
+                                      ),
+                                      label: Text(
+                                        l10n.holdSeats15mBtn,
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      onPressed: () async {
+                                        final until = DateTime.now()
+                                            .add(const Duration(minutes: 15));
+                                        final holds = orderedSelected
+                                            .map((s) => SeatHold(
+                                                  seat: s,
+                                                  heldUntil: until,
+                                                  note: _nameController.text
+                                                      .trim(),
+                                                ))
+                                            .toList();
+                                        final updated = await FirestoreService
+                                            .instance
+                                            .holdTripSeats(
+                                                _selectedTripId!, holds);
+                                        if (!mounted) return;
+                                        setState(() {
+                                          if (updated != null) {
+                                            _trips = _trips
+                                                .map((t) =>
+                                                    t.id == updated.id
+                                                        ? updated
+                                                        : t)
+                                                .toList();
+                                          }
+                                          _selectedSeats.clear();
+                                        });
+                                        _showSnack(
+                                            l10n.seatsHeldSnack(holds.length));
+                                      },
+                                    ),
+                                  if (activeTrip
+                                          ?.activeHeldSeatSet()
+                                          .isNotEmpty ??
+                                      false)
+                                    OutlinedButton.icon(
+                                      icon: const Icon(
+                                        Icons.lock_open_rounded,
+                                        size: 15,
+                                      ),
+                                      label: Text(
+                                        '${l10n.releaseHoldsBtn} (${activeTrip!.activeHeldSeatSet().length})',
+                                        style: const TextStyle(fontSize: 11.5),
+                                      ),
+                                      onPressed: () async {
+                                        Trip? latestTrip = activeTrip;
+                                        for (final s in activeTrip
+                                            .activeHeldSeatSet()) {
+                                          latestTrip = await FirestoreService
+                                              .instance
+                                              .releaseTripSeatHold(
+                                                  _selectedTripId!, s);
+                                        }
+                                        if (!mounted) return;
+                                        setState(() {
+                                          if (latestTrip != null) {
+                                            _trips = _trips
+                                                .map((t) =>
+                                                    t.id == latestTrip!.id
+                                                        ? latestTrip
+                                                        : t)
+                                                .toList();
+                                          }
+                                        });
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -1726,6 +1887,25 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: TextFormField(
+                            controller: _sofaFareController,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setState(_syncDepositIfAuto),
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.doubleSofaRateLabel,
+                              hint: 'Auto (2x)',
+                              prefixIcon: Icons.weekend_rounded,
+                              accent: _primaryColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
                             controller: _depositController,
                             keyboardType: TextInputType.number,
                             onChanged: (_) =>
@@ -1735,6 +1915,94 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                               label: l10n.depositPaidFieldLabel,
                               prefixIcon: Icons.account_balance_wallet_outlined,
                               accent: AppDesign.emerald,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Checkbox(
+                                value: _includeGst5,
+                                visualDensity: VisualDensity.compact,
+                                activeColor: _primaryColor,
+                                onChanged: (v) => setState(() {
+                                  _includeGst5 = v ?? false;
+                                  _syncDepositIfAuto();
+                                }),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  l10n.includeGst5Label,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '${l10n.paymentModeLabel}:',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppDesign.inkMutedOf(context),
+                          ),
+                        ),
+                        for (final mode in [
+                          ('cash', l10n.modeCash),
+                          ('upi', l10n.modeUpi),
+                          ('card', l10n.modeCard),
+                          ('credit', l10n.modeCredit),
+                        ])
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            selected: _paymentMode == mode.$1,
+                            label: Text(
+                              mode.$2,
+                              style: const TextStyle(
+                                  fontSize: 11, fontWeight: FontWeight.w700),
+                            ),
+                            onSelected: (_) =>
+                                setState(() => _paymentMode = mode.$1),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _agentNameController,
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.bookingAgentFieldLabel,
+                              prefixIcon: Icons.storefront_outlined,
+                              accent: _primaryColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _commissionController,
+                            keyboardType: TextInputType.number,
+                            decoration: premiumInputDecoration(
+                              context,
+                              label: l10n.agentCommissionLabel,
+                              hint: '₹0',
+                              prefixIcon: Icons.percent_rounded,
+                              accent: _primaryColor,
                             ),
                           ),
                         ),

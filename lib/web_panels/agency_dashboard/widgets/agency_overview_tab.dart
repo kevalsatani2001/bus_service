@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
+import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/z_report_auto_save_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
 enum _OverviewRange { today, week, all }
@@ -14,6 +16,7 @@ enum _TrendChartMode { area, bar }
 /// Boarding Check-in Donut, Daily Income/Seats Line/Bar trend, and Pickup
 /// Hotspots across Light & Dark mode and narrow (360px+) phones.
 class AgencyOverviewTab extends StatefulWidget {
+  final String tenantId;
   final String agencyName;
   final Color primaryColor;
   final List<Bus> buses;
@@ -22,9 +25,11 @@ class AgencyOverviewTab extends StatefulWidget {
   final List<UserStaff> staff;
   final List<Ticket> recentTickets;
   final ValueChanged<int> onNavigateTab;
+  final VoidCallback? onTicketPaidUpdated;
 
   const AgencyOverviewTab({
     super.key,
+    this.tenantId = '',
     required this.agencyName,
     required this.primaryColor,
     required this.buses,
@@ -33,6 +38,7 @@ class AgencyOverviewTab extends StatefulWidget {
     required this.staff,
     required this.recentTickets,
     required this.onNavigateTab,
+    this.onTicketPaidUpdated,
   });
 
   @override
@@ -358,11 +364,171 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                         ],
                       ),
               ),
+              const SizedBox(height: 16),
+
+              // 7. Financial Split (Cash vs UPI / Agent Commission / Dues / CSV Export)
+              FadeSlideEntrance(
+                delay: const Duration(milliseconds: 240),
+                offsetY: 14,
+                child: _buildFinancialOpsCard(context, filtered),
+              ),
               const SizedBox(height: 20),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _buildFinancialOpsCard(BuildContext context, List<Ticket> filtered) {
+    final l10n = context.l10n;
+    double cashPaid = 0;
+    double digitalPaid = 0;
+    double commissionTotal = 0;
+    final dueTickets = <Ticket>[];
+    for (final t in filtered) {
+      if (t.paymentMode == 'upi' || t.paymentMode == 'card') {
+        digitalPaid += t.paidAmount;
+      } else {
+        cashPaid += t.paidAmount;
+      }
+      commissionTotal += t.agentCommission;
+      if (t.balanceDue > 0) dueTickets.add(t);
+    }
+    final expensesTotal =
+        widget.trips.fold<double>(0.0, (s, tr) => s + tr.totalExpenses);
+    final parcelTotal =
+        widget.trips.fold<double>(0.0, (s, tr) => s + tr.totalParcelFreight);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: AppDesign.cardDecorationOf(context, radius: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              Text(
+                '${l10n.modeCash} vs ${l10n.modeUpi} • ${l10n.dueCollectionTitle}',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppDesign.inkOf(context),
+                ),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.table_view_outlined, size: 16),
+                label: Text(l10n.exportCsvBtn, style: const TextStyle(fontSize: 12)),
+                onPressed: () async {
+                  await ZReportAutoSaveService.instance.exportLedgerCsv(
+                    tenantId: widget.tenantId,
+                    tickets: filtered,
+                    trips: widget.trips,
+                    filenamePrefix: 'Agency_${_range.name}_Ledger',
+                  );
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppDesign.emerald,
+                        content: Text(l10n.csvExportedSnack),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppDesign.statusBadge(
+                label: '${l10n.modeCash}: ₹${cashPaid.toStringAsFixed(0)}',
+                color: AppDesign.emerald,
+              ),
+              AppDesign.statusBadge(
+                label: '${l10n.modeUpi}: ₹${digitalPaid.toStringAsFixed(0)}',
+                color: widget.primaryColor,
+              ),
+              if (parcelTotal > 0)
+                AppDesign.statusBadge(
+                  label: '${l10n.tripParcelsBtn}: ₹${parcelTotal.toStringAsFixed(0)}',
+                  color: AppDesign.amber,
+                ),
+              if (expensesTotal > 0)
+                AppDesign.statusBadge(
+                  label: '${l10n.totalExpensesLabel}: ₹${expensesTotal.toStringAsFixed(0)}',
+                  color: AppDesign.coral,
+                ),
+              if (commissionTotal > 0)
+                AppDesign.statusBadge(
+                  label: '${l10n.agentCommissionLabel}: ₹${commissionTotal.toStringAsFixed(0)}',
+                  color: Colors.purple,
+                ),
+            ],
+          ),
+          if (dueTickets.isNotEmpty) ...[
+            const Divider(height: 20),
+            Text(
+              '${l10n.dueCollectionTitle} (${dueTickets.length})',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: Colors.deepOrange.shade700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final dt in dueTickets.take(5))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${dt.passengerName} (${dt.seatNumber}) • Due ₹${dt.balanceDue.toStringAsFixed(0)}',
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () async {
+                        await FirestoreService.instance.collectTicketBalance(
+                          dt,
+                          additionalPaid: dt.balanceDue,
+                          method: 'Cash',
+                        );
+                        widget.onTicketPaidUpdated?.call();
+                      },
+                      child: Text(l10n.modeCash, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () async {
+                        await FirestoreService.instance.collectTicketBalance(
+                          dt,
+                          additionalPaid: dt.balanceDue,
+                          method: 'UPI',
+                        );
+                        widget.onTicketPaidUpdated?.call();
+                      },
+                      child: Text(l10n.modeUpi, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
     );
   }
 

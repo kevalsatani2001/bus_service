@@ -3505,6 +3505,177 @@ class AppL10n {
         'નવી વિનંતી મોકલતા પહેલાં કૃપા કરીને $mins મિનિટ $secs સેકન્ડ રાહ જુઓ.',
         'नया अनुरोध भेजने से पहले कृपया $mins मिनट $secs सेकंड प्रतीक्षा करें।',
       );
+
+  // Double Sofa Lock, Pricing, Hold, Payment Modes, Agent Commission & GST
+  String get doubleSofaLockLabel => pick(
+        'Double Sofa Lock (Full Sofa)',
+        'ડબલ સોફા લૉક (આખો સોફો)',
+        'डबल सोफा लॉक (पूरा सोफा)',
+      );
+  String get doubleSofaTag =>
+      pick('SOFA PAIR', 'ડબલ સોફા', 'डबल सोफा');
+  String get holdLegendLabel =>
+      pick('On Hold', 'હોલ્ડ પર', 'होल्ड पर');
+  String get doubleSofaRateLabel => pick(
+        'Full Double Sofa Fare (₹)',
+        'આખા ડબલ સોફાનું ભાડું (₹)',
+        'पूरे डबल सोफा का किराया (₹)',
+      );
+  String get paymentModeLabel => pick(
+        'Payment Mode',
+        'પેમેન્ટ મોડ',
+        'भुगतान मोड',
+      );
+  String get modeCash => pick('Cash', 'રોકડ', 'नकद');
+  String get modeUpi => pick('UPI / GPay', 'UPI / GPay', 'UPI / GPay');
+  String get modeCard => pick('Card', 'કાર્ડ', 'कार्ड');
+  String get modeCredit => pick('Credit / Due', 'બાકી / ઉધાર', 'उधार / बाकी');
+  String get bookingAgentFieldLabel => pick(
+        'Booking Agent / Counter (Optional)',
+        'બુકિંગ એજન્ટ / કાઉન્ટર (વૈકલ્પિક)',
+        'बुकिंग एजेंट / काउंटर (वैकल्पिक)',
+      );
+  String get agentCommissionLabel => pick(
+        'Agent Commission (₹)',
+        'એજન્ટ કમિશન (₹)',
+        'एजेंट कमीशन (₹)',
+      );
+  String get includeGst5Label => pick(
+        'Add 5% GST Invoice',
+        '5% GST બિલ ઉમેરો',
+        '5% GST बिल जोड़ें',
+      );
+  String get holdSeats15mBtn => pick(
+        'Hold 15m (Phone Enquiry)',
+        '15 મિનિટ હોલ્ડ (ફોન પૂછપરછ)',
+        '15 मिनट होल्ड (फोन पूछताछ)',
+      );
+  String get releaseHoldsBtn => pick(
+        'Release Seat Holds',
+        'હોલ્ડ ખાલી કરો',
+        'होल्ड हटाएं',
+      );
+  String seatsHeldSnack(int count) => pick(
+        'Held $count seat(s) for 15 minutes.',
+        '$count સીટ 15 મિનિટ માટે હોલ્ડ પર રાખી છે.',
+        '$count सीट 15 मिनट के लिए होल्ड की गईं।',
+      );
+
+  // Trip Expenses, P&L, Parcel / Cargo Dispatch
+  String get tripExpensesBtn =>
+      pick('Expenses & P&L', 'ખર્ચ અને નફો', 'खर्च और लाभ');
+  String get addExpenseBtn =>
+      pick('Add Expense', 'ખર્ચ ઉમેરો', 'खर्च जोड़ें');
+  String get expenseCategoryLabel =>
+      pick('Category', 'કેટેગરી', 'श्रेणी');
+  String get catDiesel => pick('Diesel / Fuel', 'ડીઝલ / ફ્યુઅલ', 'डीज़ल / ईंधन');
+  String get catToll => pick('Toll / Tax', 'ટોલ / ટેક્સ', 'टोल / टैक्स');
+  String get catBhatta =>
+      pick('Crew Bhatta', 'ડ્રાઇવર-કંડક્ટર ભથ્થું', 'क्रू भत्ता');
+  String get catMaintenance =>
+      pick('Repair / Tyre', 'રિપેર / ટાયર', 'मरम्मत / टायर');
+  String get catOther => pick('Other', 'અન્ય', 'अन्य');
+  String get expenseNoteLabel =>
+      pick('Expense Note', 'ખર્ચની નોંધ', 'खर्च नोट');
+  String get totalExpensesLabel =>
+      pick('Total Expenses', 'કુલ ખર્ચ', 'कुल खर्च');
+  String get netProfitLabel =>
+      pick('Net Trip Profit', 'ચોખ્ખો ટ્રિપ નફો', 'शुद्ध ट्रिप लाभ');
+  String get tripParcelsBtn =>
+      pick('Parcels / Cargo', 'પાર્સલ / સામાન', 'पार्सल / सामान');
+  String get addParcelBtn =>
+      pick('Book Parcel / LR', 'પાર્સલ / LR ઉમેરો', 'पार्सल / LR जोड़ें');
+  String get parcelLrLabel =>
+      pick('LR / Receipt No.', 'LR / રસીદ નં.', 'LR / रसीद नं.');
+  String get parcelSenderLabel =>
+      pick('Sender Name & Phone', 'મોકલનાર નામ અને ફોન', 'भेजने वाले का नाम व फोन');
+  String get parcelReceiverLabel =>
+      pick('Receiver Name & Phone', 'લેનાર નામ અને ફોન', 'प्राप्तकर्ता नाम व फोन');
+  String get parcelDescLabel =>
+      pick('Parcel Items / Qty', 'સામાનની વિગત / નંગ', 'सामान विवरण / संख्या');
+  String get parcelFreightLabel =>
+      pick('Freight Charge (₹)', 'પાર્સલ ભાડું (₹)', 'पार्सल भाड़ा (₹)');
+  String get parcelDeliveredBadge =>
+      pick('DELIVERED', 'અપાઈ ગયું', 'डिलीवर हुआ');
+  String get parcelMarkDelivered =>
+      pick('Mark Delivered', 'ડિલિવરી પૂર્ણ કરો', 'डिलीवर चिह्नित करें');
+  String get parcelPendingBadge =>
+      pick('IN TRANSIT', 'રસ્તામાં છે', 'रास्ते में');
+  String get parcelsToUnloadTitle => pick(
+        'Parcels / Luggage to Unload',
+        'ઉતારવાના પાર્સલ / સામાન',
+        'उतारने वाले पार्सल / सामान',
+      );
+
+  // Recurring & Return Trip Scheduling
+  String get repeatTripLabel =>
+      pick('Auto-Schedule Repeat', 'રોજિંદી ટ્રિપ રિપીટ કરો', 'दैनिक ट्रिप दोहराएं');
+  String get repeatSingle =>
+      pick('Single Trip Only', 'ફક્ત 1 ટ્રિપ', 'केवल 1 ट्रिप');
+  String get repeat7Days =>
+      pick('Next 7 Days', 'આગલા 7 દિવસ', 'अगले 7 दिन');
+  String get repeat15Days =>
+      pick('Next 15 Days', 'આગલા 15 દિવસ', 'अगले 15 दिन');
+  String get repeat30Days =>
+      pick('Next 30 Days', 'આગલા 30 દિવસ', 'अगले 30 दिन');
+  String get alsoCreateReturnTrip => pick(
+        'Also create Return Trip (reverse route if found)',
+        'વળતી ટ્રિપ (Return Trip) પણ સાથે બનાવો',
+        'वापसी ट्रिप (Return Trip) भी साथ बनाएं',
+      );
+
+  // Fleet Compliance, Subscription Warnings, Ledger CSV & Pickup Navigation
+  String get complianceDocsTitle => pick(
+        'Vehicle Document Expiry (Optional)',
+        'વાહનના દસ્તાવેજ એક્સપાયરી (વૈકલ્પિક)',
+        'वाहन दस्तावेज़ समाप्ति (वैकल्पिक)',
+      );
+  String get insuranceExpiryLabel =>
+      pick('Insurance Expiry', 'વીમા (Insurance) એક્સપાયરી', 'बीमा समाप्ति');
+  String get pucExpiryLabel =>
+      pick('PUC Expiry', 'PUC એક્સપાયરી', 'PUC समाप्ति');
+  String get fitnessExpiryLabel =>
+      pick('Fitness Expiry', 'ફિટનેસ એક્સપાયરી', 'फिटनेस समाप्ति');
+  String get permitExpiryLabel =>
+      pick('Permit Expiry', 'પરમિટ એક્સપાયરી', 'परमिट समाप्ति');
+  String get driverLicenseExpiryLabel => pick(
+        'License Expiry Date (Optional)',
+        'લાયસન્સ એક્સપાયરી તારીખ (વૈકલ્પિક)',
+        'लाइसेंस समाप्ति तिथि (वैकल्पिक)',
+      );
+  String get docExpiringSoonBadge =>
+      pick('EXPIRING SOON', 'જલ્દી એક્સપાયર', 'जल्द समाप्त');
+  String get docExpiredBadge =>
+      pick('DOC EXPIRED', 'દસ્તાવેજ એક્સપાયર', 'दस्तावेज़ समाप्त');
+  String planExpiringWarning(int days) => pick(
+        'Subscription expires in $days day(s). Contact App Owner to renew and avoid booking lock.',
+        'તમારો પ્લાન $days દિવસમાં પૂરો થશે. બુકિંગ બંધ ન થાય તે માટે સમયસર રિન્યુ કરાવો.',
+        'आपका प्लान $days दिन में समाप्त होगा। बुकिंग लॉक से बचने के लिए नवीनीकरण कराएं।',
+      );
+  String get subscriptionLockedTitle => pick(
+        'Plan Expired — Booking Locked',
+        'પ્લાન પૂરો થઈ ગયો છે — નવું બુકિંગ બંધ',
+        'प्लान समाप्त — नई बुकिंग लॉक',
+      );
+  String get subscriptionLockedDesc => pick(
+        'Your grace period has ended. Existing trips can finish, but new bookings/buses are locked until renewed by the App Owner.',
+        'ગ્રેસ પિરિયડ પૂરો થયો છે. ચાલુ ટ્રિપ્સ પૂરી થઈ શકશે, પરંતુ નવી ટિકિટ/ટ્રિપ/બસ ઉમેરવાનું રિન્યુઅલ સુધી બંધ છે.',
+        'ग्रेस अवधि समाप्त हो गई है। चल रही ट्रिप्स पूरी हो सकती हैं, पर नई बुकिंग नवीनीकरण तक बंद हैं।',
+      );
+  String get exportCsvBtn =>
+      pick('Export Excel (CSV)', 'Excel (CSV) ડાઉનલોડ', 'Excel (CSV) डाउनलोड');
+  String get csvExportedSnack => pick(
+        'Ledger CSV exported cleanly.',
+        'હિસાબની Excel (CSV) ફાઇલ સેવ થઈ ગઈ.',
+        'लेजर Excel (CSV) फ़ाइल सेव हो गई।',
+      );
+  String get dueCollectionTitle =>
+      pick('Pending Due Collections', 'બાકી ઉઘરાણી (Due List)', 'बकाया राशि संग्रह');
+  String get navigateToPickupBtn => pick(
+        'Directions to Pickup Stop',
+        'પિકઅપ સ્ટોપ રસ્તો (Maps)',
+        'पिकअप स्टॉप रास्ता (Maps)',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

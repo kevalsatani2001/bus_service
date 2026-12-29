@@ -34,6 +34,32 @@ class _ChartSeatEntry {
 }
 
 class _PassengerChartScreenState extends State<PassengerChartScreen> {
+  Trip? _trip;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTripDetails();
+  }
+
+  Future<void> _loadTripDetails() async {
+    final trip = await FirestoreService.instance.getTrip(widget.tripId);
+    if (mounted && trip != null) {
+      setState(() => _trip = trip);
+    }
+  }
+
+  Future<void> _toggleParcelDelivered(TripParcel p) async {
+    final updated = await FirestoreService.instance.toggleTripParcelDelivered(
+      widget.tripId,
+      p.id,
+      delivered: !p.isDelivered,
+    );
+    if (mounted && updated != null) {
+      setState(() => _trip = updated);
+    }
+  }
+
   Future<void> _callPassenger(String phone) async {
     final cleaned = phone.replaceAll(RegExp(r'[^0-9+]'), '');
     if (cleaned.isEmpty) return;
@@ -207,6 +233,75 @@ class _PassengerChartScreenState extends State<PassengerChartScreen> {
                           ],
                         ),
                       ),
+                      if (_trip != null && _trip!.parcels.isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                          padding: const EdgeInsets.all(12),
+                          decoration: AppDesign.cardDecorationOf(context, radius: 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${l10n.parcelsToUnloadTitle} (${_trip!.parcels.length})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxHeight: 150),
+                                child: ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: _trip!.parcels.length,
+                                  itemBuilder: (_, idx) {
+                                    final p = _trip!.parcels[idx];
+                                    return ListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      leading: Icon(
+                                        p.isDelivered
+                                            ? Icons.inventory_2_rounded
+                                            : Icons.local_shipping_outlined,
+                                        color: p.isDelivered
+                                            ? AppDesign.emerald
+                                            : Colors.indigo,
+                                        size: 18,
+                                      ),
+                                      title: Text(
+                                        '${p.lrNumber} • ${p.toStop} (${p.receiverName})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${p.description.isEmpty ? "Parcel" : p.description}${p.balanceDue > 0 ? " • To-Pay ₹${p.balanceDue.toStringAsFixed(0)}" : ""}',
+                                        style: const TextStyle(fontSize: 11),
+                                      ),
+                                      trailing: TextButton(
+                                        onPressed: () => _toggleParcelDelivered(p),
+                                        child: Text(
+                                          p.isDelivered
+                                              ? l10n.parcelDeliveredBadge
+                                              : l10n.parcelMarkDelivered,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w800,
+                                            color: p.isDelivered
+                                                ? AppDesign.emerald
+                                                : Colors.indigo,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                 ),

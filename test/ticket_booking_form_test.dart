@@ -206,13 +206,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Tap two berths L1 & L2
+    // Tap single berth L1 and double sofa L2 (auto-pairs L2 & L3 as full sofa)
     await tester.tap(find.text('L1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('L2'));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 Seats: L1, L2'), findsOneWidget);
+    expect(find.text('3 Seats: L1, L2, L3'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Confirm Seat & Book Ticket'));
     await tester.pumpAndSettle();
@@ -220,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ticket Booked Successfully!'), findsOneWidget);
-    expect(find.text('L1, L2'), findsAtLeastNWidgets(1));
+    expect(find.text('L1, L2, L3'), findsAtLeastNWidgets(1));
 
     await tester.runAsync(() async {
       await FirestoreService.instance.saveTicket(

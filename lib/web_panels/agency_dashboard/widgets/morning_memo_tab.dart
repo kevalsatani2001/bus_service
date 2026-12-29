@@ -50,6 +50,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   String? _selectedTripId;
   List<Ticket> _tickets = [];
   List<TicketModificationRequest> _requests = [];
+  final Map<String, Trip> _editedTrips = {};
   bool _isLoading = false;
   bool _groupByBoarding = true;
   int _memoSectionIndex = 0; // 0: Active, 1: Cancelled & Refunds, 2: Passenger Requests
@@ -639,10 +640,377 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     }).toList();
   }
 
+  Trip? _resolvedTrip(Trip? raw) =>
+      raw == null ? null : (_editedTrips[raw.id] ?? raw);
+
+  Future<void> _openExpensesSheet(Trip trip) async {
+    final l10n = AppL10n.read(context);
+    var curTrip = _resolvedTrip(trip) ?? trip;
+    final amountCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    String category = 'diesel';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final cats = [
+            ('diesel', l10n.catDiesel),
+            ('toll', l10n.catToll),
+            ('bhatta', l10n.catBhatta),
+            ('maintenance', l10n.catMaintenance),
+            ('other', l10n.catOther),
+          ];
+          return AlertDialog(
+            title: Text('${l10n.tripExpensesBtn} • ${curTrip.id}'),
+            content: SizedBox(
+              width: 440,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: cats
+                          .map((c) => ChoiceChip(
+                                selected: category == c.$1,
+                                label: Text(c.$2, style: const TextStyle(fontSize: 11.5)),
+                                onSelected: (_) =>
+                                    setDialogState(() => category = c.$1),
+                              ))
+                          .toList(),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: amountCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Amount (₹)',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: noteCtrl,
+                      decoration: InputDecoration(
+                        labelText: l10n.expenseNoteLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: Text(l10n.addExpenseBtn),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: widget.primaryColor,
+                      ),
+                      onPressed: () async {
+                        final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
+                        if (amt <= 0) return;
+                        final exp = TripExpense(
+                          id: 'EXP_${DateTime.now().millisecondsSinceEpoch}',
+                          category: category,
+                          amount: amt,
+                          note: noteCtrl.text.trim(),
+                          addedAt: DateTime.now(),
+                        );
+                        final updated = await FirestoreService.instance
+                            .addTripExpense(curTrip.id, exp);
+                        amountCtrl.clear();
+                        noteCtrl.clear();
+                        if (updated != null) {
+                          _editedTrips[updated.id] = updated;
+                          setDialogState(() => curTrip = updated);
+                          if (mounted) setState(() {});
+                        }
+                      },
+                    ),
+                    const Divider(height: 18),
+                    Text(
+                      '${l10n.totalExpensesLabel}: ₹${curTrip.totalExpenses.toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final e in curTrip.expenses)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${e.category.toUpperCase()} • ₹${e.amount.toStringAsFixed(0)}',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                        ),
+                        subtitle: e.note.isEmpty ? null : Text(e.note, style: const TextStyle(fontSize: 11.5)),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                          onPressed: () async {
+                            final updated = await FirestoreService.instance
+                                .removeTripExpense(curTrip.id, e.id);
+                            if (updated != null) {
+                              _editedTrips[updated.id] = updated;
+                              setDialogState(() => curTrip = updated);
+                              if (mounted) setState(() {});
+                            }
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.dismiss),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    amountCtrl.dispose();
+    noteCtrl.dispose();
+  }
+
+  Future<void> _openParcelsSheet(Trip trip, BusRoute? route) async {
+    final l10n = AppL10n.read(context);
+    var curTrip = _resolvedTrip(trip) ?? trip;
+    final senderCtrl = TextEditingController();
+    final receiverCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final freightCtrl = TextEditingController();
+    final fromCtrl = TextEditingController(text: route?.origin ?? '');
+    final toCtrl = TextEditingController(text: route?.destination ?? '');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: Text('${l10n.tripParcelsBtn} • ${curTrip.id}'),
+            content: SizedBox(
+              width: 460,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: fromCtrl,
+                            decoration: InputDecoration(
+                              labelText: l10n.boardingPointLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: toCtrl,
+                            decoration: InputDecoration(
+                              labelText: l10n.dropPointLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: senderCtrl,
+                      decoration: InputDecoration(
+                        labelText: l10n.parcelSenderLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: receiverCtrl,
+                      decoration: InputDecoration(
+                        labelText: l10n.parcelReceiverLabel,
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: TextField(
+                            controller: descCtrl,
+                            decoration: InputDecoration(
+                              labelText: l10n.parcelDescLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: freightCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: l10n.parcelFreightLabel,
+                              border: const OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.inventory_2_outlined, size: 17),
+                      label: Text(l10n.addParcelBtn),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: widget.primaryColor,
+                      ),
+                      onPressed: () async {
+                        final freight =
+                            double.tryParse(freightCtrl.text.trim()) ?? 0;
+                        if (receiverCtrl.text.trim().isEmpty || freight <= 0) {
+                          return;
+                        }
+                        final lrNo =
+                            'LR-${DateTime.now().millisecondsSinceEpoch % 100000}';
+                        final parcel = TripParcel(
+                          id: 'PRC_${DateTime.now().millisecondsSinceEpoch}',
+                          lrNumber: lrNo,
+                          senderName: senderCtrl.text.trim().isEmpty
+                              ? 'Sender'
+                              : senderCtrl.text.trim(),
+                          receiverName: receiverCtrl.text.trim(),
+                          fromStop: fromCtrl.text.trim().isEmpty
+                              ? 'Origin'
+                              : fromCtrl.text.trim(),
+                          toStop: toCtrl.text.trim().isEmpty
+                              ? 'Drop'
+                              : toCtrl.text.trim(),
+                          description: descCtrl.text.trim(),
+                          freightAmount: freight,
+                          paidAmount: freight,
+                          createdAt: DateTime.now(),
+                        );
+                        final updated = await FirestoreService.instance
+                            .addTripParcel(curTrip.id, parcel);
+                        senderCtrl.clear();
+                        receiverCtrl.clear();
+                        descCtrl.clear();
+                        freightCtrl.clear();
+                        if (updated != null) {
+                          _editedTrips[updated.id] = updated;
+                          setDialogState(() => curTrip = updated);
+                          if (mounted) setState(() {});
+                        }
+                      },
+                    ),
+                    const Divider(height: 18),
+                    for (final p in curTrip.parcels)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${p.lrNumber} • ${p.fromStop} → ${p.toStop} (₹${p.freightAmount.toStringAsFixed(0)})',
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                        ),
+                        subtitle: Text(
+                          '${p.receiverName}${p.description.isNotEmpty ? " • ${p.description}" : ""}',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        trailing: Wrap(
+                          spacing: 4,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                final updated = await FirestoreService.instance
+                                    .toggleTripParcelDelivered(
+                                  curTrip.id,
+                                  p.id,
+                                  delivered: !p.isDelivered,
+                                );
+                                if (updated != null) {
+                                  _editedTrips[updated.id] = updated;
+                                  setDialogState(() => curTrip = updated);
+                                  if (mounted) setState(() {});
+                                }
+                              },
+                              child: Text(
+                                p.isDelivered
+                                    ? l10n.parcelDeliveredBadge
+                                    : l10n.parcelMarkDelivered,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: p.isDelivered
+                                      ? AppDesign.emerald
+                                      : widget.primaryColor,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline,
+                                  size: 17, color: Colors.redAccent),
+                              onPressed: () async {
+                                final updated = await FirestoreService.instance
+                                    .removeTripParcel(curTrip.id, p.id);
+                                if (updated != null) {
+                                  _editedTrips[updated.id] = updated;
+                                  setDialogState(() => curTrip = updated);
+                                  if (mounted) setState(() {});
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(l10n.dismiss),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    senderCtrl.dispose();
+    receiverCtrl.dispose();
+    descCtrl.dispose();
+    freightCtrl.dispose();
+    fromCtrl.dispose();
+    toCtrl.dispose();
+  }
+
+  Future<void> _exportTripCsv(Trip trip) async {
+    final l10n = AppL10n.read(context);
+    await ZReportAutoSaveService.instance.exportLedgerCsv(
+      tenantId: widget.tenantId,
+      tickets: _tickets,
+      trips: [_resolvedTrip(trip) ?? trip],
+      filenamePrefix: 'Trip_${trip.id}_Ledger',
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppDesign.emerald,
+          content: Text(l10n.csvExportedSnack),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final activeTrip =
-        widget.trips.where((t) => t.id == _selectedTripId).firstOrNull;
+    final activeTrip = _resolvedTrip(
+      widget.trips.where((t) => t.id == _selectedTripId).firstOrNull,
+    );
     final matchedBus = activeTrip == null
         ? null
         : widget.buses.where((b) => b.id == activeTrip.busId).firstOrNull;
@@ -773,6 +1141,18 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 label: l10n.boardedCountChipShort(boardedCount),
                                 color: AppDesign.emerald,
                               ),
+                              if (activeTrip != null && activeTrip.totalExpenses > 0)
+                                _heroStatPill(
+                                  icon: Icons.receipt_long_rounded,
+                                  label: '${l10n.totalExpensesLabel}: ₹${activeTrip.totalExpenses.toStringAsFixed(0)}',
+                                  color: AppDesign.coral,
+                                ),
+                              if (activeTrip != null && activeTrip.parcels.isNotEmpty)
+                                _heroStatPill(
+                                  icon: Icons.inventory_2_outlined,
+                                  label: '${l10n.tripParcelsBtn}: ${activeTrip.parcels.length} (₹${activeTrip.totalParcelFreight.toStringAsFixed(0)})',
+                                  color: AppDesign.amber,
+                                ),
                             ],
                           ),
                         ],
@@ -831,6 +1211,67 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                               ),
                             ),
+                          if (activeTrip != null)
+                            OutlinedButton.icon(
+                              onPressed: () => _openExpensesSheet(activeTrip),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 11,
+                                ),
+                              ),
+                              icon: const Icon(Icons.receipt_long_rounded, size: 16),
+                              label: Text(
+                                l10n.tripExpensesBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                              ),
+                            ),
+                          if (activeTrip != null)
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openParcelsSheet(activeTrip, matchedRoute),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 11,
+                                ),
+                              ),
+                              icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                              label: Text(
+                                l10n.tripParcelsBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                              ),
+                            ),
+                          if (activeTrip != null)
+                            OutlinedButton.icon(
+                              onPressed: () => _exportTripCsv(activeTrip),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 11,
+                                ),
+                              ),
+                              icon: const Icon(Icons.table_view_outlined, size: 16),
+                              label: Text(
+                                l10n.exportCsvBtn,
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                              ),
+                            ),
                           OutlinedButton.icon(
                             onPressed: _selectedTripId == null
                                 ? null
@@ -859,9 +1300,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                         return Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Expanded(child: headerInfo),
+                            Expanded(flex: 5, child: headerInfo),
                             const SizedBox(width: 16),
-                            heroActions,
+                            Flexible(flex: 6, child: Align(alignment: Alignment.centerRight, child: heroActions)),
                           ],
                         );
                       }

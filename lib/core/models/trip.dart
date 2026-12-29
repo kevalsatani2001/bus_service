@@ -91,6 +91,190 @@ class CurrentLocation {
   String toString() => 'CurrentLocation(latitude: $latitude, longitude: $longitude, lastUpdated: $lastUpdated)';
 }
 
+/// Lightweight road/trip expense embedded directly inside [Trip] doc (0 extra Firestore reads).
+@immutable
+class TripExpense {
+  final String id;
+  final String category; // 'diesel' | 'toll' | 'bhatta' | 'maintenance' | 'other'
+  final double amount;
+  final String note;
+  final DateTime addedAt;
+  final String addedBy;
+
+  const TripExpense({
+    required this.id,
+    required this.category,
+    required this.amount,
+    this.note = '',
+    required this.addedAt,
+    this.addedBy = '',
+  });
+
+  factory TripExpense.fromJson(Map<String, dynamic> json) {
+    return TripExpense(
+      id: json['id'] as String? ?? '',
+      category: json['category'] as String? ?? 'other',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      note: json['note'] as String? ?? '',
+      addedAt: parseDateTime(json['addedAt']) ?? DateTime.now(),
+      addedBy: json['addedBy'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'category': category,
+        'amount': amount,
+        if (note.isNotEmpty) 'note': note,
+        'addedAt': addedAt.toIso8601String(),
+        if (addedBy.isNotEmpty) 'addedBy': addedBy,
+      };
+}
+
+/// Luggage / cargo parcel embedded directly inside [Trip] doc (0 extra Firestore reads).
+@immutable
+class TripParcel {
+  final String id;
+  final String lrNumber;
+  final String senderName;
+  final String senderPhone;
+  final String receiverName;
+  final String receiverPhone;
+  final String fromStop;
+  final String toStop;
+  final String description;
+  final double freightAmount;
+  final double paidAmount;
+  final String paymentMode; // 'cash' | 'upi' | 'toPay'
+  final bool isDelivered;
+  final DateTime createdAt;
+
+  const TripParcel({
+    required this.id,
+    required this.lrNumber,
+    required this.senderName,
+    this.senderPhone = '',
+    required this.receiverName,
+    this.receiverPhone = '',
+    required this.fromStop,
+    required this.toStop,
+    this.description = '',
+    required this.freightAmount,
+    this.paidAmount = 0.0,
+    this.paymentMode = 'cash',
+    this.isDelivered = false,
+    required this.createdAt,
+  });
+
+  double get balanceDue =>
+      (freightAmount - paidAmount) < 0 ? 0.0 : (freightAmount - paidAmount);
+
+  TripParcel copyWith({
+    String? id,
+    String? lrNumber,
+    String? senderName,
+    String? senderPhone,
+    String? receiverName,
+    String? receiverPhone,
+    String? fromStop,
+    String? toStop,
+    String? description,
+    double? freightAmount,
+    double? paidAmount,
+    String? paymentMode,
+    bool? isDelivered,
+    DateTime? createdAt,
+  }) {
+    return TripParcel(
+      id: id ?? this.id,
+      lrNumber: lrNumber ?? this.lrNumber,
+      senderName: senderName ?? this.senderName,
+      senderPhone: senderPhone ?? this.senderPhone,
+      receiverName: receiverName ?? this.receiverName,
+      receiverPhone: receiverPhone ?? this.receiverPhone,
+      fromStop: fromStop ?? this.fromStop,
+      toStop: toStop ?? this.toStop,
+      description: description ?? this.description,
+      freightAmount: freightAmount ?? this.freightAmount,
+      paidAmount: paidAmount ?? this.paidAmount,
+      paymentMode: paymentMode ?? this.paymentMode,
+      isDelivered: isDelivered ?? this.isDelivered,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  factory TripParcel.fromJson(Map<String, dynamic> json) {
+    return TripParcel(
+      id: json['id'] as String? ?? '',
+      lrNumber: json['lrNumber'] as String? ?? '',
+      senderName: json['senderName'] as String? ?? '',
+      senderPhone: json['senderPhone'] as String? ?? '',
+      receiverName: json['receiverName'] as String? ?? '',
+      receiverPhone: json['receiverPhone'] as String? ?? '',
+      fromStop: json['fromStop'] as String? ?? '',
+      toStop: json['toStop'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      freightAmount: (json['freightAmount'] as num?)?.toDouble() ?? 0.0,
+      paidAmount: (json['paidAmount'] as num?)?.toDouble() ?? 0.0,
+      paymentMode: json['paymentMode'] as String? ?? 'cash',
+      isDelivered: json['isDelivered'] as bool? ?? false,
+      createdAt: parseDateTime(json['createdAt']) ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'lrNumber': lrNumber,
+        'senderName': senderName,
+        if (senderPhone.isNotEmpty) 'senderPhone': senderPhone,
+        'receiverName': receiverName,
+        if (receiverPhone.isNotEmpty) 'receiverPhone': receiverPhone,
+        'fromStop': fromStop,
+        'toStop': toStop,
+        if (description.isNotEmpty) 'description': description,
+        'freightAmount': freightAmount,
+        if (paidAmount > 0) 'paidAmount': paidAmount,
+        if (paymentMode != 'cash') 'paymentMode': paymentMode,
+        if (isDelivered) 'isDelivered': isDelivered,
+        'createdAt': createdAt.toIso8601String(),
+      };
+}
+
+/// Temporary phone-enquiry seat hold embedded inside [Trip] doc (auto-expires client-side).
+@immutable
+class SeatHold {
+  final String seat;
+  final DateTime heldUntil;
+  final String note;
+  final String heldBy;
+
+  const SeatHold({
+    required this.seat,
+    required this.heldUntil,
+    this.note = '',
+    this.heldBy = '',
+  });
+
+  bool isActive({DateTime? now}) =>
+      (now ?? DateTime.now()).isBefore(heldUntil);
+
+  factory SeatHold.fromJson(Map<String, dynamic> json) {
+    return SeatHold(
+      seat: (json['seat'] as String? ?? '').trim(),
+      heldUntil: parseDateTime(json['heldUntil']) ?? DateTime.now(),
+      note: json['note'] as String? ?? '',
+      heldBy: json['heldBy'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'seat': seat,
+        'heldUntil': heldUntil.toIso8601String(),
+        if (note.isNotEmpty) 'note': note,
+        if (heldBy.isNotEmpty) 'heldBy': heldBy,
+      };
+}
+
 @immutable
 class Trip {
   static const String tbaSleeperBusId = '__TBA_SLEEPER__';
@@ -113,6 +297,9 @@ class Trip {
   final DateTime? departedAt;
   final DateTime? completedAt;
   final int delayMinutes;
+  final List<TripExpense> expenses;
+  final List<TripParcel> parcels;
+  final List<SeatHold> seatHolds;
 
   const Trip({
     required this.id,
@@ -127,7 +314,36 @@ class Trip {
     this.departedAt,
     this.completedAt,
     this.delayMinutes = 0,
+    this.expenses = const [],
+    this.parcels = const [],
+    this.seatHolds = const [],
   });
+
+  double get totalExpenses =>
+      expenses.fold<double>(0.0, (sum, e) => sum + e.amount);
+
+  double get totalParcelFreight =>
+      parcels.fold<double>(0.0, (sum, p) => sum + p.freightAmount);
+
+  double get totalParcelCollected =>
+      parcels.fold<double>(0.0, (sum, p) => sum + p.paidAmount);
+
+  Set<String> activeHeldSeatSet({DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    return seatHolds
+        .where((h) => h.seat.isNotEmpty && ref.isBefore(h.heldUntil))
+        .map((h) => h.seat)
+        .toSet();
+  }
+
+  SeatHold? activeHoldFor(String seat, {DateTime? now}) {
+    final ref = now ?? DateTime.now();
+    final key = seat.trim();
+    for (final h in seatHolds) {
+      if (h.seat == key && ref.isBefore(h.heldUntil)) return h;
+    }
+    return null;
+  }
 
   /// Effective departure time used to compute stop ETAs:
   /// 1) Actual [departedAt] timestamp if already started (e.g., bus scheduled at 4:00 PM
@@ -180,6 +396,9 @@ class Trip {
     DateTime? departedAt,
     DateTime? completedAt,
     int? delayMinutes,
+    List<TripExpense>? expenses,
+    List<TripParcel>? parcels,
+    List<SeatHold>? seatHolds,
   }) {
     return Trip(
       id: id ?? this.id,
@@ -194,6 +413,9 @@ class Trip {
       departedAt: departedAt ?? this.departedAt,
       completedAt: completedAt ?? this.completedAt,
       delayMinutes: delayMinutes ?? this.delayMinutes,
+      expenses: expenses ?? this.expenses,
+      parcels: parcels ?? this.parcels,
+      seatHolds: seatHolds ?? this.seatHolds,
     );
   }
 
@@ -203,6 +425,27 @@ class Trip {
     final locationMap = rawLocation is Map
         ? Map<String, dynamic>.from(rawLocation)
         : null;
+    final rawExpenses = json['expenses'];
+    final parsedExpenses = rawExpenses is List
+        ? rawExpenses
+            .whereType<Map>()
+            .map((e) => TripExpense.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <TripExpense>[];
+    final rawParcels = json['parcels'];
+    final parsedParcels = rawParcels is List
+        ? rawParcels
+            .whereType<Map>()
+            .map((p) => TripParcel.fromJson(Map<String, dynamic>.from(p)))
+            .toList()
+        : const <TripParcel>[];
+    final rawHolds = json['seatHolds'];
+    final parsedHolds = rawHolds is List
+        ? rawHolds
+            .whereType<Map>()
+            .map((h) => SeatHold.fromJson(Map<String, dynamic>.from(h)))
+            .toList()
+        : const <SeatHold>[];
     return Trip(
       id: json['id'] as String? ?? '',
       tenantId: json['tenantId'] as String? ?? '',
@@ -216,6 +459,9 @@ class Trip {
       departedAt: parseDateTime(json['departedAt']),
       completedAt: parseDateTime(json['completedAt']),
       delayMinutes: (json['delayMinutes'] as num?)?.toInt() ?? 0,
+      expenses: parsedExpenses,
+      parcels: parsedParcels,
+      seatHolds: parsedHolds,
     );
   }
 
@@ -234,6 +480,12 @@ class Trip {
       if (departedAt != null) 'departedAt': departedAt!.toIso8601String(),
       if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
       if (delayMinutes != 0) 'delayMinutes': delayMinutes,
+      if (expenses.isNotEmpty)
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+      if (parcels.isNotEmpty)
+        'parcels': parcels.map((p) => p.toJson()).toList(),
+      if (seatHolds.isNotEmpty)
+        'seatHolds': seatHolds.map((h) => h.toJson()).toList(),
     };
   }
 

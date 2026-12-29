@@ -19,6 +19,8 @@ class TicketPrintData {
   final double paidAmount;
   final double discountAmount;
   final String discountLabel;
+  final String paymentMode;
+  final double gstAmount;
 
   const TicketPrintData({
     required this.ticketId,
@@ -40,6 +42,8 @@ class TicketPrintData {
     this.paidAmount = 0.0,
     this.discountAmount = 0.0,
     this.discountLabel = '',
+    this.paymentMode = 'cash',
+    this.gstAmount = 0.0,
   });
 
   double get grossFare => fareAmount + discountAmount;

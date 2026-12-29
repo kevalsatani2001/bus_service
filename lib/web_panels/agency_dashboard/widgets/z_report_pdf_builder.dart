@@ -61,6 +61,10 @@ class ZReportPdfBuilder {
     double discountGivenTotal = 0;
     double depositCollectedTotal = 0;
     double balancePendingTotal = 0;
+    double cashCollectedTotal = 0;
+    double digitalCollectedTotal = 0;
+    double agentCommissionTotal = 0;
+    double gstTotal = 0;
     for (final t in activeTickets) {
       final seats = t.seatList;
       totalActiveSeats += seats.length;
@@ -70,6 +74,13 @@ class ZReportPdfBuilder {
       discountGivenTotal += t.discountAmount;
       depositCollectedTotal += t.paidAmount;
       balancePendingTotal += t.balanceDue;
+      agentCommissionTotal += t.agentCommission;
+      gstTotal += t.gstAmount;
+      if (t.paymentMode == 'upi' || t.paymentMode == 'card') {
+        digitalCollectedTotal += t.paidAmount;
+      } else {
+        cashCollectedTotal += t.paidAmount;
+      }
     }
 
     double cancelledOriginalFare = 0;
@@ -81,8 +92,13 @@ class ZReportPdfBuilder {
       refundsIssued += t.refundAmount;
     }
 
+    final expensesTotal = trip.totalExpenses;
+    final parcelFreightTotal = trip.totalParcelFreight;
+    final parcelCollectedTotal = trip.totalParcelCollected;
     final netRevenue =
         activeFareTotal + adjustmentTotal + cancellationFeesKept;
+    final netProfit =
+        netRevenue + parcelFreightTotal - refundsIssued - agentCommissionTotal - expensesTotal;
     final capacity = bus?.totalSeats ?? 0;
     final generatedAt = DateTime.now();
 
@@ -243,21 +259,91 @@ class ZReportPdfBuilder {
                 pw.Divider(color: _border, height: 12),
                 _ledgerRow('Active Ticket Net Fares (${activeTickets.length} tickets)', 'INR ${activeFareTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Passenger Discounts Granted (-)', 'INR ${discountGivenTotal.toStringAsFixed(2)}'),
+                if (gstTotal > 0)
+                  _ledgerRow('5% GST Included in Tickets', 'INR ${gstTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Ticket Modifications / Adjustments', 'INR ${adjustmentTotal.toStringAsFixed(2)}'),
-                _ledgerRow('Deposits / Cash Collected', 'INR ${depositCollectedTotal.toStringAsFixed(2)}'),
+                _ledgerRow('Deposits Collected (Cash vs UPI/Card)', 'INR ${depositCollectedTotal.toStringAsFixed(2)} (Cash ${cashCollectedTotal.toStringAsFixed(0)} | UPI/Card ${digitalCollectedTotal.toStringAsFixed(0)})'),
                 _ledgerRow('Remaining Balance Due from Passengers', 'INR ${balancePendingTotal.toStringAsFixed(2)}'),
                 _ledgerRow('Cancelled Gross Fare (${cancelledTickets.length} tickets)', 'INR ${cancelledOriginalFare.toStringAsFixed(2)}'),
                 _ledgerRow('Cancellation Fees Retained (+)', 'INR ${cancellationFeesKept.toStringAsFixed(2)}'),
                 _ledgerRow('Passenger Refunds Total (-)', 'INR ${refundsIssued.toStringAsFixed(2)}'),
+                if (parcelFreightTotal > 0 || trip.parcels.isNotEmpty)
+                  _ledgerRow('Parcel / Cargo Freight (+${trip.parcels.length} LR)', 'INR ${parcelFreightTotal.toStringAsFixed(2)} (Paid ${parcelCollectedTotal.toStringAsFixed(0)})'),
+                if (agentCommissionTotal > 0)
+                  _ledgerRow('Booking Agent Commission (-)', 'INR ${agentCommissionTotal.toStringAsFixed(2)}'),
+                if (expensesTotal > 0 || trip.expenses.isNotEmpty)
+                  _ledgerRow('Trip Road Expenses (-${trip.expenses.length} items)', 'INR ${expensesTotal.toStringAsFixed(2)}'),
                 pw.Divider(color: _border, height: 12),
                 _ledgerRow(
                   'NET TRIP CLOSING REVENUE (Z-TOTAL)',
                   'INR ${netRevenue.toStringAsFixed(2)}',
                   bold: true,
                 ),
+                _ledgerRow(
+                  'NET TRIP PROFIT AFTER EXPENSES & PARCELS',
+                  'INR ${netProfit.toStringAsFixed(2)}',
+                  bold: true,
+                ),
               ],
             ),
           ),
+          if (trip.expenses.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'TRIP EXPENSES (${trip.expenses.length})',
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: _ink,
+                letterSpacing: 0.6,
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+              headerDecoration: const pw.BoxDecoration(color: _obsidian),
+              cellStyle: const pw.TextStyle(fontSize: 7.8, color: _ink),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              border: pw.TableBorder.all(color: _border, width: 0.6),
+              headers: const ['Category', 'Note', 'Amount (INR)'],
+              data: trip.expenses
+                  .map((e) => [
+                        TicketPdfBuilder.pdfSafe(e.category.toUpperCase()),
+                        TicketPdfBuilder.pdfSafe(e.note.isEmpty ? '-' : e.note),
+                        e.amount.toStringAsFixed(0),
+                      ])
+                  .toList(),
+            ),
+          ],
+          if (trip.parcels.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Text(
+              'PARCEL / CARGO DISPATCH (${trip.parcels.length})',
+              style: pw.TextStyle(
+                fontSize: 9.5,
+                fontWeight: pw.FontWeight.bold,
+                color: _ink,
+                letterSpacing: 0.6,
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+              headerDecoration: const pw.BoxDecoration(color: _obsidian),
+              cellStyle: const pw.TextStyle(fontSize: 7.8, color: _ink),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              border: pw.TableBorder.all(color: _border, width: 0.6),
+              headers: const ['LR No.', 'Route & Receiver', 'Freight (INR)', 'Status'],
+              data: trip.parcels
+                  .map((p) => [
+                        TicketPdfBuilder.pdfSafe(p.lrNumber),
+                        '${TicketPdfBuilder.pdfSafe(p.fromStop)} -> ${TicketPdfBuilder.pdfSafe(p.toStop)} (${TicketPdfBuilder.pdfSafe(p.receiverName)})',
+                        p.freightAmount.toStringAsFixed(0),
+                        p.isDelivered ? 'DELIVERED' : 'IN TRANSIT',
+                      ])
+                  .toList(),
+            ),
+          ],
           pw.SizedBox(height: 14),
 
           pw.Text(
