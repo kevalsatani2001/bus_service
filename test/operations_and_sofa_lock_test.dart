@@ -7,6 +7,7 @@ import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/z_report_auto_save_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/features/live_tracking/presentation/passenger_map_screen.dart';
 import 'package:bus_service/features/seat_layout/widgets/sleeper_layout.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/z_report_pdf_builder.dart';
 
@@ -258,7 +259,28 @@ void main() {
         expect(l10n.tripParcelsBtn, isNotEmpty);
         expect(l10n.exportCsvBtn, isNotEmpty);
         expect(l10n.navigateToPickupBtn, isNotEmpty);
+        expect(l10n.fullscreenMapTooltip, isNotEmpty);
+        expect(l10n.exitFullscreenMapTooltip, isNotEmpty);
       }
+    });
+
+    testWidgets('PassengerMapScreen toggles Full-Screen Map cleanly',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: PassengerMapScreen(tripId: 'TR001', ticketHash: 'TCK-FS-1'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.fullscreen_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.fullscreen_exit_rounded), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.fullscreen_exit_rounded));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.fullscreen_rounded), findsOneWidget);
     });
 
     testWidgets('AppDesign.adaptiveMapTileLayer applies dark filter cleanly with key-free OSM tiles',

@@ -1015,6 +1015,10 @@ class AppL10n {
       pick('Following Bus', 'બસ ફોલો ચાલુ', 'बस फॉलो चालू');
   String get centerOnBusTooltip =>
       pick('Center on Bus', 'બસ પર કેન્દ્રિત કરો', 'बस पर केंद्रित करें');
+  String get fullscreenMapTooltip =>
+      pick('Full-Screen Map', 'ફુલ-સ્ક્રીન મેપ', 'फुल-स्क्रीन मैप');
+  String get exitFullscreenMapTooltip =>
+      pick('Exit Full Screen', 'ફુલ-સ્ક્રીન બંધ કરો', 'फुल-स्क्रीन बंद करें');
   String get badgeUpcoming => pick('UPCOMING', 'આગામી', 'आगामी');
   String get badgeScheduledDesc => pick(
         'Upcoming Trip (Scheduled)',

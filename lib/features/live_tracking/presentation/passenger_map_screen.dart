@@ -46,6 +46,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   bool _isFollowingBus = true;
   bool _hasInitiallyCentered = false;
+  bool _isFullScreenMap = false;
 
   Trip? _trip;
   Bus? _bus;
@@ -849,15 +850,44 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                   ],
                 );
 
-          final followFab = FloatingActionButton(
-            mini: !isDesktopSplit,
-            tooltip: _isFollowingBus ? l10n.followingBusTooltip : l10n.centerOnBusTooltip,
-            backgroundColor: _isFollowingBus ? _primaryColor : Colors.white,
-            onPressed: () {
-              setState(() => _isFollowingBus = !_isFollowingBus);
-              if (_isFollowingBus) _centerCameraOnBus();
-            },
-            child: Icon(Icons.navigation, color: _isFollowingBus ? Colors.white : Colors.grey.shade700),
+          final followFab = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FloatingActionButton(
+                heroTag: 'passenger_map_fullscreen_fab',
+                mini: !isDesktopSplit,
+                tooltip: _isFullScreenMap
+                    ? l10n.exitFullscreenMapTooltip
+                    : l10n.fullscreenMapTooltip,
+                backgroundColor: AppDesign.surfaceOf(context),
+                foregroundColor: _primaryColor,
+                onPressed: () =>
+                    setState(() => _isFullScreenMap = !_isFullScreenMap),
+                child: Icon(
+                  _isFullScreenMap
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                ),
+              ),
+              const SizedBox(height: 10),
+              FloatingActionButton(
+                heroTag: 'passenger_map_follow_fab',
+                mini: !isDesktopSplit,
+                tooltip: _isFollowingBus
+                    ? l10n.followingBusTooltip
+                    : l10n.centerOnBusTooltip,
+                backgroundColor:
+                    _isFollowingBus ? _primaryColor : Colors.white,
+                onPressed: () {
+                  setState(() => _isFollowingBus = !_isFollowingBus);
+                  if (_isFollowingBus) _centerCameraOnBus();
+                },
+                child: Icon(
+                  Icons.navigation,
+                  color: _isFollowingBus ? Colors.white : Colors.grey.shade700,
+                ),
+              ),
+            ],
           );
 
           if (isDesktopSplit) {
@@ -865,52 +895,53 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             return Scaffold(
               body: Row(
               children: [
-                Container(
-                  width: panelWidth,
-                  decoration: BoxDecoration(
-                    color: AppDesign.canvasOf(context),
-                    border: Border(
-                      right: BorderSide(color: AppDesign.borderOf(context)),
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 18,
-                        offset: const Offset(4, 0),
+                if (!_isFullScreenMap)
+                  Container(
+                    width: panelWidth,
+                    decoration: BoxDecoration(
+                      color: AppDesign.canvasOf(context),
+                      border: Border(
+                        right: BorderSide(color: AppDesign.borderOf(context)),
                       ),
-                    ],
-                  ),
-                  child: SafeArea(
-                    right: false,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _buildHeaderCard(),
-                              if (_buildLifecycleBanner() != null) ...[
-                                const SizedBox(height: 10),
-                                _buildLifecycleBanner()!,
-                              ],
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            margin: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                            decoration: AppDesign.cardDecorationOf(context, radius: 22),
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(18),
-                              child: _buildPanelDetails(showHandle: false),
-                            ),
-                          ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 18,
+                          offset: const Offset(4, 0),
                         ),
                       ],
                     ),
+                    child: SafeArea(
+                      right: false,
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildHeaderCard(),
+                                if (_buildLifecycleBanner() != null) ...[
+                                  const SizedBox(height: 10),
+                                  _buildLifecycleBanner()!,
+                                ],
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Container(
+                              margin: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                              decoration: AppDesign.cardDecorationOf(context, radius: 22),
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(18),
+                                child: _buildPanelDetails(showHandle: false),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
                 Expanded(
                   child: Stack(
                     children: [
@@ -932,27 +963,28 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
             body: Stack(
             children: [
               Positioned.fill(child: mapView),
-              Positioned(
-                top: MediaQuery.of(context).padding.top + 12,
-                left: 14,
-                right: 14,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildHeaderCard(),
-                    if (_buildLifecycleBanner() != null) ...[
-                      const SizedBox(height: 8),
-                      _buildLifecycleBanner()!,
+              if (!_isFullScreenMap)
+                Positioned(
+                  top: MediaQuery.of(context).padding.top + 12,
+                  left: 14,
+                  right: 14,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildHeaderCard(),
+                      if (_buildLifecycleBanner() != null) ...[
+                        const SizedBox(height: 8),
+                        _buildLifecycleBanner()!,
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
               Positioned(
-                bottom: fabBottom,
+                bottom: _isFullScreenMap ? 24 : fabBottom,
                 right: 16,
                 child: followFab,
               ),
-              _buildBottomPanel(),
+              if (!_isFullScreenMap) _buildBottomPanel(),
             ],
           ),
           );

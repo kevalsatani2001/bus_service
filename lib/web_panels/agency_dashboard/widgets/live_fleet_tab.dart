@@ -69,6 +69,7 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
 
   String? _selectedTripId;
   String _filterMode = 'all'; // 'all', 'live', 'scheduled', 'completed'
+  bool _isFullScreenMap = false;
 
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -428,6 +429,12 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= 900;
+        if (_isFullScreenMap) {
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: mapWidget,
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -560,15 +567,38 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
     BusRoute? focusedRoute,
   ) {
     if (_isTesting) {
-      return Container(
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Center(
-          child: Text(l10n.liveFleetMapTesting,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
-        ),
+      return Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Center(
+              child: Text(l10n.liveFleetMapTesting,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: FloatingActionButton.small(
+              heroTag: 'fleet_map_fullscreen_test_fab',
+              tooltip: _isFullScreenMap
+                  ? l10n.exitFullscreenMapTooltip
+                  : l10n.fullscreenMapTooltip,
+              backgroundColor: AppDesign.surfaceOf(context),
+              foregroundColor: widget.themeColor,
+              onPressed: () =>
+                  setState(() => _isFullScreenMap = !_isFullScreenMap),
+              child: Icon(
+                _isFullScreenMap
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+              ),
+            ),
+          ),
+        ],
       );
     }
 
@@ -665,6 +695,25 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
               ),
             ),
           ),
+        Positioned(
+          right: 12,
+          bottom: 12,
+          child: FloatingActionButton.small(
+            heroTag: 'fleet_map_fullscreen_fab',
+            tooltip: _isFullScreenMap
+                ? l10n.exitFullscreenMapTooltip
+                : l10n.fullscreenMapTooltip,
+            backgroundColor: AppDesign.surfaceOf(context),
+            foregroundColor: widget.themeColor,
+            onPressed: () =>
+                setState(() => _isFullScreenMap = !_isFullScreenMap),
+            child: Icon(
+              _isFullScreenMap
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+            ),
+          ),
+        ),
       ],
     );
   }

@@ -69,6 +69,38 @@
       border-color: #334155;
     }
 
+    body.map-fullscreen {
+      overflow: hidden;
+    }
+
+    body.map-fullscreen .topbar,
+    body.map-fullscreen .details-section {
+      display: none !important;
+    }
+
+    body.map-fullscreen .main-grid {
+      max-width: none;
+    }
+
+    body.map-fullscreen .map-section {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      min-height: 100dvh;
+      z-index: 2500;
+    }
+
+    body.map-fullscreen .map-floating-controls {
+      z-index: 2600;
+      bottom: 24px;
+      right: 16px;
+    }
+
+    body.map-fullscreen .map-overlay-banner {
+      z-index: 2600;
+    }
+
     html[data-theme="dark"] .info-card,
     html[data-theme="dark"] .crew-tile,
     html[data-theme="dark"] .action-btn,
@@ -1146,6 +1178,12 @@
           <div class="map-pill-info" id="mapBannerText">Waiting for driver GPS...</div>
         </div>
         <div class="map-floating-controls">
+          <button type="button" class="map-fab" id="btnFullMap" title="Full-Screen Map">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" id="btnFullMapIcon">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+          </button>
           <button type="button" class="map-fab active" id="btnFollowBus" title="Center on Bus">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <polygon points="3 11 22 2 13 21 11 13 3 11" />
@@ -1475,6 +1513,8 @@
       mapBannerText: document.getElementById("mapBannerText"),
       btnFollowBus: document.getElementById("btnFollowBus"),
       btnFitRoute: document.getElementById("btnFitRoute"),
+      btnFullMap: document.getElementById("btnFullMap"),
+      btnFullMapIcon: document.getElementById("btnFullMapIcon"),
       statePrompt: document.getElementById("statePrompt"),
       promptTitle: document.getElementById("promptTitle"),
       promptDesc: document.getElementById("promptDesc"),
@@ -1560,6 +1600,8 @@
         trackBtn: "Track",
         centerBusTitle: "Center on Bus",
         fitRouteTitle: "Fit Full Route",
+        fullscreenMapTitle: "Full-Screen Map",
+        exitFullscreenMapTitle: "Exit Full Screen",
         promptTitle: "Track Your Bus Live",
         promptDescHtml: 'Enter your <strong>Ticket Number</strong> (e.g. <code>TICK-1042</code>) above and tap <strong>Track</strong>.',
         etaLabel: "ESTIMATED ARRIVAL (ETA)",
@@ -1703,6 +1745,8 @@
         trackBtn: "ટ્રેક કરો",
         centerBusTitle: "બસ પર કેન્દ્રિત કરો",
         fitRouteTitle: "પૂરો રૂટ જુઓ",
+        fullscreenMapTitle: "ફુલ-સ્ક્રીન મેપ",
+        exitFullscreenMapTitle: "ફુલ-સ્ક્રીન બંધ કરો",
         promptTitle: "તમારી બસ લાઇવ ટ્રેક કરો",
         promptDescHtml: 'ઉપર બોક્સમાં તમારો <strong>ટિકિટ નંબર</strong> (દા.ત. <code>TICK-1042</code>) નાખીને <strong>ટ્રેક કરો</strong> દબાવો.',
         etaLabel: "અંદાજિત પહોંચવાનો સમય (ETA)",
@@ -1846,6 +1890,8 @@
         trackBtn: "ट्रैक करें",
         centerBusTitle: "बस पर केंद्रित करें",
         fitRouteTitle: "पूरा रूट देखें",
+        fullscreenMapTitle: "फुल-स्क्रीन मैप",
+        exitFullscreenMapTitle: "फुल-स्क्रीन बंद करें",
         promptTitle: "अपनी बस लाइव ट्रैक करें",
         promptDescHtml: 'ऊपर बॉक्स में अपना <strong>टिकट नंबर</strong> (उदा. <code>TICK-1042</code>) दर्ज करें और <strong>ट्रैक करें</strong> दबाएं।',
         etaLabel: "अनुमानित आगमन (ETA)",
@@ -2144,6 +2190,10 @@
       el.trackBtnLabel.textContent = tr.trackBtn;
       el.btnFollowBus.title = tr.centerBusTitle;
       el.btnFitRoute.title = tr.fitRouteTitle;
+      if (el.btnFullMap) {
+        const isFs = document.body.classList.contains("map-fullscreen");
+        el.btnFullMap.title = isFs ? tr.exitFullscreenMapTitle : tr.fullscreenMapTitle;
+      }
       el.promptTitle.textContent = tr.promptTitle;
       el.promptDesc.innerHTML = tr.promptDescHtml;
       el.etaLabel.textContent = tr.etaLabel;
@@ -2651,6 +2701,33 @@
 
     document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
       applyMapTheme(currentTheme === "dark" ? "light" : "dark");
+    });
+
+    function setFullScreenMap(enabled) {
+      document.body.classList.toggle("map-fullscreen", enabled);
+      const tr = t();
+      if (el.btnFullMap) {
+        el.btnFullMap.classList.toggle("active", enabled);
+        el.btnFullMap.title = enabled ? tr.exitFullscreenMapTitle : tr.fullscreenMapTitle;
+      }
+      if (el.btnFullMapIcon) {
+        el.btnFullMapIcon.innerHTML = enabled
+          ? '<path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" />'
+          : '<path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />';
+      }
+      setTimeout(() => {
+        if (map) map.invalidateSize();
+      }, 60);
+    }
+
+    el.btnFullMap?.addEventListener("click", () => {
+      setFullScreenMap(!document.body.classList.contains("map-fullscreen"));
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.body.classList.contains("map-fullscreen")) {
+        setFullScreenMap(false);
+      }
     });
 
     function initMap() {

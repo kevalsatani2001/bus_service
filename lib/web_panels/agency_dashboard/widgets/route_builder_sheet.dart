@@ -57,6 +57,7 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
   bool _discovering = false;
   bool _addingPin = false;
   bool _saving = false;
+  bool _isFullScreenMap = false;
   String? _statusMessage;
   String? _errorText;
 
@@ -503,24 +504,26 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
         children: [
           _buildHeader(),
           Expanded(
-            child: isWide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        width: 440,
-                        child: _buildScrollableControlsAndStops(),
-                      ),
-                      VerticalDivider(width: 1, color: border),
-                      Expanded(child: _buildMapPanel()),
-                    ],
-                  )
-                : _buildScrollableControlsAndStops(
-                    headerMap: SizedBox(
-                      height: 280,
-                      child: _buildMapPanel(),
-                    ),
-                  ),
+            child: _isFullScreenMap
+                ? _buildMapPanel()
+                : (isWide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(
+                            width: 440,
+                            child: _buildScrollableControlsAndStops(),
+                          ),
+                          VerticalDivider(width: 1, color: border),
+                          Expanded(child: _buildMapPanel()),
+                        ],
+                      )
+                    : _buildScrollableControlsAndStops(
+                        headerMap: SizedBox(
+                          height: 280,
+                          child: _buildMapPanel(),
+                        ),
+                      )),
           ),
           _buildFooter(),
         ],
@@ -1754,6 +1757,25 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
                 onSelected: (v) => setState(() => _mapTapAddsVia = v),
               ),
             ],
+          ),
+        ),
+        Positioned(
+          right: 12,
+          bottom: 12,
+          child: FloatingActionButton.small(
+            heroTag: 'route_builder_fullscreen_fab',
+            tooltip: _isFullScreenMap
+                ? context.l10n.exitFullscreenMapTooltip
+                : context.l10n.fullscreenMapTooltip,
+            backgroundColor: AppDesign.surfaceOf(context),
+            foregroundColor: widget.themeColor,
+            onPressed: () =>
+                setState(() => _isFullScreenMap = !_isFullScreenMap),
+            child: Icon(
+              _isFullScreenMap
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+            ),
           ),
         ),
       ],
