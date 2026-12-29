@@ -654,12 +654,16 @@ class SosService {
       } catch (_) {}
 
       try {
+        final (_, noticeDays) =
+            FirestoreService.instance.retentionForTenant(alert.tenantId);
         await FirestoreService.database
             .collection('sosAlerts')
             .doc(alert.id)
             .set({
               ...alert.toJson(),
-              'expireAt': Timestamp.fromDate(AppConfig.resolveNoticeExpireAt(now)),
+              'expireAt': Timestamp.fromDate(
+                AppConfig.resolveNoticeExpireAt(now, retentionDays: noticeDays),
+              ),
             });
       } catch (_) {}
     }

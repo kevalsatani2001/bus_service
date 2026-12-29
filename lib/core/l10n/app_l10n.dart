@@ -3395,6 +3395,63 @@ class AppL10n {
         'નમસ્તે $passengerName! $agencyName તરફથી ટિકિટ કન્ફર્મેશન:\n🚌 બસ નંબર: $busNum\n💺 સીટ નંબર: $seatNum\n📍 બેસવાનું સ્થળ: $boarding$timeNote\n$paymentNote\n📍 લાઇવ બસ ટ્રેકિંગ: $trackingUrl',
         'नमस्ते $passengerName! $agencyName की ओर से टिकट कन्फर्मेशन:\n🚌 बस नंबर: $busNum\n💺 सीट नंबर: $seatNum\n📍 बोर्डिंग: $boarding$timeNote\n$paymentNote\n📍 लाइव बस ट्रैकिंग: $trackingUrl',
       );
+
+  // Admin Per-Agency Data Retention & Immediate Cleanup
+  String get dataRetentionBtn => pick('Data Retention', 'ડેટા રીટેન્શન', 'डेटा अवधि');
+  String retentionSummaryChip(int dataDays, int noticeDays) => pick(
+        'Auto-TTL: ${dataDays}d Trips/Tickets • ${noticeDays}d Notices',
+        'ઓટો-TTL: $dataDaysદિ ટ્રિપ/ટિકિટ • $noticeDaysદિ નોટિસ',
+        'ऑटो-TTL: $dataDaysदि ट्रिप/टिकट • $noticeDaysदि नोटिस',
+      );
+  String retentionDialogTitle(String agencyName) => pick(
+        'Data Retention & Cleanup — $agencyName',
+        'ડેટા રીટેન્શન અને સફાઈ — $agencyName',
+        'डेटा अवधि व सफ़ाई — $agencyName',
+      );
+  String get retentionDialogSub => pick(
+        'Native Firestore TTL automatically deletes old records at 0 Function cost. You can also purge existing old data immediately.',
+        'Firebase Native TTL 0 ફંક્શન ખર્ચે જૂનો ડેટા આપમેળે સાફ કરે છે. તમે અહીંથી જૂનો ડેટા તરત જ ડિલીટ પણ કરી શકો છો.',
+        'Firebase Native TTL बिना किसी फ़ंक्शन खर्च के पुराना डेटा अपने आप साफ करता है। आप पुराना डेटा तुरंत भी हटा सकते हैं।',
+      );
+  String get tripsTicketsDaysLabel => pick(
+        'Keep Trips & Tickets (Days)',
+        'ટ્રિપ અને ટિકિટ કેટલા દિવસ રાખવી (દિવસ)',
+        'ट्रिप व टिकट कितने दिन रखें (दिन)',
+      );
+  String get noticesAlertsDaysLabel => pick(
+        'Keep Notices, SOS & Requests (Days)',
+        'નોટિસ, SOS અને વિનંતી કેટલા દિવસ રાખવી (દિવસ)',
+        'नोटिस, SOS व अनुरोध कितने दिन रखें (दिन)',
+      );
+  String get saveRetentionOnlyBtn => pick(
+        'Save Auto-TTL Policy',
+        'ફક્ત નીતિ સેવ કરો',
+        'केवल नीति सेव करें',
+      );
+  String get saveAndCleanNowBtn => pick(
+        'Save & Clean Old Data Now',
+        'સેવ કરો અને જૂનો ડેટા તરત સાફ કરો',
+        'सेव करें और पुराना डेटा अभी साफ करें',
+      );
+  String retentionSavedSnack(String agencyName, int dataDays, int noticeDays) =>
+      pick(
+        'Saved retention for $agencyName: ${dataDays}d trips/tickets, ${noticeDays}d notices.',
+        '$agencyName માટે નીતિ સેવ થઈ: $dataDays દિવસ ટ્રિપ/ટિકિટ, $noticeDays દિવસ નોટિસ.',
+        '$agencyName की अवधि सेव हुई: $dataDays दिन ट्रिप/टिकट, $noticeDays दिन नोटिस।',
+      );
+  String retentionPurgeResultSnack(
+    String agencyName, {
+    required int trips,
+    required int tickets,
+    required int notices,
+    required int requests,
+    required int alerts,
+  }) =>
+      pick(
+        'Cleaned $agencyName: $trips trips, $tickets tickets, $notices notices, $requests requests, $alerts SOS deleted.',
+        '$agencyName સાફ થયું: $trips ટ્રિપ, $tickets ટિકિટ, $notices નોટિસ, $requests વિનંતી, $alerts SOS ડિલીટ થયા.',
+        '$agencyName साफ: $trips ट्रिप, $tickets टिकट, $notices नोटिस, $requests अनुरोध, $alerts SOS हटे।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

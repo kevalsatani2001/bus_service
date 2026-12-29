@@ -124,9 +124,11 @@ service cloud.firestore {
                   'planName',
                   'maxBuses',
                   'planPriceInr',
-                  'planExpiresAt'
+                  'planExpiresAt',
+                  'dataRetentionDays',
+                  'noticeRetentionDays'
                 ]));
-      allow delete: if isSuperAdmin();
+      allow delete: if isAdmin();
     }
 
     // Subscription plans: signed-in users can read; ONLY App Owner (admin) can CRUD
@@ -213,7 +215,7 @@ service cloud.firestore {
             && request.resource.data.tenantId == resource.data.tenantId)
         || (isCrewFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId);
-      allow delete: if isSuperAdmin();
+      allow delete: if isAdmin();
     }
 
     // FCM push tokens scoped strictly to caller UID & verified tenant (or __OWNER__ for admins)

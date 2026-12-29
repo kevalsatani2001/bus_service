@@ -27,6 +27,8 @@ class Tenant {
   final int maxBuses;
   final int planPriceInr;
   final DateTime? planExpiresAt;
+  final int dataRetentionDays;
+  final int noticeRetentionDays;
 
   /// Getter for backward compatibility referencing the theme color hex.
   String get themeColor => themeColorHex;
@@ -67,6 +69,8 @@ class Tenant {
     this.maxBuses = 0,
     this.planPriceInr = 0,
     this.planExpiresAt,
+    this.dataRetentionDays = 45,
+    this.noticeRetentionDays = 30,
   });
 
   /// Returns a new [Tenant] instance with optionally modified fields.
@@ -91,6 +95,8 @@ class Tenant {
     int? planPriceInr,
     DateTime? planExpiresAt,
     bool clearPlanExpiresAt = false,
+    int? dataRetentionDays,
+    int? noticeRetentionDays,
   }) {
     return Tenant(
       id: id ?? this.id,
@@ -113,6 +119,8 @@ class Tenant {
       planPriceInr: planPriceInr ?? this.planPriceInr,
       planExpiresAt:
           clearPlanExpiresAt ? null : (planExpiresAt ?? this.planExpiresAt),
+      dataRetentionDays: dataRetentionDays ?? this.dataRetentionDays,
+      noticeRetentionDays: noticeRetentionDays ?? this.noticeRetentionDays,
     );
   }
 
@@ -143,6 +151,10 @@ class Tenant {
       maxBuses: (json['maxBuses'] as num?)?.toInt() ?? 0,
       planPriceInr: (json['planPriceInr'] as num?)?.toInt() ?? 0,
       planExpiresAt: parseDateTime(json['planExpiresAt']),
+      dataRetentionDays:
+          ((json['dataRetentionDays'] as num?)?.toInt() ?? 45).clamp(1, 365),
+      noticeRetentionDays:
+          ((json['noticeRetentionDays'] as num?)?.toInt() ?? 30).clamp(1, 365),
     );
   }
 
@@ -172,6 +184,8 @@ class Tenant {
       if (maxBuses > 0) 'maxBuses': maxBuses,
       if (planPriceInr > 0) 'planPriceInr': planPriceInr,
       if (planExpiresAt != null) 'planExpiresAt': planExpiresAt!.toIso8601String(),
+      if (dataRetentionDays != 45) 'dataRetentionDays': dataRetentionDays,
+      if (noticeRetentionDays != 30) 'noticeRetentionDays': noticeRetentionDays,
     };
   }
 
@@ -197,7 +211,9 @@ class Tenant {
         other.planName == planName &&
         other.maxBuses == maxBuses &&
         other.planPriceInr == planPriceInr &&
-        other.planExpiresAt == planExpiresAt;
+        other.planExpiresAt == planExpiresAt &&
+        other.dataRetentionDays == dataRetentionDays &&
+        other.noticeRetentionDays == noticeRetentionDays;
   }
 
   @override
@@ -222,6 +238,7 @@ class Tenant {
       maxBuses,
       planPriceInr,
       planExpiresAt,
+      Object.hash(dataRetentionDays, noticeRetentionDays),
     );
   }
 

@@ -272,12 +272,16 @@ class NoticeService {
     noticesNotifier.value = List.unmodifiable(nextList);
 
     if (!_isTesting) {
+      final (_, noticeDays) =
+          FirestoreService.instance.retentionForTenant(notice.tenantId);
       await FirestoreService.database
           .collection('notices')
           .doc(notice.id)
           .set({
             ...notice.toJson(),
-            'expireAt': Timestamp.fromDate(AppConfig.resolveNoticeExpireAt(now)),
+            'expireAt': Timestamp.fromDate(
+              AppConfig.resolveNoticeExpireAt(now, retentionDays: noticeDays),
+            ),
           });
       try {
         await FirebaseDatabase.instance.ref('noticePing/$scopeId').set({

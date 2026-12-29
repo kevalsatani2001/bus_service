@@ -205,6 +205,186 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
+  Future<void> _showAgencyRetentionDialog(Tenant t) async {
+    final dataDaysCtrl = TextEditingController(text: '${t.dataRetentionDays}');
+    final noticeDaysCtrl = TextEditingController(text: '${t.noticeRetentionDays}');
+    var working = false;
+    String? dialogError;
+
+    await Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final l10n = AppL10n.of(ctx);
+            const accent = Colors.deepPurple;
+            int parseDays(TextEditingController c, int fallback) {
+              return (int.tryParse(c.text.trim()) ?? fallback).clamp(1, 365);
+            }
+
+            Future<void> handleSave({required bool purgeNow}) async {
+              final dDays = parseDays(dataDaysCtrl, t.dataRetentionDays);
+              final nDays = parseDays(noticeDaysCtrl, t.noticeRetentionDays);
+              setDialogState(() {
+                working = true;
+                dialogError = null;
+              });
+              try {
+                await FirestoreService.instance.updateAgencyRetention(
+                  t.id,
+                  dataRetentionDays: dDays,
+                  noticeRetentionDays: nDays,
+                );
+                if (purgeNow) {
+                  final res = await FirestoreService.instance
+                      .purgeAgencyOldOperationalData(
+                    t.id,
+                    dataRetentionDays: dDays,
+                    noticeRetentionDays: nDays,
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppDesign.emerald,
+                        content: Text(
+                          l10n.retentionPurgeResultSnack(
+                            t.name,
+                            trips: res.trips,
+                            tickets: res.tickets,
+                            notices: res.notices,
+                            requests: res.requests,
+                            alerts: res.alerts,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                } else {
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: AppDesign.emerald,
+                        content: Text(
+                          l10n.retentionSavedSnack(t.name, dDays, nDays),
+                        ),
+                      ),
+                    );
+                  }
+                }
+                _load();
+              } catch (e) {
+                setDialogState(() {
+                  working = false;
+                  dialogError = e.toString();
+                });
+              }
+            }
+
+            return PremiumFormScreen(
+              title: l10n.retentionDialogTitle(t.name),
+              subtitle: l10n.retentionDialogSub,
+              badgeLabel: 'TTL AUTO-CLEANUP',
+              icon: Icons.auto_delete_outlined,
+              accentColor: accent,
+              submitLabel: l10n.saveRetentionOnlyBtn,
+              submitIcon: Icons.save_rounded,
+              isSubmitting: working,
+              errorText: dialogError,
+              onCancel: () => Navigator.pop(ctx),
+              onSubmit: () => handleSave(purgeNow: false),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PremiumFormSection(
+                    title: l10n.tripsTicketsDaysLabel,
+                    icon: Icons.confirmation_number_outlined,
+                    accent: accent,
+                    children: [
+                      TextField(
+                        controller: dataDaysCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: l10n.tripsTicketsDaysLabel,
+                          prefixIcon: Icons.calendar_today_outlined,
+                          accent: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [15, 30, 45, 90, 180].map((d) {
+                          return ActionChip(
+                            label: Text('$d d'),
+                            onPressed: () =>
+                                setDialogState(() => dataDaysCtrl.text = '$d'),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  PremiumFormSection(
+                    title: l10n.noticesAlertsDaysLabel,
+                    icon: Icons.notifications_active_outlined,
+                    accent: Colors.indigo,
+                    children: [
+                      TextField(
+                        controller: noticeDaysCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: l10n.noticesAlertsDaysLabel,
+                          prefixIcon: Icons.history_toggle_off_rounded,
+                          accent: Colors.indigo,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [7, 15, 30, 60].map((d) {
+                          return ActionChip(
+                            label: Text('$d d'),
+                            onPressed: () =>
+                                setDialogState(() => noticeDaysCtrl.text = '$d'),
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent,
+                      side: BorderSide(
+                        color: Colors.redAccent.withValues(alpha: 0.55),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: working ? null : () => handleSave(purgeNow: true),
+                    icon: const Icon(Icons.cleaning_services_rounded, size: 19),
+                    label: Text(
+                      l10n.saveAndCleanNowBtn,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    dataDaysCtrl.dispose();
+    noticeDaysCtrl.dispose();
+  }
+
   Future<void> _showAddAgencyDialog() async {
     final nameCtrl = TextEditingController();
     final ownerCtrl = TextEditingController();
@@ -1880,6 +2060,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             fontWeight: t.isPlanExpired ? FontWeight.w700 : FontWeight.w500,
                           ),
                         ),
+                      const SizedBox(height: 3),
+                      Text(
+                        AppL10n.of(context).retentionSummaryChip(
+                          t.dataRetentionDays,
+                          t.noticeRetentionDays,
+                        ),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.deepPurple.shade400,
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -1894,6 +2086,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     onPressed: () => _showEditAgencyPlanDialog(t),
                     icon: const Icon(Icons.workspace_premium_outlined, size: 18),
                     label: Text(AppL10n.of(context).changePlanBtn),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _showAgencyRetentionDialog(t),
+                    icon: const Icon(Icons.auto_delete_outlined, size: 18),
+                    label: Text(AppL10n.of(context).dataRetentionBtn),
                   ),
                   if (t.status == 'pending') ...[
                     if (_isOwnerAdmin)

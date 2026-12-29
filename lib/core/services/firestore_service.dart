@@ -1018,11 +1018,15 @@ class FirestoreService {
 
     final db = _db;
     if (db != null) {
+      final (dataDays, _) = retentionForTenant(tripTenantId ?? '');
       final fsPayload = <String, dynamic>{
         ...payload,
         if (effectiveCompletedAt != null)
           'expireAt': Timestamp.fromDate(
-            AppConfig.resolveTripExpireAt(effectiveCompletedAt),
+            AppConfig.resolveTripExpireAt(
+              effectiveCompletedAt,
+              retentionDays: dataDays,
+            ),
           ),
       };
       await db.collection('trips').doc(tripId).set(fsPayload, SetOptions(merge: true));
@@ -1072,11 +1076,15 @@ class FirestoreService {
 
     final db = _db;
     if (db != null) {
+      final (dataDays, _) = retentionForTenant(tripTenantId ?? '');
       final fsPayload = <String, dynamic>{
         ...payload,
         if (startDateTime != null)
           'expireAt': Timestamp.fromDate(
-            AppConfig.resolveTripExpireAt(startDateTime),
+            AppConfig.resolveTripExpireAt(
+              startDateTime,
+              retentionDays: dataDays,
+            ),
           ),
       };
       await db.collection('trips').doc(tripId).set(fsPayload, SetOptions(merge: true));
@@ -1102,8 +1110,10 @@ class FirestoreService {
     });
     final db = _db;
     if (db != null) {
+      final (dataDays, _) = retentionForTenant(trip.tenantId);
       final expireDate = AppConfig.resolveTripExpireAt(
         trip.completedAt ?? trip.startDateTime,
+        retentionDays: dataDays,
       );
       await db.collection('trips').doc(trip.id).set({
         ...trip.toJson(),
@@ -1276,11 +1286,13 @@ class FirestoreService {
     }
     final db = _db;
     if (db != null) {
+      final (dataDays, _) = retentionForTenant(ticket.tenantId);
       final matchedTripStart =
           _localTrips.where((t) => t.id == ticket.tripId).firstOrNull?.startDateTime;
       final expireDate = AppConfig.resolveTicketExpireAt(
         bookedAt: ticket.bookedAt,
         tripStartTime: matchedTripStart,
+        retentionDays: dataDays,
       );
       await db.collection('tickets').doc(ticket.id).set({
         ...ticket.toJson(),
@@ -1952,13 +1964,17 @@ class FirestoreService {
     );
     final db = _db;
     if (db != null) {
+      final (_, noticeDays) = retentionForTenant(request.tenantId);
       await db
           .collection('ticketRequests')
           .doc(request.id)
           .set({
             ...request.toJson(),
             'expireAt': Timestamp.fromDate(
-              AppConfig.resolveNoticeExpireAt(request.createdAt),
+              AppConfig.resolveNoticeExpireAt(
+                request.createdAt,
+                retentionDays: noticeDays,
+              ),
             ),
           });
     }
@@ -2671,6 +2687,271 @@ class FirestoreService {
         });
       } catch (_) {}
     }
+  }
+
+  /// Resolves cached per-agency retention windows (`dataRetentionDays`, `noticeRetentionDays`)
+  /// using in-memory `_localTenants` (0 extra Firestore reads).
+  (int dataDays, int noticeDays) retentionForTenant(String tenantId) {
+    if (tenantId.isEmpty || tenantId == '__ALL__') {
+      return (
+        AppConfig.tripAndTicketRetentionDays,
+        AppConfig.noticeAndAlertRetentionDays,
+      );
+    }
+    final tenant = _localTenants.where((t) => t.id == tenantId).firstOrNull;
+    return (
+      tenant?.dataRetentionDays ?? AppConfig.tripAndTicketRetentionDays,
+      tenant?.noticeRetentionDays ?? AppConfig.noticeAndAlertRetentionDays,
+    );
+  }
+
+  /// Admin-only update of per-agency Firestore TTL retention policy (`dataRetentionDays`,
+  /// `noticeRetentionDays`) with local & TTL cache sync.
+  Future<void> updateAgencyRetention(
+    String tenantId, {
+    required int dataRetentionDays,
+    required int noticeRetentionDays,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final safeData = dataRetentionDays.clamp(1, 365);
+    final safeNotice = noticeRetentionDays.clamp(1, 365);
+
+    final idx = _localTenants.indexWhere((t) => t.id == tenantId);
+    if (idx != -1) {
+      final updated = _localTenants[idx].copyWith(
+        dataRetentionDays: safeData,
+        noticeRetentionDays: safeNotice,
+      );
+      _localTenants[idx] = updated;
+      _ttlCache['tenant:$tenantId'] =
+          _CacheEntry<Tenant>(updated, DateTime.now().add(_staticDataTtl));
+      await _saveLocalTenants();
+    } else {
+      _ttlCache.remove('tenant:$tenantId');
+      _persistentExpiries.remove('tenant:$tenantId');
+    }
+    _patchListCache<Tenant>('tenants:all', (list) {
+      final tIdx = list.indexWhere((t) => t.id == tenantId);
+      if (tIdx != -1) {
+        list[tIdx] = list[tIdx].copyWith(
+          dataRetentionDays: safeData,
+          noticeRetentionDays: safeNotice,
+        );
+      }
+      return list;
+    });
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('agencies').doc(tenantId).update({
+        'dataRetentionDays': safeData,
+        'noticeRetentionDays': safeNotice,
+      });
+    }
+  }
+
+  /// Admin immediate cleanup of operational data for a single [tenantId] older than
+  /// [dataRetentionDays] (trips/tickets) and [noticeRetentionDays] (requests/notices/SOS).
+  /// Never deletes future scheduled trips or tickets belonging to future trips.
+  Future<({int trips, int tickets, int requests, int notices, int alerts})>
+      purgeAgencyOldOperationalData(
+    String tenantId, {
+    required int dataRetentionDays,
+    required int noticeRetentionDays,
+    DateTime? nowOverride,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final now = nowOverride ?? DateTime.now();
+    final safeDataDays = dataRetentionDays.clamp(1, 365);
+    final safeNoticeDays = noticeRetentionDays.clamp(1, 365);
+    final dataCutoff = now.subtract(Duration(days: safeDataDays));
+    final noticeCutoff = now.subtract(Duration(days: safeNoticeDays));
+
+    int delTrips = 0;
+    int delTickets = 0;
+    int delRequests = 0;
+    int delNotices = 0;
+    int delAlerts = 0;
+
+    final purgedTripIds = <String>{};
+    final futureOrKeptTripIds = <String>{};
+
+    // 1. Clean local caches & collect IDs when offline/testing
+    _localTrips.removeWhere((trip) {
+      if (trip.tenantId != tenantId) return false;
+      final refDate = trip.completedAt ?? trip.startDateTime;
+      if (trip.startDateTime.isAfter(now)) {
+        futureOrKeptTripIds.add(trip.id);
+        return false;
+      }
+      if (refDate.isBefore(dataCutoff)) {
+        purgedTripIds.add(trip.id);
+        delTrips++;
+        return true;
+      }
+      futureOrKeptTripIds.add(trip.id);
+      return false;
+    });
+
+    _localTickets.removeWhere((ticket) {
+      if (ticket.tenantId != tenantId) return false;
+      if (futureOrKeptTripIds.contains(ticket.tripId) &&
+          !purgedTripIds.contains(ticket.tripId)) {
+        return false;
+      }
+      final removeByTrip = purgedTripIds.contains(ticket.tripId);
+      final removeByAge = !futureOrKeptTripIds.contains(ticket.tripId) &&
+          ticket.bookedAt.isBefore(dataCutoff);
+      if (removeByTrip || removeByAge) {
+        delTickets++;
+        return true;
+      }
+      return false;
+    });
+
+    _localTicketRequests.removeWhere((req) {
+      if (req.tenantId != tenantId) return false;
+      if (req.createdAt.isBefore(noticeCutoff)) {
+        delRequests++;
+        return true;
+      }
+      return false;
+    });
+
+    await _saveLocalTrips();
+    await _saveLocalTickets();
+    await _saveLocalTicketRequests();
+    _invalidatePrefix('trips:$tenantId');
+    _invalidatePrefix('trip:');
+    _invalidatePrefix('bookedSeats:');
+    _invalidatePrefix('tripTickets:');
+    _invalidatePrefix('tenantTickets:$tenantId');
+    _invalidatePrefix('tickets:all:');
+    _invalidatePrefix('ticketRequests:$tenantId');
+    _ttlCache.remove('tickets:count');
+
+    final db = _db;
+    if (db == null) {
+      return (
+        trips: delTrips,
+        tickets: delTickets,
+        requests: delRequests,
+        notices: delNotices,
+        alerts: delAlerts,
+      );
+    }
+
+    // 2. Live Firestore batched cleanup scoped strictly to tenantId
+    Future<void> commitDeletes(List<DocumentReference<Map<String, dynamic>>> refs) async {
+      for (var i = 0; i < refs.length; i += 400) {
+        final chunk = refs.sublist(i, i + 400 > refs.length ? refs.length : i + 400);
+        final batch = db.batch();
+        for (final r in chunk) {
+          batch.delete(r);
+        }
+        await batch.commit();
+      }
+    }
+
+    final tripSnap = await db
+        .collection('trips')
+        .where('tenantId', isEqualTo: tenantId)
+        .limit(500)
+        .get();
+    final remotePurgedTripIds = <String>{};
+    final remoteKeptTripIds = <String>{};
+    final tripDeletes = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in tripSnap.docs) {
+      final trip = Trip.fromJson({...doc.data(), 'id': doc.id});
+      final refDate = trip.completedAt ?? trip.startDateTime;
+      if (!trip.startDateTime.isAfter(now) && refDate.isBefore(dataCutoff)) {
+        remotePurgedTripIds.add(trip.id);
+        tripDeletes.add(doc.reference);
+      } else {
+        remoteKeptTripIds.add(trip.id);
+      }
+    }
+    await commitDeletes(tripDeletes);
+    delTrips = tripDeletes.length;
+
+    // Delete stale RTDB live tracking nodes for purged trips (0 reads, frees RTDB space)
+    if (!_isTesting) {
+      for (final tid in remotePurgedTripIds) {
+        try {
+          await FirebaseDatabase.instance.ref('trips/$tid').remove();
+        } catch (_) {}
+      }
+    }
+
+    final ticketSnap = await db
+        .collection('tickets')
+        .where('tenantId', isEqualTo: tenantId)
+        .limit(500)
+        .get();
+    final ticketDeletes = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in ticketSnap.docs) {
+      final ticket = Ticket.fromJson({...doc.data(), 'id': doc.id});
+      if (remoteKeptTripIds.contains(ticket.tripId)) continue;
+      if (remotePurgedTripIds.contains(ticket.tripId) ||
+          ticket.bookedAt.isBefore(dataCutoff)) {
+        ticketDeletes.add(doc.reference);
+      }
+    }
+    await commitDeletes(ticketDeletes);
+    delTickets = ticketDeletes.length;
+
+    final reqSnap = await db
+        .collection('ticketRequests')
+        .where('tenantId', isEqualTo: tenantId)
+        .limit(300)
+        .get();
+    final reqDeletes = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in reqSnap.docs) {
+      final createdAt = parseDateTime(doc.data()['createdAt']);
+      if (createdAt != null && createdAt.isBefore(noticeCutoff)) {
+        reqDeletes.add(doc.reference);
+      }
+    }
+    await commitDeletes(reqDeletes);
+    delRequests = reqDeletes.length;
+
+    final noticeSnap = await db
+        .collection('notices')
+        .where('tenantId', isEqualTo: tenantId)
+        .limit(300)
+        .get();
+    final noticeDeletes = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in noticeSnap.docs) {
+      final createdAt = parseDateTime(doc.data()['createdAt']);
+      if (createdAt != null && createdAt.isBefore(noticeCutoff)) {
+        noticeDeletes.add(doc.reference);
+      }
+    }
+    await commitDeletes(noticeDeletes);
+    delNotices = noticeDeletes.length;
+
+    final sosSnap = await db
+        .collection('sosAlerts')
+        .where('tenantId', isEqualTo: tenantId)
+        .limit(300)
+        .get();
+    final sosDeletes = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in sosSnap.docs) {
+      final createdAt = parseDateTime(doc.data()['createdAt']);
+      if (createdAt != null && createdAt.isBefore(noticeCutoff)) {
+        sosDeletes.add(doc.reference);
+      }
+    }
+    await commitDeletes(sosDeletes);
+    delAlerts = sosDeletes.length;
+
+    return (
+      trips: delTrips,
+      tickets: delTickets,
+      requests: delRequests,
+      notices: delNotices,
+      alerts: delAlerts,
+    );
   }
 
   Future<List<UserStaff>> getAllStaff({bool forceRefresh = false}) {
