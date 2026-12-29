@@ -41,12 +41,24 @@
       background: radial-gradient(circle at 50% 42%, rgba(79, 70, 229, 0.22), #0E162B 48%, #0A0F1E 100%);
       overflow: hidden;
     }
+
+    /* Prevent Chrome/Safari native DOM <input placeholder> from overlapping Flutter CanvasKit hintText */
+    input.flt-text-editing::placeholder,
+    textarea.flt-text-editing::placeholder,
+    flt-glass-pane input::placeholder,
+    flt-glass-pane textarea::placeholder,
+    input::-webkit-input-placeholder,
+    textarea::-webkit-input-placeholder {
+      color: transparent !important;
+      opacity: 0 !important;
+      -webkit-text-fill-color: transparent !important;
+    }
   </style>
 </head>
 <body>
   <script>
     (function () {
-      var targetVer = '20261229_23';
+      var targetVer = '20261229_24';
       var hadOldCache = false;
       try {
         hadOldCache = localStorage.getItem('yp_web_ver') !== targetVer;
@@ -78,6 +90,6 @@
       }
     })();
   </script>
-  <script src="flutter_bootstrap.js?v=20261229_16" async></script>
+  <script src="flutter_bootstrap.js?v=20261229_17" async></script>
 </body>
 </html>

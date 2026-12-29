@@ -485,9 +485,11 @@ InputDecoration premiumInputDecoration(
   return InputDecoration(
     labelText: label,
     hintText: hint,
+    hintMaxLines: 1,
     filled: true,
     fillColor: AppDesign.surfaceSubtleOf(context),
     prefixIcon: Icon(prefixIcon, size: 19, color: effectiveAccent),
+    prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 42),
     labelStyle: TextStyle(
       color: AppDesign.inkMutedOf(context),
       fontSize: 13,
@@ -497,6 +499,11 @@ InputDecoration premiumInputDecoration(
       color: effectiveAccent,
       fontSize: 13,
       fontWeight: FontWeight.w700,
+    ),
+    hintStyle: TextStyle(
+      color: AppDesign.inkMutedOf(context).withValues(alpha: 0.68),
+      fontSize: 12.5,
+      overflow: TextOverflow.ellipsis,
     ),
     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     border: OutlineInputBorder(

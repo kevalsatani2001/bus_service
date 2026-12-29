@@ -3178,9 +3178,9 @@ class AppL10n {
         'रात्रि / 24x7 आपातकालीन फ़ोन',
       );
   String get nightEmergencyPhoneHint => pick(
-        'Owner or night supervisor mobile (fallback: Agency Phone)',
-        'માલિક કે રાત્રિ સુપરવાઇઝર નંબર (ખાલી હોય તો એજન્સી ફોન)',
-        'मालिक या नाइट सुपरवाइजर नंबर (खाली हो तो एजेंसी फ़ोन)',
+        'e.g. 9876543210 (fallback: Agency Phone)',
+        'દા.ત. 9876543210 (ન હોય તો એજન્સી ફોન)',
+        'उदा. 9876543210 (न हो तो एजेंसी फ़ोन)',
       );
   String get backupHelplinePhoneLabel => pick(
         'Backup / Garage Helpline (Optional)',

@@ -822,9 +822,11 @@ class AppDesign {
       decoration: InputDecoration(
         isDense: true,
         hintText: hintText,
+        hintMaxLines: 1,
         hintStyle: TextStyle(
           fontSize: 12.5,
           color: inkMutedOf(context),
+          overflow: TextOverflow.ellipsis,
         ),
         filled: true,
         fillColor: surfaceSubtleOf(context),

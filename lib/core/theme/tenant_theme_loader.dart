@@ -424,7 +424,8 @@ class TenantThemeLoader {
         ),
         hintStyle: TextStyle(
           color: mutedInk.withValues(alpha: isDark ? 0.78 : 0.70),
-          fontSize: 13,
+          fontSize: 12.8,
+          overflow: TextOverflow.ellipsis,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
