@@ -8,10 +8,10 @@
   <link rel="shortcut icon" type="image/png" href="favicon.png?v=20261204" />
   <link rel="icon" type="image/png" href="favicon.png?v=20261204" />
 
-  <!-- Fonts: Plus Jakarta Sans + Noto Sans Gujarati + Noto Sans Devanagari -->
+  <!-- Fonts: Outfit Headings + Plus Jakarta Sans + Noto Sans Gujarati + Noto Sans Devanagari -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- Leaflet Map (OpenStreetMap - Zero Billing) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
@@ -54,6 +54,12 @@
       background: var(--bg);
       color: var(--text);
       overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    h1, h2, h3, .brand-name, .eta-time, .metric-val {
+      font-family: 'Outfit', 'Plus Jakarta Sans', 'Noto Sans Gujarati', 'Noto Sans Devanagari', sans-serif;
+      letter-spacing: -0.02em;
     }
 
     /* Layout Shell */
@@ -1616,7 +1622,10 @@
         submitReqBtn: "Submit Request to Agency",
         reqSentAlert: "Your request has been sent to the travel agency!",
         reqFailedAlert: (msg) => `Could not send request. Please try again.${msg ? ` (${msg})` : ""}`,
-        reqStatusTitle: (tp, st) => `Request (${tp}) • ${st}`,
+        reqStatusTitle: (tp, st) => {
+          const map = { seatChange: "Seat Change", reschedule: "Reschedule", cancel: "Cancel" };
+          return `Request (${map[tp] || tp}) • ${st}`;
+        },
         reqAttemptsTag: (c, m) => `Attempt ${c}/${m}`,
         reqLockedBadge: "LOCKED",
         reqLockedMsg: "Modification requests have been locked by the travel agency.",
@@ -1756,7 +1765,10 @@
         submitReqBtn: "એજન્સીને વિનંતી મોકલો",
         reqSentAlert: "તમારી વિનંતી ટ્રાવેલ એજન્સીને મોકલાઈ ગઈ છે!",
         reqFailedAlert: (msg) => `વિનંતી મોકલી શકાઈ નથી. કૃપા કરીને ફરી પ્રયાસ કરો.${msg ? ` (${msg})` : ""}`,
-        reqStatusTitle: (tp, st) => `વિનંતી (${tp}) • ${st}`,
+        reqStatusTitle: (tp, st) => {
+          const map = { seatChange: "સીટ / સ્ટોપ ફેરફાર", reschedule: "તારીખ / બસ ફેરફાર", cancel: "કેન્સલ" };
+          return `વિનંતી (${map[tp] || tp}) • ${st}`;
+        },
         reqAttemptsTag: (c, m) => `પ્રયાસ ${c}/${m}`,
         reqLockedBadge: "લોક કરેલ",
         reqLockedMsg: "ટ્રાવેલ એજન્સી દ્વારા આ ટિકિટની વિનંતીઓ લોક કરવામાં આવી છે.",
@@ -1896,7 +1908,10 @@
         submitReqBtn: "एजेंसी को अनुरोध भेजें",
         reqSentAlert: "आपका अनुरोध ट्रैवल एजेंसी को भेज दिया गया है!",
         reqFailedAlert: (msg) => `अनुरोध भेजा नहीं जा सका। कृपया पुनः प्रयास करें।${msg ? ` (${msg})` : ""}`,
-        reqStatusTitle: (tp, st) => `अनुरोध (${tp}) • ${st}`,
+        reqStatusTitle: (tp, st) => {
+          const map = { seatChange: "सीट / स्टॉप बदलाव", reschedule: "तारीख / बस बदलाव", cancel: "रद्दीकरण" };
+          return `अनुरोध (${map[tp] || tp}) • ${st}`;
+        },
         reqAttemptsTag: (c, m) => `प्रयास ${c}/${m}`,
         reqLockedBadge: "लॉक किया गया",
         reqLockedMsg: "ट्रैवल एजेंसी द्वारा इस टिकट के अनुरोध लॉक कर दिए गए हैं।",

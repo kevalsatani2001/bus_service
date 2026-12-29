@@ -169,10 +169,12 @@ class _MyAppState extends State<MyApp> {
             theme: TenantThemeLoader.generateThemeFromColor(
               themeState.themeColor,
               brightness: Brightness.light,
+              language: themeState.language,
             ),
             darkTheme: TenantThemeLoader.generateThemeFromColor(
               themeState.themeColor,
               brightness: Brightness.dark,
+              language: themeState.language,
             ),
             themeMode: themeState.themeMode,
             routerConfig: AppRouter.router,

@@ -777,7 +777,7 @@ class SosService {
         ? 'https://maps.google.com/?q=$lat,$lng'
         : l10n.sosLocationUnavailable;
     final lines = <String>[
-      '🚨 *YatraPulse SOS — $typeText*',
+      '🚨 *Yatra Pulse SOS — $typeText*',
       '${l10n.busLabel}: $busNumber ($tripId)',
       if (routeName.isNotEmpty) '${l10n.routeLabel}: $routeName',
       '${l10n.driverRole}: $driverName${driverPhone.isNotEmpty ? " ($driverPhone)" : ""}',

@@ -500,9 +500,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   borderRadius: BorderRadius.zero,
                 ),
               ),
-              title: Text(
-                '${navItems[_activeTabIndex]['title']}',
-                overflow: TextOverflow.ellipsis,
+              titleSpacing: 0,
+              title: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${navItems[_activeTabIndex]['title']}',
+                  maxLines: 1,
+                ),
               ),
               backgroundColor: AppDesign.obsidian,
               foregroundColor: Colors.white,

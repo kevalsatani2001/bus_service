@@ -18,7 +18,7 @@ const messaging = firebase.messaging();
 messaging.onBackgroundMessage((payload) => {
   const notif = payload.notification || {};
   const data = payload.data || {};
-  const title = notif.title || 'YatraPulse SOS Emergency';
+  const title = notif.title || 'Yatra Pulse SOS Emergency';
   const options = {
     body: notif.body || 'Tap to view live bus SOS location.',
     icon: '/icons/Icon-192.png',

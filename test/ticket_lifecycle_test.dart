@@ -456,7 +456,7 @@ void main() {
       expect(find.text('Modify or Cancel Ticket'), findsOneWidget);
       await tester.tap(find.text('Submit Request to Agency'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Latest Request (cancel): PENDING'), findsOneWidget);
+      expect(find.textContaining('Latest Request (Cancel): PENDING'), findsOneWidget);
 
       await tester.pumpWidget(
         MaterialApp(

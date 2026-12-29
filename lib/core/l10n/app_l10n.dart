@@ -1184,7 +1184,7 @@ class AppL10n {
   String get navAgencyProfile =>
       pick('Agency Profile', 'એજન્સી પ્રોફાઇલ', 'एजेंसी प्रोफ़ाइल');
   String get agencyPortalTitle =>
-      pick('AgencyPortal', 'એજન્સી પોર્ટલ', 'एजेंसी पोर्टल');
+      pick('Agency Portal', 'એજન્સી પોર્ટલ', 'एजेंसी पोर्टल');
   String get agencyUserFallback =>
       pick('Agency User', 'એજન્સી યુઝર', 'एजेंसी यूज़र');
   String get agencyWelcomeSummary => pick(
@@ -2870,10 +2870,16 @@ class AppL10n {
         'તમારી વિનંતી ટ્રાવેલ એજન્સીને મોકલાઈ ગઈ છે!',
         'आपका अनुरोध ट्रैवल एजेंसी को भेज दिया गया है!',
       );
+  String formatRequestType(String type) => switch (type.trim()) {
+        'seatChange' => reqSeatChangeOpt,
+        'reschedule' => reqRescheduleOpt,
+        _ => pick('Cancel', 'રદ કરો', 'रद्द करें'),
+      };
+
   String requestStatusLine(String type, String status) => pick(
-        'Latest Request ($type): $status',
-        'તાજેતરની વિનંતી ($type): $status',
-        'नवीनतम अनुरोध ($type): $status',
+        'Latest Request (${formatRequestType(type)}): $status',
+        'તાજેતરની વિનંતી (${formatRequestType(type)}): $status',
+        'नवीनतम अनुरोध (${formatRequestType(type)}): $status',
       );
   String get ticketCancelledScanTitle =>
       pick('Ticket Cancelled!', 'ટિકિટ કેન્સલ થયેલ છે!', 'टिकट रद्द किया जा चुका है!');
