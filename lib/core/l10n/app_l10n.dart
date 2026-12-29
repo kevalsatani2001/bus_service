@@ -4066,6 +4066,21 @@ class AppL10n {
       );
   String get earnedCommShort =>
       pick('Branch Comm.', 'બ્રાન્ચ કમિશન', 'शाखा कमीशन');
+  String depositExceedsFareErr(double maxFare) => pick(
+        'Deposit cannot exceed total fare (₹${maxFare.toStringAsFixed(0)}).',
+        'જમા રકમ (Deposit) કુલ ભાડા ₹${maxFare.toStringAsFixed(0)} કરતાં વધારે ન હોઈ શકે.',
+        'जमा राशि कुल किराए (₹${maxFare.toStringAsFixed(0)}) से अधिक नहीं हो सकती।',
+      );
+  String get depositNegativeErr => pick(
+        'Deposit amount cannot be negative.',
+        'જમા રકમ 0 કરતાં ઓછી ન હોઈ શકે.',
+        'जमा राशि 0 से कम नहीं हो सकती।',
+      );
+  String collectExceedsDueErr(double maxDue) => pick(
+        'Amount cannot exceed balance due (₹${maxDue.toStringAsFixed(0)}).',
+        'ઉઘરાણી રકમ બાકી રહેલા ₹${maxDue.toStringAsFixed(0)} કરતાં વધારે ન હોઈ શકે.',
+        'संग्रह राशि बकाया ₹${maxDue.toStringAsFixed(0)} से अधिक नहीं हो सकती।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

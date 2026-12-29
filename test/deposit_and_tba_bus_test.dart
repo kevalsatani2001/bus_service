@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_booking_form.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_pdf_builder.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_print_data.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/z_report_pdf_builder.dart';
@@ -227,7 +229,30 @@ void main() {
         expect(l10n.discountFieldLabel, isNotEmpty);
         expect(l10n.flatDiscountChip, isNotEmpty);
         expect(l10n.percentDiscountChip, isNotEmpty);
+        expect(l10n.depositExceedsFareErr(700), isNotEmpty);
+        expect(l10n.depositNegativeErr, isNotEmpty);
+        expect(l10n.collectExceedsDueErr(200), isNotEmpty);
       }
+    });
+
+    testWidgets('TicketBookingForm rejects deposit exceeding total fare', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: TicketBookingForm(tenantId: 'T_DEP_VAL'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final depositField = find.widgetWithText(TextFormField, 'Deposit / Paid (₹)');
+      await tester.ensureVisible(depositField);
+      await tester.enterText(depositField, '900');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Deposit cannot exceed total fare (₹700).'), findsOneWidget);
     });
   });
 }

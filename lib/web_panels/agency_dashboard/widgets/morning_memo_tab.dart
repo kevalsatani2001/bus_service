@@ -301,56 +301,73 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: Text(l10n.collectBalanceTitle(ticket.passengerName)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.paidVsDueSummary(
-                  ticket.effectiveTotalFare,
-                  ticket.paidAmount,
-                  due,
+        builder: (ctx, setDialogState) {
+          final entered = double.tryParse(amountCtrl.text.trim());
+          String? amountErr;
+          if (amountCtrl.text.trim().isEmpty) {
+            amountErr = l10n.depositNegativeErr;
+          } else if (entered == null || entered <= 0) {
+            amountErr = l10n.depositNegativeErr;
+          } else if (entered > due) {
+            amountErr = l10n.collectExceedsDueErr(due);
+          }
+          return AlertDialog(
+            title: Text(l10n.collectBalanceTitle(ticket.passengerName)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.paidVsDueSummary(
+                    ticket.effectiveTotalFare,
+                    ticket.paidAmount,
+                    due,
+                  ),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                 ),
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: amountCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.depositPaidFieldLabel,
-                  border: const OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amountCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: InputDecoration(
+                    labelText: l10n.depositPaidFieldLabel,
+                    hintText: 'Max ₹${due.toStringAsFixed(0)}',
+                    errorText: amountErr,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: ['Cash', 'UPI', 'Card'].map((m) {
+                    return ChoiceChip(
+                      label: Text(m),
+                      selected: method == m,
+                      onSelected: (_) => setDialogState(() => method = m),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(l10n.cancel),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                children: ['Cash', 'UPI', 'Card'].map((m) {
-                  return ChoiceChip(
-                    label: Text(m),
-                    selected: method == m,
-                    onSelected: (_) => setDialogState(() => method = m),
-                  );
-                }).toList(),
+              FilledButton(
+                onPressed: amountErr != null
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: Text(l10n.collectBalanceBtn),
               ),
             ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(l10n.collectBalanceBtn),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    final collected = double.tryParse(amountCtrl.text.trim()) ?? due;
+    final rawCollected = double.tryParse(amountCtrl.text.trim()) ?? 0.0;
+    final collected = rawCollected.clamp(0.0, due);
     amountCtrl.dispose();
     if (confirmed == true && collected > 0) {
       await FirestoreService.instance.collectTicketBalance(

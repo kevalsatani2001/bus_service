@@ -1487,6 +1487,7 @@ class FirestoreService {
       0.0,
       maxAllowed > 0 ? maxAllowed : (ticket.paidAmount + safeAdd),
     );
+    final actualCollected = (nextPaid - ticket.paidAmount).clamp(0.0, double.infinity);
     final remaining = (maxAllowed - nextPaid).clamp(0.0, double.infinity);
     final normalizedMode = method.trim().toLowerCase();
     final updated = ticket.copyWith(
@@ -1500,7 +1501,7 @@ class FirestoreService {
           timestamp: now,
           action: 'payment',
           summary:
-              'Collected ₹${safeAdd.toStringAsFixed(0)} ($method) • Balance ₹${remaining.toStringAsFixed(0)}',
+              'Collected ₹${actualCollected.toStringAsFixed(0)} ($method) • Balance ₹${remaining.toStringAsFixed(0)}',
         ),
       ],
     );

@@ -617,11 +617,21 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
       final pricing = _computePricing();
       final totalFare = pricing.netFare;
-      final rawDeposit = double.tryParse(_depositController.text.trim()) ??
-          (_depositCustomEdited ? 0.0 : totalFare);
-      final paidAmount = rawDeposit < 0
-          ? 0.0
-          : (totalFare > 0 && rawDeposit > totalFare ? totalFare : rawDeposit);
+      final parsedDepositText = _depositController.text.trim();
+      final rawDeposit = parsedDepositText.isEmpty
+          ? (_depositCustomEdited ? 0.0 : totalFare)
+          : double.tryParse(parsedDepositText);
+      if (rawDeposit == null || rawDeposit < 0) {
+        setState(() => _isSubmitting = false);
+        _showSnack(l10n.depositNegativeErr);
+        return;
+      }
+      if (totalFare > 0 && rawDeposit > totalFare) {
+        setState(() => _isSubmitting = false);
+        _showSnack(l10n.depositExceedsFareErr(totalFare));
+        return;
+      }
+      final paidAmount = rawDeposit;
       final balanceDue =
           (totalFare - paidAmount) < 0 ? 0.0 : (totalFare - paidAmount);
       final session = _currentSession();
@@ -2091,11 +2101,26 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                           child: TextFormField(
                             controller: _depositController,
                             keyboardType: TextInputType.number,
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
                             onChanged: (_) =>
                                 setState(() => _depositCustomEdited = true),
+                            validator: (val) {
+                              final txt = (val ?? '').trim();
+                              if (txt.isEmpty) return null;
+                              final parsed = double.tryParse(txt);
+                              if (parsed == null || parsed < 0) {
+                                return l10n.depositNegativeErr;
+                              }
+                              final maxAllowed = _computePricing().netFare;
+                              if (maxAllowed > 0 && parsed > maxAllowed) {
+                                return l10n.depositExceedsFareErr(maxAllowed);
+                              }
+                              return null;
+                            },
                             decoration: premiumInputDecoration(
                               context,
                               label: l10n.depositPaidFieldLabel,
+                              hint: 'Max ₹${computedTotal.toStringAsFixed(0)}',
                               prefixIcon: Icons.account_balance_wallet_outlined,
                               accent: AppDesign.emerald,
                             ),
