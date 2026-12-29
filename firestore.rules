@@ -72,14 +72,27 @@ service cloud.firestore {
       allow create: if isAdmin()
         || isAgentFor(request.resource.data.tenantId)
         || (isBranchFor(request.resource.data.tenantId)
-            && request.resource.data.branchId == request.auth.uid);
+            && request.resource.data.branchId == request.auth.uid
+            && request.resource.data.get('discountAmount', 0) >= 0
+            && request.resource.data.get('agentCommission', 0) >= 0
+            && (request.resource.data.get('discountAmount', 0) == 0
+                || request.resource.data.get('discountAmount', 0) * 100
+                    <= (request.resource.data.get('fareAmount', 0) + request.resource.data.get('discountAmount', 0))
+                        * callerStaff().get('commissionPercent', 0) + 100)
+            && (request.resource.data.get('agentCommission', 0) == 0
+                || request.resource.data.get('agentCommission', 0) * 100
+                    <= (request.resource.data.get('fareAmount', 0) + request.resource.data.get('discountAmount', 0))
+                        * callerStaff().get('commissionPercent', 0) + 100));
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
       allow update: if isAdmin()
         || (isAgentFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId)
         || (isBranchFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId
-            && request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
+            && request.resource.data.get('branchId', '') == resource.data.get('branchId', '')
+            && request.resource.data.get('agentCommission', 0) == resource.data.get('agentCommission', 0)
+            && request.resource.data.get('discountAmount', 0) <= resource.data.get('discountAmount', 0)
+            && request.resource.data.get('fareAmount', 0) >= resource.data.get('fareAmount', 0))
         || (isCrewFor(resource.data.tenantId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isScanned', 'pickedSeats']));
     }

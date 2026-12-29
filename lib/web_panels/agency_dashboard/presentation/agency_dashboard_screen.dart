@@ -3332,6 +3332,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 color: const Color(0xFF6EE7B7),
                                                 backgroundColor: AppDesign.emerald.withValues(alpha: 0.24),
                                               ),
+                                            AppDesign.statusBadge(
+                                              label: '${branch.commissionPercent.toStringAsFixed(branch.commissionPercent == branch.commissionPercent.roundToDouble() ? 0 : 1)}% Comm.',
+                                              color: const Color(0xFFFDE68A),
+                                              backgroundColor: Colors.amber.withValues(alpha: 0.22),
+                                            ),
                                           ],
                                         ),
                                       ],
@@ -3402,6 +3407,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                       l10n.branchBookingsShort,
                                       '${branchTickets.length} • ₹${branchRevenue.toStringAsFixed(0)}',
                                     ),
+                                    const SizedBox(height: 6),
+                                    _driverMetaRow(
+                                      Icons.percent_rounded,
+                                      l10n.earnedCommShort,
+                                      '${branch.commissionPercent.toStringAsFixed(branch.commissionPercent == branch.commissionPercent.roundToDouble() ? 0 : 1)}% • ₹${branchTickets.fold<double>(0, (s, t) => s + t.agentCommission).toStringAsFixed(0)}',
+                                    ),
                                   ],
                                 ),
                               ),
@@ -3436,6 +3447,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     final emailCtrl = TextEditingController(
       text: initialBranch?.email ?? '',
     );
+    final commissionCtrl = TextEditingController(
+      text: (initialBranch?.commissionPercent ?? 10)
+          .toStringAsFixed(
+            (initialBranch?.commissionPercent ?? 10) ==
+                    (initialBranch?.commissionPercent ?? 10).roundToDouble()
+                ? 0
+                : 1,
+          ),
+    );
     final passwordCtrl = TextEditingController(text: '123456');
     var obscurePin = false;
     var saving = false;
@@ -3459,6 +3479,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             final previewPhone = phoneCtrl.text.trim().isNotEmpty
                 ? phoneCtrl.text.trim()
                 : '98XXXXXXXX';
+            final previewCommPct =
+                (double.tryParse(commissionCtrl.text.trim()) ?? 0.0)
+                    .clamp(0.0, 50.0);
 
             return PremiumFormScreen(
               title: isEdit ? l10n.editBranchTitle : l10n.newBranchTitle,
@@ -3489,6 +3512,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 });
                 try {
                   final effectiveManager = manager.isNotEmpty ? manager : office;
+                  final commPct =
+                      (double.tryParse(commissionCtrl.text.trim()) ?? 0.0)
+                          .clamp(0.0, 50.0);
                   if (isEdit) {
                     final updated = initialBranch.copyWith(
                       name: effectiveManager,
@@ -3496,6 +3522,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       email: emailCtrl.text.trim(),
                       branchName: office,
                       branchCity: city,
+                      commissionPercent: commPct,
                       role: UserRole.branch,
                     );
                     await FirestoreService.instance.updateStaffProfile(updated);
@@ -3511,6 +3538,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       status: 'approved',
                       branchName: office,
                       branchCity: city,
+                      commissionPercent: commPct,
                     );
                     await FirestoreService.instance.saveStaffWithPin(
                       branchStaff,
@@ -3582,6 +3610,18 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       accent: _primaryColor,
                     ),
                   );
+                  final commissionField = TextField(
+                    controller: commissionCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.branchCommissionPctLabel,
+                      hint: '0 - 50%',
+                      prefixIcon: Icons.percent_rounded,
+                      accent: AppDesign.emerald,
+                    ),
+                  );
                   final passwordField = TextField(
                     controller: passwordCtrl,
                     obscureText: obscurePin,
@@ -3646,14 +3686,23 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                 Expanded(child: emailField),
                               ],
                             ),
-                            if (!isEdit) ...[
-                              const SizedBox(height: 12),
-                              passwordField,
-                            ],
+                            const SizedBox(height: 12),
+                            if (!isEdit)
+                              Row(
+                                children: [
+                                  Expanded(child: commissionField),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: passwordField),
+                                ],
+                              )
+                            else
+                              commissionField,
                           ] else ...[
                             phoneField,
                             const SizedBox(height: 12),
                             emailField,
+                            const SizedBox(height: 12),
+                            commissionField,
                             if (!isEdit) ...[
                               const SizedBox(height: 12),
                               passwordField,
@@ -3701,10 +3750,21 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          AppDesign.statusBadge(
-                                            label: '${l10n.branchOfficeUpper} • $previewCity',
-                                            color: const Color(0xFF7DD3FC),
-                                            backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.24),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              AppDesign.statusBadge(
+                                                label: '${l10n.branchOfficeUpper} • $previewCity',
+                                                color: const Color(0xFF7DD3FC),
+                                                backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.24),
+                                              ),
+                                              AppDesign.statusBadge(
+                                                label: '${previewCommPct.toStringAsFixed(previewCommPct == previewCommPct.roundToDouble() ? 0 : 1)}% Comm.',
+                                                color: const Color(0xFF6EE7B7),
+                                                backgroundColor: AppDesign.emerald.withValues(alpha: 0.24),
+                                              ),
+                                            ],
                                           ),
                                           const SizedBox(height: 10),
                                           Text(
@@ -3787,7 +3847,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                     (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermBooking),
                                     (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermMemo),
                                     (Icons.check_circle_rounded, AppDesign.emerald, l10n.branchPermRadar),
-                                    (Icons.lock_outline_rounded, AppDesign.coral, l10n.branchPermLocked),
+                                    (Icons.lock_outline_rounded, AppDesign.coral, l10n.branchPermNoFareChange),
                                   ]) ...[
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 7),
@@ -5504,6 +5564,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         : availableRoutes.first.id;
     var status = initialTrip?.status ?? TripStatus.scheduled;
     var departureDateTime = initialTrip?.startDateTime ?? DateTime.now();
+    final seatFareCtrl = TextEditingController(
+      text: (initialTrip != null && initialTrip.seatFare > 0)
+          ? initialTrip.seatFare.toStringAsFixed(0)
+          : '',
+    );
+    final sofaFareCtrl = TextEditingController(
+      text: (initialTrip != null && initialTrip.doubleSofaFare > 0)
+          ? initialTrip.doubleSofaFare.toStringAsFixed(0)
+          : '',
+    );
     int repeatDays = 1;
     bool alsoReturn = false;
     var saving = false;
@@ -5547,6 +5617,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         .map((b) => b.busNumber)
                         .firstOrNull ??
                     '';
+                final parsedSeatFare =
+                    (double.tryParse(seatFareCtrl.text.trim()) ?? 0.0)
+                        .clamp(0.0, 50000.0);
+                final parsedSofaFare =
+                    (double.tryParse(sofaFareCtrl.text.trim()) ?? 0.0)
+                        .clamp(0.0, 100000.0);
                 if (isEdit || repeatDays <= 1) {
                   final trip = Trip(
                     id: initialTrip?.id ?? 'TR${DateTime.now().millisecondsSinceEpoch % 10000}',
@@ -5564,6 +5640,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         ? (initialTrip?.completedAt ?? DateTime.now())
                         : initialTrip?.completedAt,
                     delayMinutes: initialTrip?.delayMinutes ?? 0,
+                    seatFare: parsedSeatFare,
+                    doubleSofaFare: parsedSofaFare,
                     expenses: initialTrip?.expenses ?? const [],
                     parcels: initialTrip?.parcels ?? const [],
                     seatHolds: initialTrip?.seatHolds ?? const [],
@@ -5591,6 +5669,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         routeId: revRoute.id,
                         status: TripStatus.scheduled,
                         startDateTime: departureDateTime.add(const Duration(days: 1)),
+                        seatFare: parsedSeatFare,
+                        doubleSofaFare: parsedSofaFare,
                       );
                       await FirestoreService.instance.addTrip(
                         retTrip,
@@ -5622,6 +5702,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       routeId: routeId,
                       status: d == 0 ? status : TripStatus.scheduled,
                       startDateTime: dt,
+                      seatFare: parsedSeatFare,
+                      doubleSofaFare: parsedSofaFare,
                     ));
                     if (revRoute != null) {
                       batchTrips.add(Trip(
@@ -5633,6 +5715,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         routeId: revRoute.id,
                         status: TripStatus.scheduled,
                         startDateTime: dt.add(const Duration(days: 1)),
+                        seatFare: parsedSeatFare,
+                        doubleSofaFare: parsedSofaFare,
                       ));
                     }
                   }
@@ -5731,6 +5815,38 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                         ..._buses.map((b) => DropdownMenuItem(value: b.id, child: Text(b.busNumber, overflow: TextOverflow.ellipsis))),
                       ],
                       onChanged: (v) => setDialogState(() => busId = v),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: seatFareCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: premiumInputDecoration(
+                              ctx,
+                              label: l10n.tripSeatFareLabel,
+                              hint: '700',
+                              prefixIcon: Icons.currency_rupee_rounded,
+                              accent: _primaryColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: sofaFareCtrl,
+                            keyboardType: TextInputType.number,
+                            decoration: premiumInputDecoration(
+                              ctx,
+                              label: l10n.tripSofaFareLabel,
+                              hint: 'Auto (2x)',
+                              prefixIcon: Icons.weekend_rounded,
+                              accent: _primaryColor,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

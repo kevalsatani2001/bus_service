@@ -9,6 +9,7 @@ class AuthUserSession {
   final String tenantId;
   final String branchName;
   final String branchCity;
+  final double branchCommissionPercent;
 
   const AuthUserSession({
     required this.uid,
@@ -18,6 +19,7 @@ class AuthUserSession {
     required this.tenantId,
     this.branchName = '',
     this.branchCity = '',
+    this.branchCommissionPercent = 0.0,
   });
 
   String get effectiveBranchName =>

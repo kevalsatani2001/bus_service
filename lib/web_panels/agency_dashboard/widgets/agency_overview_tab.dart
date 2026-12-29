@@ -2068,14 +2068,15 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
 
   Widget _buildBranchBreakdownCard(BuildContext context, List<Ticket> tickets) {
     final l10n = AppL10n.of(context);
-    final Map<String, ({int tickets, int seats, double revenue, double due})> byBranch = {};
+    final Map<String, ({int tickets, int seats, double revenue, double due, double comm})> byBranch = {};
 
     for (final s in widget.staff.where((u) => u.role == UserRole.branch)) {
       final key = (s.branchName ?? '').trim().isNotEmpty
           ? s.branchName!.trim()
           : s.name.trim();
       if (key.isNotEmpty) {
-        byBranch.putIfAbsent(key, () => (tickets: 0, seats: 0, revenue: 0, due: 0));
+        byBranch.putIfAbsent(
+            key, () => (tickets: 0, seats: 0, revenue: 0, due: 0, comm: 0));
       }
     }
 
@@ -2083,12 +2084,14 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
       final label = t.effectiveBranchLabel.isNotEmpty
           ? t.effectiveBranchLabel
           : l10n.mainOfficeLabel;
-      final prev = byBranch[label] ?? (tickets: 0, seats: 0, revenue: 0, due: 0);
+      final prev = byBranch[label] ??
+          (tickets: 0, seats: 0, revenue: 0, due: 0, comm: 0);
       byBranch[label] = (
         tickets: prev.tickets + 1,
         seats: prev.seats + _seatsInTicket(t),
         revenue: prev.revenue + _incomeForTicket(t),
         due: prev.due + t.balanceDue,
+        comm: prev.comm + t.agentCommission,
       );
     }
 
@@ -2132,8 +2135,10 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
             runSpacing: 10,
             children: entries.map((e) {
               final stats = e.value;
+              final mainPayable =
+                  (stats.revenue - stats.comm).clamp(0.0, double.infinity);
               return Container(
-                width: 220,
+                width: 240,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: AppDesign.surfaceSubtleOf(context),
@@ -2171,6 +2176,18 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                         color: AppDesign.inkMutedOf(context),
                       ),
                     ),
+                    if (stats.comm > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${l10n.earnedCommShort}: ₹${stats.comm.toStringAsFixed(0)} • ${l10n.mainOfficePayablePill(mainPayable)}',
+                        style: TextStyle(
+                          fontSize: 10.8,
+                          fontWeight: FontWeight.w700,
+                          color: AppDesign.adaptiveAccent(
+                              context, const Color(0xFF0284C7)),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               );

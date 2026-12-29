@@ -49,6 +49,7 @@ class UserStaff {
   // Branch / Peta Office metadata (for UserRole.branch)
   final String? branchName;
   final String? branchCity;
+  final double commissionPercent; // Assigned by Main Office ONLY
 
   const UserStaff({
     required this.uid,
@@ -63,6 +64,7 @@ class UserStaff {
     this.licenseExpiresAt,
     this.branchName,
     this.branchCity,
+    this.commissionPercent = 0.0,
   });
 
   bool isLicenseExpired({DateTime? now}) =>
@@ -90,6 +92,7 @@ class UserStaff {
     bool clearLicenseExpiresAt = false,
     String? branchName,
     String? branchCity,
+    double? commissionPercent,
   }) {
     return UserStaff(
       uid: uid ?? this.uid,
@@ -106,6 +109,7 @@ class UserStaff {
           : (licenseExpiresAt ?? this.licenseExpiresAt),
       branchName: branchName ?? this.branchName,
       branchCity: branchCity ?? this.branchCity,
+      commissionPercent: commissionPercent ?? this.commissionPercent,
     );
   }
 
@@ -124,6 +128,7 @@ class UserStaff {
       licenseExpiresAt: parseDateTime(json['licenseExpiresAt']),
       branchName: json['branchName'] as String?,
       branchCity: json['branchCity'] as String?,
+      commissionPercent: (json['commissionPercent'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -145,6 +150,7 @@ class UserStaff {
         'branchName': branchName,
       if (branchCity != null && branchCity!.trim().isNotEmpty)
         'branchCity': branchCity,
+      if (commissionPercent > 0) 'commissionPercent': commissionPercent,
     };
   }
 
@@ -162,7 +168,8 @@ class UserStaff {
         other.vehicleDetails == vehicleDetails &&
         other.status == status &&
         other.branchName == branchName &&
-        other.branchCity == branchCity;
+        other.branchCity == branchCity &&
+        other.commissionPercent == commissionPercent;
   }
 
   @override
@@ -179,6 +186,7 @@ class UserStaff {
       status,
       branchName,
       branchCity,
+      commissionPercent,
     );
   }
 

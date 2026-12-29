@@ -3996,6 +3996,76 @@ class AppL10n {
         '$count ચાલુ પેટા ઓફિસ • $tickets બ્રાન્ચ ટિકિટો ($revenue)',
         '$count सक्रिय शाखाएं • $tickets शाखा टिकट ($revenue)',
       );
+  String get branchCommissionPctLabel => pick(
+        'Branch Commission % (Main Office Sets)',
+        'બ્રાન્ચ કમિશન % (મેઇન ઓફિસ નક્કી કરે)',
+        'शाखा कमीशन % (मुख्य कार्यालय द्वारा तय)',
+      );
+  String get tripPricingSection => pick(
+        'FARES & BRANCH LOCK (OPTIONAL)',
+        'ભાડું અને બ્રાન્ચ રેટ લોક (વૈકલ્પિક)',
+        'किराया व शाखा दर लॉक (वैकल्पिक)',
+      );
+  String get tripSeatFareLabel => pick(
+        'Fixed Seat Fare (₹)',
+        'ટ્રિપનું નિશ્ચિત સીટ ભાડું (₹)',
+        'निश्चित सीट किराया (₹)',
+      );
+  String get tripSofaFareLabel => pick(
+        'Fixed Double Sofa Fare (₹)',
+        'ડબલ સોફા નિશ્ચિત ભાડું (₹)',
+        'डबल सोफा निश्चित किराया (₹)',
+      );
+  String get mainOfficeLockedBadge => pick(
+        'Fare & Policy Locked by Main Office',
+        'ભાડું અને નિયમો મેઇન ઓફિસ દ્વારા લોક્ડ',
+        'किराया व नियम मुख्य कार्यालय द्वारा लॉक',
+      );
+  String get branchRateLockedHint => pick(
+        'Per-seat fare, agency discount & commission rate are controlled by the Main Office. For known customers, you may waive up to your own commission as a discount.',
+        'સીટ ભાડું, એજન્સી ડિસ્કાઉન્ટ અને કમિશન રેટ મેઇન ઓફિસ નક્કી કરે છે. જાણીતા કસ્ટમર માટે તમે ફક્ત તમારા પોતાના કમિશનમાંથી જ ડિસ્કાઉન્ટ આપી શકો.',
+        'सीट किराया, छूट व कमीशन दर मुख्य कार्यालय तय करता है। परिचित ग्राहक के लिए आप केवल अपने कमीशन से छूट दे सकते हैं।',
+      );
+  String get branchCommSplitTitle => pick(
+        'Known Customer Discount (From My Commission)',
+        'જાણીતા કસ્ટમર માટે ડિસ્કાઉન્ટ (મારા કમિશનમાંથી)',
+        'परिचित ग्राहक छूट (मेरे कमीशन से)',
+      );
+  String get waiveCommAsDiscountLabel => pick(
+        'Give from My Commission (₹)',
+        'મારા કમિશનમાંથી ડિસ્કાઉન્ટ આપો (₹)',
+        'मेरे कमीशन से छूट दें (₹)',
+      );
+  String get keepAllCommChip => pick('Keep Full', 'પૂરું કમિશન', 'पूरा कमीशन');
+  String get halfCommChip => pick('Half Comm.', 'અડધું કમિશન', 'आधा कमीशन');
+  String get fullCommDiscountChip => pick('Waive Full (0 Comm.)', 'પૂરું ડિસ્કાઉન્ટ (0 કમિ.)', 'पूरी छूट (0 कमी.)');
+  String branchCommMaxPill(double maxComm, double pct) => pick(
+        'Max Comm (${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%): ₹${maxComm.toStringAsFixed(0)}',
+        'મળતું કમિશન (${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%): ₹${maxComm.toStringAsFixed(0)}',
+        'कुल कमीशन (${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%): ₹${maxComm.toStringAsFixed(0)}',
+      );
+  String branchKeptCommPill(double earned) => pick(
+        'Your Comm: ₹${earned.toStringAsFixed(0)}',
+        'તમારું કમિશન: ₹${earned.toStringAsFixed(0)}',
+        'आपका कमीशन: ₹${earned.toStringAsFixed(0)}',
+      );
+  String mainOfficePayablePill(double payable) => pick(
+        'Main Office Share: ₹${payable.toStringAsFixed(0)}',
+        'મેઇન ઓફિસ જમા: ₹${payable.toStringAsFixed(0)}',
+        'मुख्य ऑफिस हिस्सा: ₹${payable.toStringAsFixed(0)}',
+      );
+  String get branchNoCommDiscountHint => pick(
+        'Main Office has set 0% commission for this branch; custom discounts are disabled.',
+        'મેઇન ઓફિસે આ બ્રાન્ચ માટે 0% કમિશન રાખ્યું છે; ડિસ્કાઉન્ટ બંધ છે.',
+        'मुख्य कार्यालय ने इस शाखा के लिए 0% कमीशन रखा है; छूट बंद है।',
+      );
+  String get branchPermNoFareChange => pick(
+        'Locked: Base Fare, Discounts, Commission & Fleet Edits',
+        'લોક્ડ: સીટ ભાડું, ડિસ્કાઉન્ટ, કમિશન અને ફ્લીટ એડિટ બંધ',
+        'लॉक: किराया, छूट, कमीशन और फ़्लीट एडिट बंद',
+      );
+  String get earnedCommShort =>
+      pick('Branch Comm.', 'બ્રાન્ચ કમિશન', 'शाखा कमीशन');
 }
 
 extension BuildContextL10n on BuildContext {

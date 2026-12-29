@@ -531,6 +531,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
           agencyName: widget.agencyName,
           initialTabIndex: initialTabIndex,
           sourceRequest: sourceRequest,
+          isBranchMode: widget.isBranchMode,
         ),
       ),
     );

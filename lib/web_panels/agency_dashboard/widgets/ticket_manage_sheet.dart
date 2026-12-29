@@ -22,6 +22,7 @@ class TicketManageScreen extends StatefulWidget {
   final String agencyName;
   final int initialTabIndex;
   final TicketModificationRequest? sourceRequest;
+  final bool isBranchMode;
 
   const TicketManageScreen({
     super.key,
@@ -35,6 +36,7 @@ class TicketManageScreen extends StatefulWidget {
     required this.agencyName,
     this.initialTabIndex = 0,
     this.sourceRequest,
+    this.isBranchMode = false,
   });
 
   @override
@@ -214,8 +216,19 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
     });
     try {
       final newSeats = _selectedNewSeats.toList()..sort();
-      final fareVal =
-          double.tryParse(_seatFareCtrl.text.trim()) ?? widget.ticket.fareAmount;
+      final double fareVal;
+      if (widget.isBranchMode) {
+        final origCount =
+            widget.ticket.seatList.isEmpty ? 1 : widget.ticket.seatList.length;
+        final unitFare = widget.ticket.fareAmount / origCount;
+        final computed = (unitFare * newSeats.length).roundToDouble();
+        fareVal = computed < widget.ticket.fareAmount
+            ? widget.ticket.fareAmount
+            : computed;
+      } else {
+        fareVal =
+            double.tryParse(_seatFareCtrl.text.trim()) ?? widget.ticket.fareAmount;
+      }
       final extraAdj = fareVal - widget.ticket.fareAmount;
       await FirestoreService.instance.changeTicketSeatsAndStops(
         ticket: widget.ticket,
@@ -254,11 +267,18 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
     });
     try {
       final newSeats = _targetSelectedSeats.toList()..sort();
-      final newFare =
-          double.tryParse(_targetFareCtrl.text.trim()) ?? widget.ticket.fareAmount;
-      final fee = _waiveRescheduleFee
-          ? 0.0
-          : (double.tryParse(_rescheduleFeeCtrl.text.trim()) ?? 0.0);
+      final double newFare;
+      final double fee;
+      if (widget.isBranchMode) {
+        newFare = widget.ticket.fareAmount;
+        fee = widget.policy.rescheduleFee;
+      } else {
+        newFare =
+            double.tryParse(_targetFareCtrl.text.trim()) ?? widget.ticket.fareAmount;
+        fee = _waiveRescheduleFee
+            ? 0.0
+            : (double.tryParse(_rescheduleFeeCtrl.text.trim()) ?? 0.0);
+      }
       await FirestoreService.instance.rescheduleTicket(
         ticket: widget.ticket,
         newTripId: _targetTripId!,
@@ -308,13 +328,15 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
     try {
       final dep = widget.currentTrip?.effectiveDepartureTime() ??
           widget.ticket.bookedAt.add(const Duration(hours: 24));
-      final overrideRefund = double.tryParse(_customRefundCtrl.text.trim());
+      final overrideRefund = widget.isBranchMode
+          ? null
+          : double.tryParse(_customRefundCtrl.text.trim());
       final quote = await FirestoreService.instance.cancelTicket(
         ticket: widget.ticket,
         seatsToCancel: toCancel,
         policy: widget.policy,
         departureTime: dep,
-        busCancelledByAgency: _busCancelledByAgency,
+        busCancelledByAgency: widget.isBranchMode ? false : _busCancelledByAgency,
         reason: _cancelReasonCtrl.text.trim(),
         refundMethod: _refundMethod,
         markRefundedImmediately: _markRefundedNow,
@@ -580,11 +602,14 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _seatFareCtrl,
+              readOnly: widget.isBranchMode,
               keyboardType: TextInputType.number,
               decoration: premiumInputDecoration(
                 context,
                 label: l10n.updatedTotalFareLabel,
-                prefixIcon: Icons.currency_rupee_rounded,
+                prefixIcon: widget.isBranchMode
+                    ? Icons.lock_outline_rounded
+                    : Icons.currency_rupee_rounded,
                 accent: widget.primaryColor,
               ),
             ),
@@ -754,12 +779,15 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
                 Expanded(
                   child: TextField(
                     controller: _targetFareCtrl,
+                    readOnly: widget.isBranchMode,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setState(() {}),
                     decoration: premiumInputDecoration(
                       context,
                       label: l10n.updatedTotalFareLabel,
-                      prefixIcon: Icons.currency_rupee_rounded,
+                      prefixIcon: widget.isBranchMode
+                          ? Icons.lock_outline_rounded
+                          : Icons.currency_rupee_rounded,
                       accent: widget.primaryColor,
                     ),
                   ),
@@ -768,42 +796,47 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
                 Expanded(
                   child: TextField(
                     controller: _rescheduleFeeCtrl,
-                    enabled: !_waiveRescheduleFee,
+                    readOnly: widget.isBranchMode,
+                    enabled: widget.isBranchMode || !_waiveRescheduleFee,
                     keyboardType: TextInputType.number,
                     onChanged: (_) => setState(() {}),
                     decoration: premiumInputDecoration(
                       context,
                       label: l10n.rescheduleFeeInputLabel,
-                      prefixIcon: Icons.receipt_long_rounded,
+                      prefixIcon: widget.isBranchMode
+                          ? Icons.lock_outline_rounded
+                          : Icons.receipt_long_rounded,
                       accent: widget.primaryColor,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () =>
-                  setState(() => _waiveRescheduleFee = !_waiveRescheduleFee),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.waiveFeeToggle,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+            if (!widget.isBranchMode) ...[
+              const SizedBox(height: 8),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () =>
+                    setState(() => _waiveRescheduleFee = !_waiveRescheduleFee),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.waiveFeeToggle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  Switch.adaptive(
-                    value: _waiveRescheduleFee,
-                    onChanged: (v) => setState(() => _waiveRescheduleFee = v),
-                  ),
-                ],
+                    Switch.adaptive(
+                      value: _waiveRescheduleFee,
+                      onChanged: (v) => setState(() => _waiveRescheduleFee = v),
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -918,29 +951,30 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
           icon: Icons.calculate_rounded,
           accent: AppDesign.coral,
           children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => setState(
-                  () => _busCancelledByAgency = !_busCancelledByAgency),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.busCancelledFullRefundToggle,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+            if (!widget.isBranchMode)
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(
+                    () => _busCancelledByAgency = !_busCancelledByAgency),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.busCancelledFullRefundToggle,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-                  Switch.adaptive(
-                    value: _busCancelledByAgency,
-                    onChanged: (v) =>
-                        setState(() => _busCancelledByAgency = v),
-                  ),
-                ],
+                    Switch.adaptive(
+                      value: _busCancelledByAgency,
+                      onChanged: (v) =>
+                          setState(() => _busCancelledByAgency = v),
+                    ),
+                  ],
+                ),
               ),
-            ),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -981,20 +1015,22 @@ class _TicketManageScreenState extends State<TicketManageScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _customRefundCtrl,
-                    keyboardType: TextInputType.number,
-                    onChanged: (_) => setState(() {}),
-                    decoration: premiumInputDecoration(
-                      context,
-                      label: l10n.overrideRefundLabel,
-                      prefixIcon: Icons.currency_rupee_rounded,
-                      accent: AppDesign.coral,
+                if (!widget.isBranchMode) ...[
+                  Expanded(
+                    child: TextField(
+                      controller: _customRefundCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      decoration: premiumInputDecoration(
+                        context,
+                        label: l10n.overrideRefundLabel,
+                        prefixIcon: Icons.currency_rupee_rounded,
+                        accent: AppDesign.coral,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: DropdownButtonFormField<String>(
                     initialValue: _refundMethod,

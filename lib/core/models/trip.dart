@@ -297,6 +297,8 @@ class Trip {
   final DateTime? departedAt;
   final DateTime? completedAt;
   final int delayMinutes;
+  final double seatFare; // Main-office fixed per-seat fare (0 = default counter fare)
+  final double doubleSofaFare; // Main-office fixed double sofa fare (0 = auto 2x seatFare)
   final List<TripExpense> expenses;
   final List<TripParcel> parcels;
   final List<SeatHold> seatHolds;
@@ -314,6 +316,8 @@ class Trip {
     this.departedAt,
     this.completedAt,
     this.delayMinutes = 0,
+    this.seatFare = 0.0,
+    this.doubleSofaFare = 0.0,
     this.expenses = const [],
     this.parcels = const [],
     this.seatHolds = const [],
@@ -396,6 +400,8 @@ class Trip {
     DateTime? departedAt,
     DateTime? completedAt,
     int? delayMinutes,
+    double? seatFare,
+    double? doubleSofaFare,
     List<TripExpense>? expenses,
     List<TripParcel>? parcels,
     List<SeatHold>? seatHolds,
@@ -413,6 +419,8 @@ class Trip {
       departedAt: departedAt ?? this.departedAt,
       completedAt: completedAt ?? this.completedAt,
       delayMinutes: delayMinutes ?? this.delayMinutes,
+      seatFare: seatFare ?? this.seatFare,
+      doubleSofaFare: doubleSofaFare ?? this.doubleSofaFare,
       expenses: expenses ?? this.expenses,
       parcels: parcels ?? this.parcels,
       seatHolds: seatHolds ?? this.seatHolds,
@@ -459,6 +467,8 @@ class Trip {
       departedAt: parseDateTime(json['departedAt']),
       completedAt: parseDateTime(json['completedAt']),
       delayMinutes: (json['delayMinutes'] as num?)?.toInt() ?? 0,
+      seatFare: (json['seatFare'] as num?)?.toDouble() ?? 0.0,
+      doubleSofaFare: (json['doubleSofaFare'] as num?)?.toDouble() ?? 0.0,
       expenses: parsedExpenses,
       parcels: parsedParcels,
       seatHolds: parsedHolds,
@@ -480,6 +490,8 @@ class Trip {
       if (departedAt != null) 'departedAt': departedAt!.toIso8601String(),
       if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
       if (delayMinutes != 0) 'delayMinutes': delayMinutes,
+      if (seatFare > 0) 'seatFare': seatFare,
+      if (doubleSofaFare > 0) 'doubleSofaFare': doubleSofaFare,
       if (expenses.isNotEmpty)
         'expenses': expenses.map((e) => e.toJson()).toList(),
       if (parcels.isNotEmpty)

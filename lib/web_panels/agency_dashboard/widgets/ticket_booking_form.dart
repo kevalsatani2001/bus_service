@@ -49,6 +49,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   final _depositController = TextEditingController(text: '700');
   final _agentNameController = TextEditingController();
   final _commissionController = TextEditingController();
+  final _branchWaiveDiscountController = TextEditingController();
   bool _discountIsPercent = false;
   bool _depositCustomEdited = false;
   bool _hasSeparateWhatsapp = false;
@@ -105,8 +106,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     _depositController.dispose();
     _agentNameController.dispose();
     _commissionController.dispose();
+    _branchWaiveDiscountController.dispose();
     super.dispose();
   }
+
+  bool get _isBranchUser => _currentSession()?.role == UserRole.branch;
+  double get _branchCommPct => _currentSession()?.branchCommissionPercent ?? 0.0;
 
   ({
     double gross,
@@ -115,6 +120,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     double netFare,
     String discountLabel,
     int sofaPairCount,
+    double branchMaxComm,
+    double branchEarnedComm,
+    double mainOfficePayable,
   }) _computePricing() {
     final perSeat = double.tryParse(_seatFareController.text.trim()) ?? 0.0;
     final sofaCustom = double.tryParse(_sofaFareController.text.trim()) ?? 0.0;
@@ -152,6 +160,30 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       gross = (perSeat * _selectedSeats.length).clamp(0.0, double.infinity);
     }
 
+    if (_isBranchUser) {
+      final rawWaived =
+          double.tryParse(_branchWaiveDiscountController.text.trim()) ?? 0.0;
+      final settlement = Ticket.computeBranchSettlement(
+        grossFare: gross,
+        commissionPercent: _branchCommPct,
+        waivedAsDiscount: rawWaived,
+      );
+      final gst = _includeGst5 && settlement.netFare > 0
+          ? (settlement.netFare * 0.05).roundToDouble()
+          : 0.0;
+      return (
+        gross: gross,
+        discountRs: settlement.waivedDiscount,
+        gstAmount: gst,
+        netFare: settlement.netFare + gst,
+        discountLabel: settlement.waivedDiscount > 0 ? 'Comm.' : '',
+        sofaPairCount: sofaPairCount,
+        branchMaxComm: settlement.maxCommission,
+        branchEarnedComm: settlement.branchEarnedCommission,
+        mainOfficePayable: settlement.mainAgencyPayable,
+      );
+    }
+
     final rawDisc = double.tryParse(_discountController.text.trim()) ?? 0.0;
     final res = Ticket.computeDiscount(
       grossFare: gross,
@@ -167,6 +199,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       netFare: res.netFare + gst,
       discountLabel: res.label,
       sofaPairCount: sofaPairCount,
+      branchMaxComm: 0.0,
+      branchEarnedComm: 0.0,
+      mainOfficePayable: res.netFare,
     );
   }
 
@@ -231,6 +266,17 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     setState(() {
       _bookedSeats = seats;
       _activeRoute = route;
+      if (trip != null && trip.seatFare > 0) {
+        _seatFareController.text = trip.seatFare.toStringAsFixed(0);
+      } else if (_isBranchUser) {
+        _seatFareController.text = '700';
+      }
+      if (trip != null && trip.doubleSofaFare > 0) {
+        _sofaFareController.text = trip.doubleSofaFare.toStringAsFixed(0);
+      } else if (_isBranchUser) {
+        _sofaFareController.text = '';
+      }
+      _syncDepositIfAuto();
       final validBoarding = _computeBoardingStops(route).map(_stopValue).toSet();
       if (_selectedBoarding == null || !validBoarding.contains(_selectedBoarding)) {
         _selectedBoarding = null;
@@ -585,11 +631,12 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           ? session!.effectiveBranchName
           : (session?.role == UserRole.agent ? l10n.mainOfficeLabel : '');
       final typedAgent = _agentNameController.text.trim();
-      final agentName = typedAgent.isNotEmpty
-          ? typedAgent
-          : (isBranchUser ? session!.effectiveBranchName : '');
-      final agentComm =
-          (double.tryParse(_commissionController.text.trim()) ?? 0.0)
+      final agentName = isBranchUser
+          ? session!.effectiveBranchName
+          : typedAgent;
+      final agentComm = isBranchUser
+          ? pricing.branchEarnedComm
+          : (double.tryParse(_commissionController.text.trim()) ?? 0.0)
               .clamp(0.0, totalFare > 0 ? totalFare : double.infinity);
       final bookedPaymentMode = _paymentMode;
       final now = DateTime.now();
@@ -645,6 +692,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       _whatsappPhoneController.clear();
       _discountController.clear();
       _commissionController.clear();
+      _branchWaiveDiscountController.clear();
       setState(() {
         _hasSeparateWhatsapp = false;
         _discountIsPercent = false;
@@ -1949,17 +1997,69 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_isBranchUser) ...[
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0EA5E9).withValues(alpha: 0.10),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.lock_outline_rounded,
+                              size: 16,
+                              color: Color(0xFF0284C7),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.mainOfficeLockedBadge,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0284C7),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    l10n.branchRateLockedHint,
+                                    style: TextStyle(
+                                      fontSize: 11.2,
+                                      color: AppDesign.inkMutedOf(context),
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     Row(
                       children: [
                         Expanded(
                           child: TextFormField(
                             controller: _seatFareController,
+                            readOnly: _isBranchUser,
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setState(_syncDepositIfAuto),
                             decoration: premiumInputDecoration(
                               context,
                               label: l10n.perSeatFareLabel,
-                              prefixIcon: Icons.currency_rupee_rounded,
+                              prefixIcon: _isBranchUser
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.currency_rupee_rounded,
                               accent: _primaryColor,
                             ),
                           ),
@@ -1968,13 +2068,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         Expanded(
                           child: TextFormField(
                             controller: _sofaFareController,
+                            readOnly: _isBranchUser,
                             keyboardType: TextInputType.number,
                             onChanged: (_) => setState(_syncDepositIfAuto),
                             decoration: premiumInputDecoration(
                               context,
                               label: l10n.doubleSofaRateLabel,
                               hint: 'Auto (2x)',
-                              prefixIcon: Icons.weekend_rounded,
+                              prefixIcon: _isBranchUser
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.weekend_rounded,
                               accent: _primaryColor,
                             ),
                           ),
@@ -2108,121 +2211,222 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                         );
                       },
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _agentNameController,
-                            decoration: premiumInputDecoration(
-                              context,
-                              label: l10n.bookingAgentFieldLabel,
-                              prefixIcon: Icons.storefront_outlined,
-                              accent: _primaryColor,
+                    if (!_isBranchUser) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _agentNameController,
+                              decoration: premiumInputDecoration(
+                                context,
+                                label: l10n.bookingAgentFieldLabel,
+                                prefixIcon: Icons.storefront_outlined,
+                                accent: _primaryColor,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _commissionController,
-                            keyboardType: TextInputType.number,
-                            decoration: premiumInputDecoration(
-                              context,
-                              label: l10n.agentCommissionLabel,
-                              hint: '₹0',
-                              prefixIcon: Icons.percent_rounded,
-                              accent: _primaryColor,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _commissionController,
+                              keyboardType: TextInputType.number,
+                              decoration: premiumInputDecoration(
+                                context,
+                                label: l10n.agentCommissionLabel,
+                                hint: '₹0',
+                                prefixIcon: Icons.percent_rounded,
+                                accent: _primaryColor,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _discountController,
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setState(_syncDepositIfAuto),
-                            decoration: premiumInputDecoration(
-                              context,
-                              label: l10n.discountFieldLabel,
-                              hint: _discountIsPercent ? '10%' : '₹100',
-                              prefixIcon: Icons.local_offer_outlined,
-                              accent: AppDesign.emerald,
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _discountController,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setState(_syncDepositIfAuto),
+                              decoration: premiumInputDecoration(
+                                context,
+                                label: l10n.discountFieldLabel,
+                                hint: _discountIsPercent ? '10%' : '₹100',
+                                prefixIcon: Icons.local_offer_outlined,
+                                accent: AppDesign.emerald,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          selected: !_discountIsPercent,
-                          label: Text(l10n.flatDiscountChip,
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                          onSelected: (_) => setState(() {
-                            _discountIsPercent = false;
-                            _syncDepositIfAuto();
-                          }),
-                        ),
-                        const SizedBox(width: 6),
-                        ChoiceChip(
-                          visualDensity: VisualDensity.compact,
-                          selected: _discountIsPercent,
-                          label: Text(l10n.percentDiscountChip,
-                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                          onSelected: (_) => setState(() {
-                            _discountIsPercent = true;
-                            _syncDepositIfAuto();
-                          }),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        ActionChip(
-                          visualDensity: VisualDensity.compact,
-                          label: const Text('5%', style: TextStyle(fontSize: 11)),
-                          onPressed: () => setState(() {
-                            _discountIsPercent = true;
-                            _discountController.text = '5';
-                            _syncDepositIfAuto();
-                          }),
-                        ),
-                        ActionChip(
-                          visualDensity: VisualDensity.compact,
-                          label: const Text('10%', style: TextStyle(fontSize: 11)),
-                          onPressed: () => setState(() {
-                            _discountIsPercent = true;
-                            _discountController.text = '10';
-                            _syncDepositIfAuto();
-                          }),
-                        ),
-                        ActionChip(
-                          visualDensity: VisualDensity.compact,
-                          label: const Text('₹100', style: TextStyle(fontSize: 11)),
-                          onPressed: () => setState(() {
-                            _discountIsPercent = false;
-                            _discountController.text = '100';
-                            _syncDepositIfAuto();
-                          }),
-                        ),
-                        if (pricing.discountRs > 0)
-                          ActionChip(
+                          const SizedBox(width: 8),
+                          ChoiceChip(
                             visualDensity: VisualDensity.compact,
-                            label: Text(l10n.clearBtn, style: const TextStyle(fontSize: 11)),
-                            onPressed: () => setState(() {
-                              _discountController.clear();
+                            selected: !_discountIsPercent,
+                            label: Text(l10n.flatDiscountChip,
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                            onSelected: (_) => setState(() {
+                              _discountIsPercent = false;
                               _syncDepositIfAuto();
                             }),
                           ),
-                      ],
-                    ),
+                          const SizedBox(width: 6),
+                          ChoiceChip(
+                            visualDensity: VisualDensity.compact,
+                            selected: _discountIsPercent,
+                            label: Text(l10n.percentDiscountChip,
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                            onSelected: (_) => setState(() {
+                              _discountIsPercent = true;
+                              _syncDepositIfAuto();
+                            }),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            label: const Text('5%', style: TextStyle(fontSize: 11)),
+                            onPressed: () => setState(() {
+                              _discountIsPercent = true;
+                              _discountController.text = '5';
+                              _syncDepositIfAuto();
+                            }),
+                          ),
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            label: const Text('10%', style: TextStyle(fontSize: 11)),
+                            onPressed: () => setState(() {
+                              _discountIsPercent = true;
+                              _discountController.text = '10';
+                              _syncDepositIfAuto();
+                            }),
+                          ),
+                          ActionChip(
+                            visualDensity: VisualDensity.compact,
+                            label: const Text('₹100', style: TextStyle(fontSize: 11)),
+                            onPressed: () => setState(() {
+                              _discountIsPercent = false;
+                              _discountController.text = '100';
+                              _syncDepositIfAuto();
+                            }),
+                          ),
+                          if (pricing.discountRs > 0)
+                            ActionChip(
+                              visualDensity: VisualDensity.compact,
+                              label: Text(l10n.clearBtn, style: const TextStyle(fontSize: 11)),
+                              onPressed: () => setState(() {
+                                _discountController.clear();
+                                _syncDepositIfAuto();
+                              }),
+                            ),
+                        ],
+                      ),
+                    ] else ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppDesign.surfaceSubtleOf(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppDesign.borderOf(context)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.branchCommSplitTitle,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppDesign.inkOf(context),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            if (_branchCommPct <= 0)
+                              Text(
+                                l10n.branchNoCommDiscountHint,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppDesign.inkMutedOf(context),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
+                            else ...[
+                              TextFormField(
+                                controller: _branchWaiveDiscountController,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setState(_syncDepositIfAuto),
+                                decoration: premiumInputDecoration(
+                                  context,
+                                  label: l10n.waiveCommAsDiscountLabel,
+                                  hint: 'Max ₹${pricing.branchMaxComm.toStringAsFixed(0)}',
+                                  prefixIcon: Icons.volunteer_activism_outlined,
+                                  accent: AppDesign.emerald,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(l10n.keepAllCommChip, style: const TextStyle(fontSize: 11)),
+                                    onPressed: () => setState(() {
+                                      _branchWaiveDiscountController.clear();
+                                      _syncDepositIfAuto();
+                                    }),
+                                  ),
+                                  ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(l10n.halfCommChip, style: const TextStyle(fontSize: 11)),
+                                    onPressed: () => setState(() {
+                                      _branchWaiveDiscountController.text =
+                                          (pricing.branchMaxComm / 2).round().toString();
+                                      _syncDepositIfAuto();
+                                    }),
+                                  ),
+                                  ActionChip(
+                                    visualDensity: VisualDensity.compact,
+                                    label: Text(l10n.fullCommDiscountChip, style: const TextStyle(fontSize: 11)),
+                                    onPressed: () => setState(() {
+                                      _branchWaiveDiscountController.text =
+                                          pricing.branchMaxComm.toStringAsFixed(0);
+                                      _syncDepositIfAuto();
+                                    }),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  AppDesign.statusBadge(
+                                    label: l10n.branchCommMaxPill(pricing.branchMaxComm, _branchCommPct),
+                                    color: _primaryColor,
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label: l10n.branchKeptCommPill(pricing.branchEarnedComm),
+                                    color: AppDesign.emerald,
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label: l10n.mainOfficePayablePill(pricing.mainOfficePayable),
+                                    color: Colors.indigo,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,

@@ -3442,6 +3442,7 @@ class FirestoreService {
             tenantId: staff.tenantId,
             branchName: staff.branchName ?? '',
             branchCity: staff.branchCity ?? '',
+            branchCommissionPercent: staff.commissionPercent,
           );
         }
       }

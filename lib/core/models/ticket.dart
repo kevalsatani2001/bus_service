@@ -121,6 +121,41 @@ class Ticket {
     );
   }
 
+  /// Branch / Peta-Office commission & known-customer discount settlement:
+  /// - Main Office controls [commissionPercent] (e.g. 10%).
+  /// - Peta Office may waive up to [maxCommission] as a discount for known customers.
+  /// - Main Office's net receivable (`grossFare - maxCommission`) stays 100% protected.
+  static ({
+    double maxCommission,
+    double waivedDiscount,
+    double branchEarnedCommission,
+    double netFare,
+    double mainAgencyPayable,
+  }) computeBranchSettlement({
+    required double grossFare,
+    required double commissionPercent,
+    double waivedAsDiscount = 0.0,
+  }) {
+    final safeGross = grossFare < 0 ? 0.0 : grossFare;
+    final safePct = commissionPercent.clamp(0.0, 50.0);
+    final maxComm = (safeGross * safePct / 100.0).roundToDouble();
+    final safeWaived = waivedAsDiscount.isNaN
+        ? 0.0
+        : waivedAsDiscount.clamp(0.0, maxComm).roundToDouble();
+    final netFare = (safeGross - safeWaived) < 0 ? 0.0 : (safeGross - safeWaived);
+    final earnedComm =
+        (maxComm - safeWaived) < 0 ? 0.0 : (maxComm - safeWaived);
+    final mainPayable =
+        (safeGross - maxComm) < 0 ? 0.0 : (safeGross - maxComm);
+    return (
+      maxCommission: maxComm,
+      waivedDiscount: safeWaived,
+      branchEarnedCommission: earnedComm,
+      netFare: netFare,
+      mainAgencyPayable: mainPayable,
+    );
+  }
+
   /// Effective total ticket fare after seat/date modifications.
   double get effectiveTotalFare {
     final total = fareAmount + adjustmentAmount;

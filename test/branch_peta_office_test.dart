@@ -32,11 +32,49 @@ void main() {
         tenantId: 'T1',
         branchName: 'Varachha Office',
         branchCity: 'Surat',
+        commissionPercent: 12.5,
       );
       final roundTrip = UserStaff.fromJson(staff.toJson());
       expect(roundTrip.role, UserRole.branch);
       expect(roundTrip.branchName, 'Varachha Office');
       expect(roundTrip.branchCity, 'Surat');
+      expect(roundTrip.commissionPercent, 12.5);
+    });
+
+    test('Ticket.computeBranchSettlement locks Main Office share & allows waiving own commission', () {
+      // Gross = 1400, Main Office gives 10% comm -> Max Comm = 140, Main Office Share = 1260
+      final keepFull = Ticket.computeBranchSettlement(
+        grossFare: 1400,
+        commissionPercent: 10,
+        waivedAsDiscount: 0,
+      );
+      expect(keepFull.maxCommission, 140);
+      expect(keepFull.waivedDiscount, 0);
+      expect(keepFull.branchEarnedCommission, 140);
+      expect(keepFull.netFare, 1400);
+      expect(keepFull.mainAgencyPayable, 1260);
+
+      // Known customer: branch gives ₹100 out of its ₹140 commission -> net=1300, comm=40, main=1260
+      final partialWaive = Ticket.computeBranchSettlement(
+        grossFare: 1400,
+        commissionPercent: 10,
+        waivedAsDiscount: 100,
+      );
+      expect(partialWaive.waivedDiscount, 100);
+      expect(partialWaive.netFare, 1300);
+      expect(partialWaive.branchEarnedCommission, 40);
+      expect(partialWaive.mainAgencyPayable, 1260);
+
+      // Attempted over-discount (₹500) is strictly clamped to maxCommission (₹140)!
+      final overDiscount = Ticket.computeBranchSettlement(
+        grossFare: 1400,
+        commissionPercent: 10,
+        waivedAsDiscount: 500,
+      );
+      expect(overDiscount.waivedDiscount, 140);
+      expect(overDiscount.netFare, 1260);
+      expect(overDiscount.branchEarnedCommission, 0);
+      expect(overDiscount.mainAgencyPayable, 1260);
     });
 
     test('Ticket stores branchId/branchName and CSV export includes Branch / Office', () {
@@ -150,6 +188,7 @@ void main() {
         tenantId: 'T1',
         branchName: 'Varachha Office',
         branchCity: 'Surat',
+        branchCommissionPercent: 10,
       );
 
       await tester.pumpWidget(
@@ -165,10 +204,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Opens on Book Ticket / Generate QR with Auto-tagged Branch badge
+      // Opens on Book Ticket / Generate QR with Auto-tagged Branch badge & Main Office rate lock
       expect(find.text('Confirm Seat & Book Ticket'), findsOneWidget);
       expect(find.text('Auto-tagged Office: Varachha Office'), findsOneWidget);
       expect(find.text('Branch Counter • Varachha Office'), findsAtLeastNWidgets(1));
+      expect(find.text('Fare & Policy Locked by Main Office'), findsOneWidget);
+      expect(find.text('Known Customer Discount (From My Commission)'), findsOneWidget);
+
+      // Arbitrary agency discount chips (5%, 10%, ₹100) are hidden for Peta Office
+      expect(find.text('5%'), findsNothing);
+      expect(find.text('₹100'), findsNothing);
+      expect(find.text('Full Comm.'), findsNothing);
+      expect(find.text('Half Comm.'), findsOneWidget);
+      expect(find.text('Waive Full (0 Comm.)'), findsOneWidget);
 
       // Restricted admin/fleet tabs are hidden for Peta Office
       expect(find.text('Buses'), findsNothing);
