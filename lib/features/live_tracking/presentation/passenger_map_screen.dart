@@ -1483,16 +1483,91 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          l10n.requestStatusLine(
-                            _latestRequest!.type.name,
-                            _latestRequest!.status.name.toUpperCase(),
-                          ),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              l10n.requestStatusLine(
+                                _latestRequest!.type.name,
+                                _latestRequest!.status.name.toUpperCase(),
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (_latestRequest!.isLimitReached
+                                        ? AppDesign.coral
+                                        : AppDesign.royalIndigo)
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                l10n.requestAttemptsChip(
+                                  _latestRequest!.requestCount,
+                                  TicketModificationRequest
+                                      .maxRequestsPerTicket,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: _latestRequest!.isLimitReached
+                                      ? AppDesign.coral
+                                      : AppDesign.royalIndigo,
+                                ),
+                              ),
+                            ),
+                            if (_latestRequest!.requestsLocked)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      AppDesign.coral.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  l10n.requestsLockedBadge,
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppDesign.coral,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
+                        if (_latestRequest!.requestsLocked) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            l10n.passengerReqLockedMsg,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppDesign.coral,
+                            ),
+                          ),
+                        ] else if (_latestRequest!.isLimitReached) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            l10n.passengerReqLimitReachedMsg,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppDesign.coral,
+                            ),
+                          ),
+                        ],
                         if ((_latestRequest!.resolutionNote.isNotEmpty
                                 ? _latestRequest!.resolutionNote
                                 : _latestRequest!.reason)
@@ -1548,7 +1623,10 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                 ),
                 if (_activeTicket != null &&
                     !_activeTicket!.isCancelled &&
-                    (_tenant?.cancellationPolicy.allowPassengerRequests ?? true)) ...[
+                    (_tenant?.cancellationPolicy.allowPassengerRequests ??
+                        true) &&
+                    !(_latestRequest?.requestsLocked ?? false) &&
+                    !(_latestRequest?.isLimitReached ?? false)) ...[
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
@@ -1616,6 +1694,33 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   Future<void> _showModifyOrCancelSheet() async {
     final ticket = _activeTicket;
     if (ticket == null) return;
+    final latest = _latestRequest;
+    final l10n = AppL10n.read(context);
+    if (latest != null) {
+      if (latest.requestsLocked) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.passengerReqLockedMsg)),
+        );
+        return;
+      }
+      if (latest.isLimitReached) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.passengerReqLimitReachedMsg)),
+        );
+        return;
+      }
+      final remSec = latest.cooldownRemainingSeconds();
+      if (remSec > 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              l10n.passengerReqCooldownMsg(remSec ~/ 60, remSec % 60),
+            ),
+          ),
+        );
+        return;
+      }
+    }
     final policy =
         _tenant?.cancellationPolicy ?? const CancellationPolicy();
     final dep = _effectiveTrip.effectiveDepartureTime();
@@ -1631,6 +1736,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
         policy: policy,
         departureTime: dep,
         primaryColor: _primaryColor,
+        latestRequest: latest,
       ),
     );
 
@@ -1651,12 +1757,14 @@ class _ModifyCancelSheet extends StatefulWidget {
   final CancellationPolicy policy;
   final DateTime departureTime;
   final Color primaryColor;
+  final TicketModificationRequest? latestRequest;
 
   const _ModifyCancelSheet({
     required this.ticket,
     required this.policy,
     required this.departureTime,
     required this.primaryColor,
+    this.latestRequest,
   });
 
   @override
@@ -1811,8 +1919,9 @@ class _ModifyCancelSheetState extends State<_ModifyCancelSheet> {
                   createdAt: DateTime.now(),
                 );
                 try {
-                  await FirestoreService.instance.submitTicketRequest(req);
-                  if (context.mounted) Navigator.pop(context, req);
+                  final saved =
+                      await FirestoreService.instance.submitTicketRequest(req);
+                  if (context.mounted) Navigator.pop(context, saved);
                 } catch (e) {
                   if (mounted) {
                     setState(() => _submitting = false);

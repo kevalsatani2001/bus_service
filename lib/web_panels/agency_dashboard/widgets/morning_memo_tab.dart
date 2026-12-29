@@ -597,11 +597,30 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     );
   }
 
-  Future<void> _rejectPassengerRequest(TicketModificationRequest req) async {
+  Future<void> _rejectPassengerRequest(
+    TicketModificationRequest req, {
+    bool lockRequests = false,
+  }) async {
     await FirestoreService.instance.resolveTicketRequest(
       req.id,
       status: TicketRequestStatus.rejected,
-      resolutionNote: 'Declined by agency',
+      resolutionNote: lockRequests
+          ? 'Declined & locked by agency'
+          : 'Declined by agency',
+      lockRequests: lockRequests,
+    );
+    await _loadTickets();
+  }
+
+  Future<void> _toggleLockPassengerRequest(
+    TicketModificationRequest req, {
+    required bool lock,
+  }) async {
+    await FirestoreService.instance.resolveTicketRequest(
+      req.id,
+      status: req.status,
+      resolutionNote: lock ? 'Locked by agency' : 'Unlocked by agency',
+      lockRequests: lock,
     );
     await _loadTickets();
   }
@@ -1874,6 +1893,18 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                     label: '$typeLabel • ${r.status.name.toUpperCase()}',
                     color: color,
                   ),
+                  AppDesign.statusBadge(
+                    label: l10n.requestAttemptsChip(
+                      r.requestCount,
+                      TicketModificationRequest.maxRequestsPerTicket,
+                    ),
+                    color: r.isLimitReached ? AppDesign.coral : AppDesign.royalIndigo,
+                  ),
+                  if (r.requestsLocked)
+                    AppDesign.statusBadge(
+                      label: l10n.requestsLockedBadge,
+                      color: AppDesign.coral,
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -1920,7 +1951,25 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                       icon: const Icon(Icons.close_rounded, size: 16),
                       label: Text(l10n.rejectReqBtn),
                     ),
+                    if (!r.requestsLocked)
+                      FilledButton.icon(
+                        onPressed: () =>
+                            _rejectPassengerRequest(r, lockRequests: true),
+                        style: FilledButton.styleFrom(
+                            backgroundColor: AppDesign.coral),
+                        icon: const Icon(Icons.lock_outline_rounded, size: 16),
+                        label: Text(l10n.rejectAndLockBtn),
+                      ),
                   ],
+                  if (r.requestsLocked)
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _toggleLockPassengerRequest(r, lock: false),
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: AppDesign.emerald),
+                      icon: const Icon(Icons.lock_open_rounded, size: 16),
+                      label: Text(l10n.unlockRequestsBtn),
+                    ),
                 ],
               ),
             ],

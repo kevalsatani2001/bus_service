@@ -193,6 +193,9 @@ service cloud.firestore {
 
       allow get: if true;
       allow create: if request.resource.data.status == 'pending'
+        && request.resource.data.requestCount == 1
+        && request.resource.data.get('requestsLocked', false) == false
+        && request.resource.data.submittedAt == request.time
         && requestId == ('REQ_' + request.resource.data.ticketId)
         && isActiveAgency(request.resource.data.tenantId)
         && isTicketEligibleForRequest(
@@ -206,7 +209,15 @@ service cloud.firestore {
       allow update: if isAdmin()
         || isAgentFor(resource.data.tenantId)
         || (resource.data.status in ['pending', 'rejected', 'approved']
+            && resource.data.get('requestsLocked', false) != true
             && request.resource.data.status == 'pending'
+            && request.resource.data.get('requestsLocked', false) == false
+            && resource.data.get('requestCount', 1) < 3
+            && request.resource.data.requestCount == resource.data.get('requestCount', 1) + 1
+            && request.resource.data.requestCount <= 3
+            && (!('submittedAt' in resource.data)
+                || request.time >= resource.data.submittedAt + duration.value(5, 'm'))
+            && request.resource.data.submittedAt == request.time
             && request.resource.data.ticketId == resource.data.ticketId
             && request.resource.data.tenantId == resource.data.tenantId
             && requestId == ('REQ_' + request.resource.data.ticketId)

@@ -1948,37 +1948,69 @@ class FirestoreService {
 
   // ── Passenger Ticket Change / Cancellation Requests ────────────────
 
-  Future<void> submitTicketRequest(TicketModificationRequest request) async {
+  Future<TicketModificationRequest> submitTicketRequest(
+    TicketModificationRequest request, {
+    DateTime? nowOverride,
+  }) async {
     await _ensureLocalDbInitialized();
-    _localTicketRequests.removeWhere((r) => r.id == request.id);
-    _localTicketRequests.insert(0, request);
+    final now = nowOverride ?? DateTime.now();
+    final existing =
+        _localTicketRequests.where((r) => r.id == request.id).firstOrNull;
+    if (existing != null) {
+      if (existing.requestsLocked) {
+        throw StateError(AppL10n.current.passengerReqLockedMsg);
+      }
+      if (existing.isLimitReached) {
+        throw StateError(AppL10n.current.passengerReqLimitReachedMsg);
+      }
+      final rem = existing.cooldownRemainingSeconds(now: now);
+      if (rem > 0) {
+        throw StateError(
+          AppL10n.current.passengerReqCooldownMsg(rem ~/ 60, rem % 60),
+        );
+      }
+    }
+
+    final nextCount =
+        (existing?.requestCount ?? 0) + 1;
+    final tracked = request.copyWith(
+      submittedAt: now,
+      requestCount: nextCount,
+      requestsLocked: false,
+    );
+
+    _localTicketRequests.removeWhere((r) => r.id == tracked.id);
+    _localTicketRequests.insert(0, tracked);
     await _saveLocalTicketRequests();
-    _patchListCache<TicketModificationRequest>('ticketRequests:${request.tenantId}', (list) {
-      list.removeWhere((r) => r.id == request.id);
-      list.insert(0, request);
+    _patchListCache<TicketModificationRequest>('ticketRequests:${tracked.tenantId}', (list) {
+      list.removeWhere((r) => r.id == tracked.id);
+      list.insert(0, tracked);
       return list;
     });
-    _ttlCache['ticketRequestsByTicket:${request.ticketId}'] =
+    _ttlCache['ticketRequestsByTicket:${tracked.ticketId}'] =
         _CacheEntry<List<TicketModificationRequest>>(
-      [request],
+      [tracked],
       DateTime.now().add(_ticketTtl),
     );
     final db = _db;
     if (db != null) {
-      final (_, noticeDays) = retentionForTenant(request.tenantId);
+      final (_, noticeDays) = retentionForTenant(tracked.tenantId);
       await db
           .collection('ticketRequests')
-          .doc(request.id)
+          .doc(tracked.id)
           .set({
-            ...request.toJson(),
+            ...tracked.toJson(),
+            'requestsLocked': false,
+            'submittedAt': FieldValue.serverTimestamp(),
             'expireAt': Timestamp.fromDate(
               AppConfig.resolveNoticeExpireAt(
-                request.createdAt,
+                tracked.createdAt,
                 retentionDays: noticeDays,
               ),
             ),
           });
     }
+    return tracked;
   }
 
   Future<List<TicketModificationRequest>> getTicketRequestsForTenant(
@@ -2057,6 +2089,7 @@ class FirestoreService {
     String requestId, {
     required TicketRequestStatus status,
     String resolutionNote = '',
+    bool? lockRequests,
   }) async {
     await _ensureLocalDbInitialized();
     final idx = _localTicketRequests.indexWhere((r) => r.id == requestId);
@@ -2067,6 +2100,7 @@ class FirestoreService {
         status: status,
         resolvedAt: now,
         resolutionNote: resolutionNote,
+        requestsLocked: lockRequests ?? current.requestsLocked,
       );
       _localTicketRequests[idx] = updated;
       await _saveLocalTicketRequests();
@@ -2094,6 +2128,7 @@ class FirestoreService {
         'status': status.toJson(),
         'resolvedAt': now.toIso8601String(),
         if (resolutionNote.isNotEmpty) 'resolutionNote': resolutionNote,
+        if (lockRequests != null) 'requestsLocked': lockRequests,
       });
     }
   }

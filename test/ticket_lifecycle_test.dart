@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/features/live_tracking/presentation/passenger_map_screen.dart';
@@ -244,6 +245,111 @@ void main() {
       );
       final resolved = await fs.getTicketRequestsForTenant('T_REQ', forceRefresh: true);
       expect(resolved.first.status, TicketRequestStatus.approved);
+    });
+
+    test('enforces 5-minute cooldown, max 3 requests limit, and Agency Reject & Lock / Unlock', () async {
+      final fs = FirestoreService.instance;
+      final t0 = DateTime(2026, 12, 29, 12, 0, 0);
+      TicketModificationRequest makeReq(DateTime at) => TicketModificationRequest(
+            id: 'REQ_TICK-SPAM-1',
+            ticketId: 'TICK-SPAM-1',
+            tenantId: 'T_SPAM',
+            tripId: 'TR_SPAM',
+            type: TicketRequestType.seatChange,
+            passengerName: 'Rameshbhai',
+            passengerPhone: '9876500000',
+            currentSeat: 'L1',
+            requestedSeats: 'L2',
+            reason: 'Window seat request',
+            createdAt: at,
+          );
+
+      // 1st request succeeds with requestCount = 1
+      final first = await fs.submitTicketRequest(makeReq(t0), nowOverride: t0);
+      expect(first.requestCount, 1);
+      expect(first.requestsLocked, isFalse);
+      expect(first.isLimitReached, isFalse);
+
+      // Within 5 minutes (+2m) must throw cooldown exception
+      await expectLater(
+        fs.submitTicketRequest(
+          makeReq(t0.add(const Duration(minutes: 2))),
+          nowOverride: t0.add(const Duration(minutes: 2)),
+        ),
+        throwsStateError,
+      );
+
+      // After 5m1s succeeds with requestCount = 2
+      final t1 = t0.add(const Duration(minutes: 5, seconds: 1));
+      final second = await fs.submitTicketRequest(makeReq(t1), nowOverride: t1);
+      expect(second.requestCount, 2);
+
+      // Agency rejects and locks -> any further request must throw even after cooldown
+      await fs.resolveTicketRequest(
+        'REQ_TICK-SPAM-1',
+        status: TicketRequestStatus.rejected,
+        resolutionNote: 'Declined & locked by agency',
+        lockRequests: true,
+      );
+      final lockedList = await fs.getTicketRequestsForTicket('TICK-SPAM-1', forceRefresh: true);
+      expect(lockedList.first.requestsLocked, isTrue);
+
+      final t2 = t1.add(const Duration(minutes: 6));
+      await expectLater(
+        fs.submitTicketRequest(makeReq(t2), nowOverride: t2),
+        throwsStateError,
+      );
+
+      // Agency unlocks -> 3rd attempt succeeds after cooldown
+      await fs.resolveTicketRequest(
+        'REQ_TICK-SPAM-1',
+        status: TicketRequestStatus.rejected,
+        resolutionNote: 'Unlocked by agency',
+        lockRequests: false,
+      );
+      final third = await fs.submitTicketRequest(makeReq(t2), nowOverride: t2);
+      expect(third.requestCount, 3);
+      expect(third.isLimitReached, isTrue);
+
+      // 4th attempt exceeds max 3 limit -> must throw even after cooldown
+      final t3 = t2.add(const Duration(minutes: 10));
+      await expectLater(
+        fs.submitTicketRequest(makeReq(t3), nowOverride: t3),
+        throwsStateError,
+      );
+    });
+
+    test('serializes/deserializes anti-spam fields and EN/GU/HI L10n strings cleanly', () {
+      final ts = DateTime.utc(2026, 12, 29, 10, 30);
+      final orig = TicketModificationRequest(
+        id: 'REQ_SER_1',
+        ticketId: 'TICK-SER-1',
+        tenantId: 'T1',
+        tripId: 'TR1',
+        type: TicketRequestType.cancel,
+        passengerName: 'Suresh',
+        passengerPhone: '9876543210',
+        createdAt: ts,
+        submittedAt: ts,
+        requestCount: 2,
+        requestsLocked: true,
+      );
+      final roundTrip = TicketModificationRequest.fromJson(orig.toJson());
+      expect(roundTrip.requestCount, 2);
+      expect(roundTrip.requestsLocked, isTrue);
+      expect(roundTrip.submittedAt?.toUtc(), ts);
+      expect(roundTrip.isLimitReached, isFalse);
+
+      for (final lang in AppLanguage.values) {
+        final l10n = AppL10n(lang);
+        expect(l10n.rejectAndLockBtn, isNotEmpty);
+        expect(l10n.unlockRequestsBtn, isNotEmpty);
+        expect(l10n.requestsLockedBadge, isNotEmpty);
+        expect(l10n.requestAttemptsChip(2, 3), contains('2'));
+        expect(l10n.passengerReqLockedMsg, isNotEmpty);
+        expect(l10n.passengerReqLimitReachedMsg, isNotEmpty);
+        expect(l10n.passengerReqCooldownMsg(3, 15), contains('15'));
+      }
     });
   });
 

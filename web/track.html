@@ -1311,7 +1311,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, Timestamp, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import { getDatabase, ref, onValue, off, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
@@ -1606,6 +1606,11 @@
         reqSentAlert: "Your request has been sent to the travel agency!",
         reqFailedAlert: (msg) => `Could not send request. Please try again.${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `Request (${tp}) • ${st}`,
+        reqAttemptsTag: (c, m) => `Attempt ${c}/${m}`,
+        reqLockedBadge: "LOCKED",
+        reqLockedMsg: "Modification requests have been locked by the travel agency.",
+        reqLimitMsg: "Maximum 3 modification requests reached for this ticket.",
+        reqCooldownMsg: (m, s) => `Please wait ${m}m ${s}s before sending another request.`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
             ? `Indian Slab Policy (${hrs}h before departure): ${pct}% fee (₹${fee}) → Refund ₹${ref}`
@@ -1740,6 +1745,11 @@
         reqSentAlert: "તમારી વિનંતી ટ્રાવેલ એજન્સીને મોકલાઈ ગઈ છે!",
         reqFailedAlert: (msg) => `વિનંતી મોકલી શકાઈ નથી. કૃપા કરીને ફરી પ્રયાસ કરો.${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `વિનંતી (${tp}) • ${st}`,
+        reqAttemptsTag: (c, m) => `પ્રયાસ ${c}/${m}`,
+        reqLockedBadge: "લોક કરેલ",
+        reqLockedMsg: "ટ્રાવેલ એજન્સી દ્વારા આ ટિકિટની વિનંતીઓ લોક કરવામાં આવી છે.",
+        reqLimitMsg: "આ ટિકિટ માટે વધુમાં વધુ ૩ વિનંતીઓની મર્યાદા પૂરી થઈ ગઈ છે.",
+        reqCooldownMsg: (m, s) => `નવી વિનંતી મોકલતા પહેલાં કૃપા કરીને ${m} મિનિટ ${s} સેકન્ડ રાહ જુઓ.`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
             ? `ભારતીય સ્લેબ નિયમ (ઉપડવાના ${hrs} કલાક પહેલાં): ${pct}% કપાત (₹${fee}) → રિફંડ ₹${ref}`
@@ -1874,6 +1884,11 @@
         reqSentAlert: "आपका अनुरोध ट्रैवल एजेंसी को भेज दिया गया है!",
         reqFailedAlert: (msg) => `अनुरोध भेजा नहीं जा सका। कृपया पुनः प्रयास करें।${msg ? ` (${msg})` : ""}`,
         reqStatusTitle: (tp, st) => `अनुरोध (${tp}) • ${st}`,
+        reqAttemptsTag: (c, m) => `प्रयास ${c}/${m}`,
+        reqLockedBadge: "लॉक किया गया",
+        reqLockedMsg: "ट्रैवल एजेंसी द्वारा इस टिकट के अनुरोध लॉक कर दिए गए हैं।",
+        reqLimitMsg: "इस टिकट के लिए अधिकतम 3 अनुरोध सीमा पूरी हो चुकी है।",
+        reqCooldownMsg: (m, s) => `नया अनुरोध भेजने से पहले कृपया ${m} मि ${s} से प्रतीक्षा करें।`,
         policyLine: (hrs, pct, fare, fee, ref) =>
           fare > 0
             ? `भारतीय नीति (प्रस्थान से ${hrs} घंटे पहले): ${pct}% शुल्क (₹${fee}) → रिफंड ₹${ref}`
@@ -2084,6 +2099,26 @@
       }
     }
 
+    const MAX_TICKET_REQUESTS = 3;
+    const REQ_COOLDOWN_MS = 5 * 60 * 1000;
+
+    function getSubmittedAtMs(req) {
+      if (!req) return 0;
+      const raw = req.submittedAt || req.createdAt;
+      if (!raw) return 0;
+      if (typeof raw.toMillis === "function") return raw.toMillis();
+      if (typeof raw.seconds === "number") return raw.seconds * 1000;
+      const parsed = Date.parse(raw);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    function getReqCooldownRemainingSec(req) {
+      const ms = getSubmittedAtMs(req);
+      if (!ms) return 0;
+      const diff = REQ_COOLDOWN_MS - (Date.now() - ms);
+      return diff > 0 ? Math.ceil(diff / 1000) : 0;
+    }
+
     function renderLoadedTicketMeta() {
       const tr = t();
       if (!currentTicket) return;
@@ -2135,19 +2170,37 @@
         );
       }
 
-      const allowReq = currentAgency?.cancellationPolicy?.allowPassengerRequests !== false;
+      const reqCount = Number(currentRequest?.requestCount || (currentRequest ? 1 : 0));
+      const reqLocked = currentRequest?.requestsLocked === true;
+      const reqLimitHit = reqCount >= MAX_TICKET_REQUESTS;
+      const allowReq =
+        currentAgency?.cancellationPolicy?.allowPassengerRequests !== false &&
+        !reqLocked &&
+        !reqLimitHit;
       el.btnModifyCancel.classList.toggle("hidden", isCancelled || !allowReq);
 
       el.requestStatusBanner.classList.toggle("hidden", isCancelled || !currentRequest);
       if (!isCancelled && currentRequest) {
-        el.requestStatusTitle.textContent = tr.reqStatusTitle(
+        const attemptsTag = tr.reqAttemptsTag(reqCount, MAX_TICKET_REQUESTS);
+        const lockTag = reqLocked ? ` • 🔒 ${tr.reqLockedBadge}` : "";
+        el.requestStatusTitle.textContent = `${tr.reqStatusTitle(
           currentRequest.type || "cancel",
           (currentRequest.status || "pending").toUpperCase()
-        );
-        applyTranslatedText(
-          el.requestStatusDesc,
-          currentRequest.resolutionNote || currentRequest.reason || ""
-        );
+        )} • ${attemptsTag}${lockTag}`;
+        if (reqLocked) {
+          el.requestStatusDesc.textContent =
+            tr.reqLockedMsg +
+            (currentRequest.resolutionNote ? ` — ${currentRequest.resolutionNote}` : "");
+        } else if (reqLimitHit) {
+          el.requestStatusDesc.textContent =
+            tr.reqLimitMsg +
+            (currentRequest.resolutionNote ? ` — ${currentRequest.resolutionNote}` : "");
+        } else {
+          applyTranslatedText(
+            el.requestStatusDesc,
+            currentRequest.resolutionNote || currentRequest.reason || ""
+          );
+        }
       }
     }
 
@@ -3259,8 +3312,24 @@
     el.submitModifyBtn.addEventListener("click", async () => {
       if (!currentTicket) return;
       const tr = t();
+      const prevCount = Number(currentRequest?.requestCount || (currentRequest ? 1 : 0));
+      if (currentRequest?.requestsLocked === true) {
+        alert(tr.reqLockedMsg);
+        return;
+      }
+      if (prevCount >= MAX_TICKET_REQUESTS) {
+        alert(tr.reqLimitMsg);
+        return;
+      }
+      const remSec = getReqCooldownRemainingSec(currentRequest);
+      if (remSec > 0) {
+        alert(tr.reqCooldownMsg(Math.floor(remSec / 60), remSec % 60));
+        return;
+      }
       const est = computePolicyEstimate();
       const tp = el.reqTypeSelect.value;
+      const nextCount = prevCount + 1;
+      const nowIso = new Date().toISOString();
       const payload = {
         id: `REQ_${currentTicket.id}`,
         ticketId: currentTicket.id,
@@ -3276,17 +3345,24 @@
         reason: el.reqReasonInput.value.trim(),
         estimatedFee: est.fee,
         estimatedRefund: est.refund,
-        createdAt: new Date().toISOString(),
+        requestCount: nextCount,
+        requestsLocked: false,
+        submittedAt: serverTimestamp(),
+        createdAt: nowIso,
         expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 86400 * 1000))
+      };
+      const localReqCopy = {
+        ...payload,
+        submittedAt: nowIso
       };
       el.submitModifyBtn.disabled = true;
       try {
         await setDoc(doc(db, "ticketRequests", payload.id), payload);
         _docMemCache.set(`yp_doc_ticketRequests_${payload.id}`, {
-          data: payload,
+          data: localReqCopy,
           expiresAt: Date.now() + DYNAMIC_TTL_MS
         });
-        currentRequest = payload;
+        currentRequest = localReqCopy;
         renderLoadedTicketMeta();
         el.modifyModal.classList.remove("open");
         alert(tr.reqSentAlert);

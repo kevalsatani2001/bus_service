@@ -3472,6 +3472,39 @@ class AppL10n {
         'છૂટ -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
         'छूट -₹${amt.toStringAsFixed(0)}${lbl.isNotEmpty ? " ($lbl)" : ""}',
       );
+
+  // Anti-Spam Guards for Passenger Modification/Cancellation Requests
+  String get rejectAndLockBtn => pick(
+        'Reject & Lock',
+        'રદ કરી લૉક કરો',
+        'अस्वीकार कर लॉक करें',
+      );
+  String get unlockRequestsBtn => pick(
+        'Unlock Requests',
+        'રિક્વેસ્ટ અનલૉક કરો',
+        'अनुरोध अनलॉक करें',
+      );
+  String get requestsLockedBadge => pick('LOCKED', 'લૉક છે', 'लॉक है');
+  String requestAttemptsChip(int count, int max) => pick(
+        'Attempt $count/$max',
+        'પ્રયાસ $count/$max',
+        'प्रयास $count/$max',
+      );
+  String get passengerReqLockedMsg => pick(
+        'Further requests are locked by the travel agency. Please call the agency directly.',
+        'ટ્રાવેલ એજન્સીએ આ ટિકિટ પર વધુ વિનંતીઓ બંધ કરી છે. કૃપા કરીને સીધો એજન્સીને કૉલ કરો.',
+        'ट्रैवल एजेंसी ने इस टिकट पर आगे के अनुरोध बंद कर दिए हैं। कृपया एजेंसी को कॉल करें।',
+      );
+  String get passengerReqLimitReachedMsg => pick(
+        'Maximum 3 requests limit reached for this ticket. Please contact the travel agency.',
+        'આ ટિકિટ માટે વધુમાં વધુ 3 વિનંતીઓની લિમિટ પૂરી થઈ ગઈ છે. કૃપા કરીને એજન્સીનો સંપર્ક કરો.',
+        'इस टिकट के लिए अधिकतम 3 अनुरोधों की सीमा पूरी हो चुकी है। कृपया एजेंसी से संपर्क करें।',
+      );
+  String passengerReqCooldownMsg(int mins, int secs) => pick(
+        'Please wait ${mins}m ${secs}s before sending another request.',
+        'નવી વિનંતી મોકલતા પહેલાં કૃપા કરીને $mins મિનિટ $secs સેકન્ડ રાહ જુઓ.',
+        'नया अनुरोध भेजने से पहले कृपया $mins मिनट $secs सेकंड प्रतीक्षा करें।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

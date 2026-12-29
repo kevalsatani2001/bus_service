@@ -355,6 +355,9 @@ enum TicketRequestStatus {
 /// Passenger-submitted ticket change / cancellation request reviewed by the agency.
 @immutable
 class TicketModificationRequest {
+  static const int maxRequestsPerTicket = 3;
+  static const int cooldownMinutes = 5;
+
   final String id;
   final String ticketId;
   final String tenantId;
@@ -372,6 +375,9 @@ class TicketModificationRequest {
   final double estimatedRefund;
   final double estimatedFee;
   final DateTime createdAt;
+  final DateTime? submittedAt;
+  final int requestCount;
+  final bool requestsLocked;
   final DateTime? resolvedAt;
   final String resolutionNote;
 
@@ -393,11 +399,25 @@ class TicketModificationRequest {
     this.estimatedRefund = 0,
     this.estimatedFee = 0,
     required this.createdAt,
+    this.submittedAt,
+    this.requestCount = 1,
+    this.requestsLocked = false,
     this.resolvedAt,
     this.resolutionNote = '',
   });
 
   bool get isPending => status == TicketRequestStatus.pending;
+  bool get isLimitReached => requestCount >= maxRequestsPerTicket;
+
+  int cooldownRemainingSeconds({DateTime? now}) {
+    final anchor = submittedAt;
+    if (anchor == null) return 0;
+    final refNow = now ?? DateTime.now();
+    final elapsedSec = refNow.difference(anchor).inSeconds;
+    const totalCooldownSec = cooldownMinutes * 60;
+    if (elapsedSec < 0) return totalCooldownSec;
+    return elapsedSec >= totalCooldownSec ? 0 : (totalCooldownSec - elapsedSec);
+  }
 
   TicketModificationRequest copyWith({
     String? id,
@@ -417,6 +437,9 @@ class TicketModificationRequest {
     double? estimatedRefund,
     double? estimatedFee,
     DateTime? createdAt,
+    DateTime? submittedAt,
+    int? requestCount,
+    bool? requestsLocked,
     DateTime? resolvedAt,
     String? resolutionNote,
   }) {
@@ -439,12 +462,16 @@ class TicketModificationRequest {
       estimatedRefund: estimatedRefund ?? this.estimatedRefund,
       estimatedFee: estimatedFee ?? this.estimatedFee,
       createdAt: createdAt ?? this.createdAt,
+      submittedAt: submittedAt ?? this.submittedAt,
+      requestCount: requestCount ?? this.requestCount,
+      requestsLocked: requestsLocked ?? this.requestsLocked,
       resolvedAt: resolvedAt ?? this.resolvedAt,
       resolutionNote: resolutionNote ?? this.resolutionNote,
     );
   }
 
   factory TicketModificationRequest.fromJson(Map<String, dynamic> json) {
+    final created = parseDateTime(json['createdAt']) ?? DateTime.now();
     return TicketModificationRequest(
       id: json['id'] as String? ?? '',
       ticketId: json['ticketId'] as String? ?? '',
@@ -462,7 +489,10 @@ class TicketModificationRequest {
       reason: json['reason'] as String? ?? '',
       estimatedRefund: (json['estimatedRefund'] as num?)?.toDouble() ?? 0,
       estimatedFee: (json['estimatedFee'] as num?)?.toDouble() ?? 0,
-      createdAt: parseDateTime(json['createdAt']) ?? DateTime.now(),
+      createdAt: created,
+      submittedAt: parseDateTime(json['submittedAt']),
+      requestCount: (json['requestCount'] as num?)?.toInt() ?? 1,
+      requestsLocked: json['requestsLocked'] as bool? ?? false,
       resolvedAt: parseDateTime(json['resolvedAt']),
       resolutionNote: json['resolutionNote'] as String? ?? '',
     );
@@ -489,6 +519,9 @@ class TicketModificationRequest {
         if (estimatedRefund > 0) 'estimatedRefund': estimatedRefund,
         if (estimatedFee > 0) 'estimatedFee': estimatedFee,
         'createdAt': createdAt.toIso8601String(),
+        if (submittedAt != null) 'submittedAt': submittedAt!.toIso8601String(),
+        'requestCount': requestCount,
+        if (requestsLocked) 'requestsLocked': true,
         if (resolvedAt != null) 'resolvedAt': resolvedAt!.toIso8601String(),
         if (resolutionNote.isNotEmpty) 'resolutionNote': resolutionNote,
       };
