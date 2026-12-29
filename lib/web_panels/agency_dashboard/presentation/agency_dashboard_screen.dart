@@ -75,6 +75,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   String _profileColorHex = '#3F51B5';
   bool _profileInitialized = false;
   final Map<String, StreamSubscription<DatabaseEvent>> _tripStatusSubs = {};
+  StreamSubscription<List<TicketModificationRequest>>? _requestsCountSub;
+  int _pendingRequestsCount = 0;
   bool _checkingAutoZReports = false;
 
   bool get _isTesting =>
@@ -102,7 +104,12 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         {'title': l10n.navRoutes, 'icon': Icons.alt_route_outlined},
         {'title': l10n.navTrips, 'icon': Icons.route_outlined},
         {'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
-        {'title': l10n.navTripMemoBookings, 'icon': Icons.fact_check_outlined},
+        {
+          'title': _pendingRequestsCount > 0
+              ? '${l10n.navTripMemoBookings} ($_pendingRequestsCount)'
+              : l10n.navTripMemoBookings,
+          'icon': Icons.fact_check_outlined,
+        },
         {'title': l10n.driversTab, 'icon': Icons.people_outline},
         {'title': l10n.noticesTabLabel, 'icon': Icons.campaign_outlined},
         {'title': l10n.navAgencyProfile, 'icon': Icons.settings_outlined},
@@ -112,11 +119,43 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   void initState() {
     super.initState();
     _loadZReportSettings();
+    _attachTenantRequestsWatcher();
     _loadData();
+  }
+
+  void _attachTenantRequestsWatcher() {
+    if (_isTesting || _tenantId.isEmpty) return;
+    _requestsCountSub?.cancel();
+    _requestsCountSub = FirestoreService.instance
+        .watchTicketRequestsForTenant(_tenantId)
+        .listen((reqs) {
+      if (!mounted) return;
+      final nextCount = reqs.where((r) => r.isPending).length;
+      if (nextCount != _pendingRequestsCount) {
+        final increased = nextCount > _pendingRequestsCount;
+        setState(() => _pendingRequestsCount = nextCount);
+        if (increased && _activeTabIndex != 6) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: Colors.deepOrange.shade700,
+              content: Text(
+                '${context.l10n.filterPassengerRequests}: $nextCount pending',
+              ),
+              action: SnackBarAction(
+                label: context.l10n.openMemoBtn,
+                textColor: Colors.white,
+                onPressed: () => setState(() => _activeTabIndex = 6),
+              ),
+            ),
+          );
+        }
+      }
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
+    _requestsCountSub?.cancel();
     for (final sub in _tripStatusSubs.values) {
       sub.cancel();
     }

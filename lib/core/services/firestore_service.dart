@@ -100,6 +100,7 @@ class FirestoreService {
   final Map<String, Future<dynamic>> _inFlight = {};
   final Map<String, int> _persistentExpiries = {};
   final Map<String, _SharedTripTicketStream> _sharedTicketStreams = {};
+  final Map<String, _SharedTenantRequestsStream> _sharedRequestStreams = {};
   String? _sessionTenantId;
 
   /// Binds the active authenticated user's tenantId so tenant-scoped Firestore rules
@@ -2304,6 +2305,99 @@ class FirestoreService {
     return shared.stream;
   }
 
+  /// Shared ref-counted real-time stream for an agency's Passenger Modification/Cancel
+  /// requests (`ticketRequests` where `tenantId == tenantId`). 0 polling; updates immediately
+  /// when any passenger submits or agency resolves a request.
+  Stream<List<TicketModificationRequest>> watchTicketRequestsForTenant(
+    String tenantId,
+  ) {
+    final db = _db;
+    if (db == null || tenantId.trim().isEmpty) {
+      final filtered = _localTicketRequests
+          .where((r) => r.tenantId == tenantId)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return Stream.value(filtered);
+    }
+
+    final shared = _sharedRequestStreams.putIfAbsent(
+      tenantId,
+      () => _SharedTenantRequestsStream(
+        tenantId: tenantId,
+        query: db
+            .collection('ticketRequests')
+            .where('tenantId', isEqualTo: tenantId)
+            .limit(80),
+        onSnapshot: (list) {
+          _localTicketRequests.removeWhere((r) => r.tenantId == tenantId);
+          _localTicketRequests.addAll(list);
+          final expiresAt = DateTime.now().add(_ticketTtl);
+          _ttlCache['ticketRequests:$tenantId'] =
+              _CacheEntry<List<TicketModificationRequest>>(list, expiresAt);
+          for (final r in list) {
+            _ttlCache['ticketRequestsByTicket:${r.ticketId}'] =
+                _CacheEntry<List<TicketModificationRequest>>([r], expiresAt);
+          }
+        },
+        onDispose: () => _sharedRequestStreams.remove(tenantId),
+      ),
+    );
+    return shared.stream;
+  }
+
+  /// Single-document real-time stream for a passenger's own ticket (0 polling;
+  /// immediately reflects Agency seat/stop/date/cancel/balance updates).
+  Stream<Ticket?> watchTicket(String ticketId) {
+    final cleanId = ticketId.trim();
+    if (cleanId.isEmpty) return Stream.value(null);
+    final db = _db;
+    if (db == null) {
+      return Stream.value(
+        _localTickets.where((t) => t.id == cleanId).firstOrNull,
+      );
+    }
+    return db.collection('tickets').doc(cleanId).snapshots().map((snap) {
+      if (!snap.exists || snap.data() == null) return null;
+      final t = Ticket.fromJson({...snap.data()!, 'id': snap.id});
+      _localTickets.removeWhere((x) => x.id == t.id);
+      _localTickets.add(t);
+      _ttlCache['ticket:${t.id}'] =
+          _CacheEntry<Ticket>(t, DateTime.now().add(_ticketTtl));
+      return t;
+    });
+  }
+
+  /// Single-document real-time stream for `ticketRequests/REQ_<ticketId>` so
+  /// passenger tracking immediately shows `APPROVED` / `REJECTED` without refresh.
+  Stream<TicketModificationRequest?> watchTicketRequest(String ticketId) {
+    final cleanId = ticketId.trim();
+    if (cleanId.isEmpty) return Stream.value(null);
+    final db = _db;
+    if (db == null) {
+      final found = _localTicketRequests
+          .where((r) => r.ticketId == cleanId)
+          .toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return Stream.value(found.firstOrNull);
+    }
+    return db
+        .collection('ticketRequests')
+        .doc('REQ_$cleanId')
+        .snapshots()
+        .map((snap) {
+      if (!snap.exists || snap.data() == null) return null;
+      final req = TicketModificationRequest.fromJson(
+        {...snap.data()!, 'id': snap.id},
+      );
+      _ttlCache['ticketRequestsByTicket:$cleanId'] =
+          _CacheEntry<List<TicketModificationRequest>>(
+        [req],
+        DateTime.now().add(_ticketTtl),
+      );
+      return req;
+    });
+  }
+
   /// Low-cost Firestore `count()` aggregation (1 read unit per 1,000 tickets instead of N docs).
   Future<int> getTicketCount({bool forceRefresh = false}) {
     return _cachedFetch<int>(
@@ -3309,6 +3403,92 @@ class _SharedTripTicketStream {
         final list = snap.docs
             .map((d) => Ticket.fromJson({...d.data(), 'id': d.id}))
             .toList();
+        _latest = list;
+        onSnapshot(list);
+        if (!_broadcast.isClosed) {
+          _broadcast.add(list);
+        }
+      },
+      onError: (e, st) {
+        if (!_broadcast.isClosed) {
+          _broadcast.addError(e, st);
+        }
+      },
+    );
+  }
+
+  void dispose() {
+    _lingerTimer?.cancel();
+    _lingerTimer = null;
+    _sub?.cancel();
+    _sub = null;
+    if (!_broadcast.isClosed) {
+      _broadcast.close();
+    }
+    onDispose();
+  }
+}
+
+class _SharedTenantRequestsStream {
+  final String tenantId;
+  final Query<Map<String, dynamic>> query;
+  final void Function(List<TicketModificationRequest> requests) onSnapshot;
+  final VoidCallback onDispose;
+
+  final StreamController<List<TicketModificationRequest>> _broadcast =
+      StreamController<List<TicketModificationRequest>>.broadcast();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sub;
+  Timer? _lingerTimer;
+  List<TicketModificationRequest>? _latest;
+  int _listeners = 0;
+
+  _SharedTenantRequestsStream({
+    required this.tenantId,
+    required this.query,
+    required this.onSnapshot,
+    required this.onDispose,
+  });
+
+  Stream<List<TicketModificationRequest>> get stream {
+    return Stream<List<TicketModificationRequest>>.multi((controller) {
+      _lingerTimer?.cancel();
+      _lingerTimer = null;
+      _listeners++;
+      _ensureAttached();
+
+      if (_latest != null) {
+        controller.add(_latest!);
+      }
+
+      final sub = _broadcast.stream.listen(
+        controller.add,
+        onError: controller.addError,
+      );
+
+      controller.onCancel = () {
+        sub.cancel();
+        _listeners--;
+        if (_listeners <= 0) {
+          _listeners = 0;
+          _lingerTimer?.cancel();
+          _lingerTimer = Timer(const Duration(seconds: 60), dispose);
+        }
+      };
+    });
+  }
+
+  void _ensureAttached() {
+    if (_sub != null) return;
+    _sub = query.snapshots().listen(
+      (snap) {
+        final list = snap.docs
+            .map(
+              (d) => TicketModificationRequest.fromJson(
+                {...d.data(), 'id': d.id},
+              ),
+            )
+            .toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
         _latest = list;
         onSnapshot(list);
         if (!_broadcast.isClosed) {

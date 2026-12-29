@@ -53,8 +53,11 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   UserStaff? _conductor;
   BusRoute? _route;
   Tenant? _tenant;
+  Ticket? _liveTicket;
   TicketModificationRequest? _latestRequest;
   List<StopEtaPrediction> _stopPredictions = const [];
+
+  Ticket? get _activeTicket => _liveTicket ?? widget.ticket;
 
   // Live status tracked from stream
   double _speed = 0.0;
@@ -72,19 +75,61 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   bool _isAgencySuspended = false;
   StreamSubscription<DatabaseEvent>? _rtdbSubscription;
   StreamSubscription<DatabaseEvent>? _tenantStatusSubscription;
+  StreamSubscription<Ticket?>? _ticketSubscription;
+  StreamSubscription<TicketModificationRequest?>? _ticketRequestSubscription;
 
   @override
   void initState() {
     super.initState();
+    _liveTicket = widget.ticket;
     _loadTripData();
+    _attachLiveTicketWatchers();
+  }
+
+  @override
+  void didUpdateWidget(covariant PassengerMapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.ticket != oldWidget.ticket) {
+      _liveTicket = widget.ticket;
+    }
+    if (widget.ticketHash != oldWidget.ticketHash) {
+      _attachLiveTicketWatchers();
+    }
+  }
+
+  void _attachLiveTicketWatchers() {
+    if (_isTesting || widget.ticketHash.trim().isEmpty) return;
+    _ticketSubscription?.cancel();
+    _ticketSubscription = FirestoreService.instance
+        .watchTicket(widget.ticketHash)
+        .listen((updatedTicket) {
+      if (!mounted || updatedTicket == null) return;
+      final prevTripId = _activeTicket?.tripId;
+      setState(() => _liveTicket = updatedTicket);
+      if (updatedTicket.isCancelled) {
+        _rtdbSubscription?.cancel();
+        _rtdbSubscription = null;
+      } else if (prevTripId != null && prevTripId != updatedTicket.tripId) {
+        unawaited(_loadTripData());
+      }
+      _recalculateEta();
+    }, onError: (_) {});
+
+    _ticketRequestSubscription?.cancel();
+    _ticketRequestSubscription = FirestoreService.instance
+        .watchTicketRequest(widget.ticketHash)
+        .listen((req) {
+      if (!mounted) return;
+      setState(() => _latestRequest = req);
+    }, onError: (_) {});
   }
 
   void _attachRtdbListenerIfNeeded(Trip trip) {
     if (_isTesting) return;
-    _attachTenantStatusWatch(widget.ticket?.tenantId ?? trip.tenantId);
+    _attachTenantStatusWatch(_activeTicket?.tenantId ?? trip.tenantId);
     if (_isAgencySuspended ||
         trip.status == TripStatus.completed ||
-        widget.ticket?.isCancelled == true) {
+        _activeTicket?.isCancelled == true) {
       _rtdbSubscription?.cancel();
       _rtdbSubscription = null;
       return;
@@ -248,7 +293,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
       fs.getStaffById(trip.driverId),
       trip.conductorId.isNotEmpty ? fs.getStaffById(trip.conductorId) : Future.value(null),
       fs.getRoute(trip.routeId),
-      fs.getTenant(widget.ticket?.tenantId ?? trip.tenantId),
+      fs.getTenant(_activeTicket?.tenantId ?? trip.tenantId),
       fs.getTicketRequestsForTicket(widget.ticketHash),
     ]);
 
@@ -332,7 +377,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
     }
     final phase = _trackingPhase;
     final predictions = _stopPredictions;
-    final dropName = widget.ticket?.dropPoint ?? '';
+    final dropName = _activeTicket?.dropPoint ?? '';
     final dropPred = predictions
             .where((p) => p.stop.nameGuj == dropName || p.stop.name == dropName)
             .firstOrNull ??
@@ -382,17 +427,19 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   void dispose() {
     _rtdbSubscription?.cancel();
     _tenantStatusSubscription?.cancel();
+    _ticketSubscription?.cancel();
+    _ticketRequestSubscription?.cancel();
     _markerAnimationController?.dispose();
     super.dispose();
   }
 
   Color get _primaryColor => widget.themeColor ?? Colors.indigo;
-  String get _seatNumber => widget.ticket?.seatNumber ?? '—';
+  String get _seatNumber => _activeTicket?.seatNumber ?? '—';
   String get _driverPhone => _driver?.phone ?? '';
   String get _conductorPhone => _conductor?.phone ?? '';
   String get _trackingUrl =>
-      widget.ticket?.trackingUrl.isNotEmpty == true
-          ? widget.ticket!.trackingUrl
+      _activeTicket?.trackingUrl.isNotEmpty == true
+          ? _activeTicket!.trackingUrl
           : AppConfig.trackingUrl(widget.ticketHash);
 
   bool get _isTesting => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -468,7 +515,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
 
   Future<void> _shareWhatsApp() async {
     final l10n = AppL10n.read(context);
-    final drop = widget.ticket?.dropPoint ?? l10n.destinationFallback;
+    final drop = _activeTicket?.dropPoint ?? l10n.destinationFallback;
     final (etaText, _) = _resolveEtaDisplay(l10n);
     final message = l10n.shareLiveWhatsAppMsg(drop, etaText, _trackingUrl);
     final encoded = Uri.encodeComponent(message);
@@ -1256,9 +1303,9 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                               ],
                             ),
                           ),
-                          if (widget.ticket?.dropPoint.isNotEmpty == true)
+                          if (_activeTicket?.dropPoint.isNotEmpty == true)
                             TranslatedText(
-                              widget.ticket!.dropPoint,
+                              _activeTicket!.dropPoint,
                               formatter: (tx) => l10n.toDropPointLine(tx, etaClockText),
                               style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
                               overflow: TextOverflow.ellipsis,
@@ -1336,7 +1383,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                             ? _bus!.busNumber
                             : '');
                     final hasTicketFare =
-                        widget.ticket != null && widget.ticket!.effectiveTotalFare > 0;
+                        _activeTicket != null && _activeTicket!.effectiveTotalFare > 0;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Wrap(
@@ -1353,22 +1400,22 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                           ),
                           if (hasTicketFare)
                             AppDesign.statusBadge(
-                              label: widget.ticket!.isFullyPaid
-                                  ? '${l10n.paidBadgeWord} ₹${widget.ticket!.paidAmount.toStringAsFixed(0)}'
+                              label: _activeTicket!.isFullyPaid
+                                  ? '${l10n.paidBadgeWord} ₹${_activeTicket!.paidAmount.toStringAsFixed(0)}'
                                   : l10n.paidVsDueSummary(
-                                      widget.ticket!.effectiveTotalFare,
-                                      widget.ticket!.paidAmount,
-                                      widget.ticket!.balanceDue,
+                                      _activeTicket!.effectiveTotalFare,
+                                      _activeTicket!.paidAmount,
+                                      _activeTicket!.balanceDue,
                                     ),
-                              color: widget.ticket!.isFullyPaid
+                              color: _activeTicket!.isFullyPaid
                                   ? AppDesign.emerald
                                   : Colors.deepOrange.shade700,
                             ),
-                          if (widget.ticket != null && widget.ticket!.discountAmount > 0)
+                          if (_activeTicket != null && _activeTicket!.discountAmount > 0)
                             AppDesign.statusBadge(
                               label: l10n.discountBadgeText(
-                                widget.ticket!.discountAmount,
-                                widget.ticket!.discountLabel,
+                                _activeTicket!.discountAmount,
+                                _activeTicket!.discountLabel,
                               ),
                               color: AppDesign.emerald,
                             ),
@@ -1377,7 +1424,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     );
                   },
                 ),
-                if (widget.ticket?.isCancelled == true) ...[
+                if (_activeTicket?.isCancelled == true) ...[
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(bottom: 12),
@@ -1403,10 +1450,10 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                         const SizedBox(height: 3),
                         Text(
                           l10n.ticketCancelledBannerDesc(
-                            widget.ticket!.cancellationFee,
-                            widget.ticket!.refundAmount,
-                            widget.ticket!.refundStatus == RefundStatus.refunded
-                                ? l10n.refundPaidChip(widget.ticket!.refundMethod)
+                            _activeTicket!.cancellationFee,
+                            _activeTicket!.refundAmount,
+                            _activeTicket!.refundStatus == RefundStatus.refunded
+                                ? l10n.refundPaidChip(_activeTicket!.refundMethod)
                                 : l10n.refundPendingChip,
                           ),
                           style: TextStyle(
@@ -1499,8 +1546,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     ),
                   ],
                 ),
-                if (widget.ticket != null &&
-                    !widget.ticket!.isCancelled &&
+                if (_activeTicket != null &&
+                    !_activeTicket!.isCancelled &&
                     (_tenant?.cancellationPolicy.allowPassengerRequests ?? true)) ...[
                   const SizedBox(height: 10),
                   SizedBox(
@@ -1567,7 +1614,7 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
   }
 
   Future<void> _showModifyOrCancelSheet() async {
-    final ticket = widget.ticket;
+    final ticket = _activeTicket;
     if (ticket == null) return;
     final policy =
         _tenant?.cancellationPolicy ?? const CancellationPolicy();

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:bus_service/core/config/app_config.dart';
@@ -52,11 +55,19 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   int _memoSectionIndex = 0; // 0: Active, 1: Cancelled & Refunds, 2: Passenger Requests
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+  StreamSubscription<List<Ticket>>? _ticketsSub;
+  StreamSubscription<List<TicketModificationRequest>>? _requestsSub;
+  String? _watchedTripId;
+  String? _watchedTenantId;
+
+  bool get _isTesting =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {
     super.initState();
     _syncDefaultTrip();
+    _attachLiveStreams();
     _loadTickets();
   }
 
@@ -69,14 +80,51 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
         _selectedTripId == null || !widget.trips.any((t) => t.id == _selectedTripId);
     if (requestedTripChanged || selectedMissing || widget.trips.length != oldWidget.trips.length) {
       _syncDefaultTrip();
+      _attachLiveStreams();
       _loadTickets();
+    } else if (widget.tenantId != oldWidget.tenantId) {
+      _attachLiveStreams();
     }
   }
 
   @override
   void dispose() {
+    _ticketsSub?.cancel();
+    _requestsSub?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _attachLiveStreams() {
+    if (_isTesting) return;
+    final tripId = _selectedTripId;
+    if (_watchedTenantId != widget.tenantId && widget.tenantId.isNotEmpty) {
+      _watchedTenantId = widget.tenantId;
+      _requestsSub?.cancel();
+      _requestsSub = FirestoreService.instance
+          .watchTicketRequestsForTenant(widget.tenantId)
+          .listen((reqs) {
+        if (!mounted) return;
+        setState(() {
+          _requests = reqs;
+        });
+      }, onError: (_) {});
+    }
+    if (tripId != _watchedTripId) {
+      _watchedTripId = tripId;
+      _ticketsSub?.cancel();
+      if (tripId != null && tripId.isNotEmpty) {
+        _ticketsSub = FirestoreService.instance
+            .watchTripTickets(tripId, tenantId: widget.tenantId)
+            .listen((tickets) {
+          if (!mounted) return;
+          setState(() {
+            _tickets = tickets;
+            _isLoading = false;
+          });
+        }, onError: (_) {});
+      }
+    }
   }
 
   void _syncDefaultTrip() {
@@ -100,6 +148,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   }
 
   Future<void> _loadTickets({bool forceRefresh = false}) async {
+    _attachLiveStreams();
     final tripId = _selectedTripId;
     if (tripId == null) {
       if (mounted) setState(() => _tickets = []);

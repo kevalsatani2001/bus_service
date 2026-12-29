@@ -1311,7 +1311,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc, Timestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, Timestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import { getDatabase, ref, onValue, off, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
@@ -2001,6 +2001,8 @@
     let isFollowingBus = true;
     let activeRtdbRef = null;
     let activeRtdbUnsubscribe = null;
+    let ticketDocUnsub = null;
+    let ticketReqDocUnsub = null;
     let animFrameId = null;
 
     let currentTicket = null;
@@ -2765,6 +2767,14 @@
 
     // 8. Live RTDB Listener (Single Trip Only, Auto-Cleanup)
     function stopLiveListener() {
+      if (ticketDocUnsub) {
+        ticketDocUnsub();
+        ticketDocUnsub = null;
+      }
+      if (ticketReqDocUnsub) {
+        ticketReqDocUnsub();
+        ticketReqDocUnsub = null;
+      }
       if (activeRtdbUnsubscribe) {
         activeRtdbUnsubscribe();
         activeRtdbUnsubscribe = null;
@@ -2790,8 +2800,61 @@
       rtdbConnectionError = false;
     }
 
-    function attachLiveListener(tripId) {
+    function attachTicketDocListeners(ticketId) {
+      if (!ticketId) return;
+      if (ticketDocUnsub) {
+        ticketDocUnsub();
+        ticketDocUnsub = null;
+      }
+      if (ticketReqDocUnsub) {
+        ticketReqDocUnsub();
+        ticketReqDocUnsub = null;
+      }
+
+      ticketReqDocUnsub = onSnapshot(
+        doc(db, "ticketRequests", `REQ_${ticketId}`),
+        (snap) => {
+          const nextReq = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+          if (nextReq) {
+            _docMemCache.set(`yp_doc_ticketRequests_REQ_${ticketId}`, {
+              data: nextReq,
+              expiresAt: Date.now() + DYNAMIC_TTL_MS
+            });
+          } else {
+            _docMemCache.delete(`yp_doc_ticketRequests_REQ_${ticketId}`);
+          }
+          currentRequest = nextReq;
+          renderLoadedTicketMeta();
+        },
+        () => {}
+      );
+
+      ticketDocUnsub = onSnapshot(
+        doc(db, "tickets", ticketId),
+        (snap) => {
+          if (!snap.exists()) return;
+          const nextTicket = { id: snap.id, ...snap.data() };
+          _docMemCache.set(`yp_doc_tickets_${ticketId}`, {
+            data: nextTicket,
+            expiresAt: Date.now() + DYNAMIC_TTL_MS
+          });
+          const prevTripId = currentTicket?.tripId;
+          currentTicket = nextTicket;
+          el.seatText.textContent = nextTicket.seatNumber || "—";
+          renderLoadedTicketMeta();
+          if (prevTripId && nextTicket.tripId && prevTripId !== nextTicket.tripId) {
+            loadTicketTracking(ticketId);
+            return;
+          }
+          updateEtaAndTimeline();
+        },
+        () => {}
+      );
+    }
+
+    function attachLiveListener(tripId, ticketId) {
       stopLiveListener();
+      attachTicketDocListeners(ticketId);
       if (!tripId) return;
 
       // Completed trips & cancelled tickets do not emit new GPS fixes — skip RTDB socket.
@@ -3058,7 +3121,7 @@
         }
         drawRouteOnMap(currentRoute);
         updateEtaAndTimeline();
-        attachLiveListener(tripId);
+        attachLiveListener(tripId, currentTicket.id);
       } catch (err) {
         console.error("Tracking load error:", err);
         currentTicket = null;
