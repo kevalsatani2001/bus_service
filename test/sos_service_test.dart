@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
@@ -237,6 +238,74 @@ void main() {
       final unblocked = await fs.getTenant('T_BLOCK_1');
       expect(unblocked?.status, 'approved');
       expect(unblocked?.isActive, isTrue);
+    });
+
+    test('AuthLogoutRequested & unregisterPushOnLogout clear topics, alerts, and notices', () async {
+      const agencySession = AuthUserSession(
+        uid: 'agentLogout1',
+        name: 'Patel Travels',
+        phone: '9888888888',
+        role: UserRole.agent,
+        tenantId: 'T_LOGOUT',
+      );
+      const ownerSession = AuthUserSession(
+        uid: 'adminLogout1',
+        name: 'Owner',
+        phone: '9777777777',
+        role: UserRole.admin,
+        tenantId: '',
+      );
+
+      expect(
+        SosService.topicsForSession(agencySession),
+        ['bus_service_agency_T_LOGOUT', 'bus_service_notices_all'],
+      );
+      expect(
+        SosService.topicsForSession(ownerSession),
+        ['bus_service_owner_alerts'],
+      );
+
+      final trip = Trip(
+        id: 'TR_LOGOUT',
+        tenantId: 'T_LOGOUT',
+        busId: 'B1',
+        driverId: 'D1',
+        routeId: 'R1',
+        status: TripStatus.live,
+        startDateTime: DateTime(2026, 12, 29, 9, 0),
+      );
+      await SosService.instance.triggerSos(
+        trip: trip,
+        busNumber: 'GJ-05-LOG',
+        routeName: 'Surat - Rajkot',
+        driverName: 'Ravi',
+        driverPhone: '9000011111',
+        type: SosEmergencyType.breakdown,
+        calmPublicMessage: 'Delay 30m',
+      );
+      await NoticeService.instance.sendNotice(
+        session: ownerSession,
+        direction: NoticeDirection.ownerToAgency,
+        targetTenantId: 'T_LOGOUT',
+        agencyName: 'Patel Travels',
+        category: NoticeCategory.announcement,
+        title: 'Test Notice',
+        message: 'Check logout clear',
+      );
+
+      expect(SosService.instance.activeAlertsNotifier.value, isNotEmpty);
+      expect(NoticeService.instance.noticesNotifier.value, isNotEmpty);
+
+      final bloc = AuthBloc(initialSession: agencySession);
+      bloc.add(AuthLogoutRequested());
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      expect(bloc.state.isAuthenticated, isFalse);
+      expect(SosService.instance.activeAlertsNotifier.value, isEmpty);
+      expect(SosService.instance.activeTopicsForTest, isEmpty);
+      expect(NoticeService.instance.noticesNotifier.value, isEmpty);
+      expect(NoticeService.instance.unreadCountNotifier.value, 0);
+      await bloc.close();
     });
 
     testWidgets('PlatformNoticesPanel renders segmented Inbox & Compose cleanly on mobile', (tester) async {

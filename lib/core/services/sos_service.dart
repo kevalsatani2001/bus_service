@@ -5,7 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, ValueNotifier, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, ValueNotifier, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +31,7 @@ class SosService {
 
   static const String _nightWatchPrefsPrefix = 'yp_night_sos_watch_v1_';
   static const String _fcmSyncPrefsPrefix = 'yp_fcm_sync_v1_';
+  static const String _topicsPrefsKey = 'yp_fcm_topics_v1';
   static const Duration _fcmRefreshInterval = Duration(days: 7);
 
   final ValueNotifier<List<SosAlert>> activeAlertsNotifier =
@@ -46,8 +48,34 @@ class SosService {
   Timer? _alarmBeepTimer;
   String? _listeningKey;
   String? _watchedTenantId;
+  String? _activeFcmToken;
+  final Set<String> _subscribedTopics = {};
   final Set<String> _notifiedAlertIds = {};
   final List<SosAlert> _memoryAlerts = [];
+
+  @visibleForTesting
+  Set<String> get activeTopicsForTest => Set.unmodifiable(_subscribedTopics);
+
+  /// Isolated `bus_service_*` FCM topics for native mobile notifications (never collides with other apps).
+  static List<String> topicsForSession(AuthUserSession session) {
+    if (session.role == UserRole.admin || session.role == UserRole.subAdmin) {
+      return const ['bus_service_owner_alerts'];
+    }
+    if (session.role == UserRole.agent && session.tenantId.trim().isNotEmpty) {
+      final safeTenant = session.tenantId
+          .trim()
+          .replaceAll(RegExp(r'[^a-zA-Z0-9\-_.~%]'), '_');
+      return ['bus_service_agency_$safeTenant', 'bus_service_notices_all'];
+    }
+    return const [];
+  }
+
+  bool get _supportsFcmTopics =>
+      !kIsWeb &&
+      !_isTesting &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -158,11 +186,13 @@ class SosService {
       final token = await messaging.getToken();
       if (token == null || token.trim().length <= 10) return;
 
+      _activeFcmToken = token.trim();
       await _writeTokenIfChanged(
         session: session,
         targetScope: targetScope,
-        token: token.trim(),
+        token: _activeFcmToken!,
       );
+      await _syncFcmTopicsForSession(session);
 
       _tokenRefreshSub?.cancel();
       _tokenRefreshSub = messaging.onTokenRefresh.listen((newToken) {
@@ -242,6 +272,103 @@ class SosService {
         }),
       );
     } catch (_) {}
+  }
+
+  Future<void> _syncFcmTopicsForSession(AuthUserSession session) async {
+    final desired = topicsForSession(session).toSet();
+    final stale = _subscribedTopics.difference(desired).toList();
+    for (final topic in stale) {
+      if (_supportsFcmTopics) {
+        try {
+          await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+        } catch (_) {}
+      }
+      _subscribedTopics.remove(topic);
+    }
+    for (final topic in desired) {
+      if (_subscribedTopics.contains(topic)) continue;
+      if (_supportsFcmTopics) {
+        try {
+          await FirebaseMessaging.instance.subscribeToTopic(topic);
+        } catch (_) {}
+      }
+      _subscribedTopics.add(topic);
+    }
+    if (!_isTesting) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setStringList(_topicsPrefsKey, _subscribedTopics.toList());
+      } catch (_) {}
+    }
+  }
+
+  /// Completely unregisters push delivery on logout:
+  /// 1) Unsubscribes all FCM topics (Android/iOS/macOS)
+  /// 2) Deletes the Firestore `fcmTokens` doc while still authenticated
+  /// 3) Deletes the local FCM instance token and clears cached token prefs
+  /// 4) Stops all RTDB alert/suspension listeners & resets live alerts
+  Future<void> unregisterPushOnLogout(AuthUserSession? session) async {
+    stopListening();
+    _memoryAlerts.clear();
+    _notifiedAlertIds.clear();
+    nightWatchEnabledNotifier.value = false;
+    alarmMutedNotifier.value = false;
+
+    final topicsToClear = <String>{
+      ..._subscribedTopics,
+      if (session != null) ...topicsForSession(session),
+    };
+    if (!_isTesting) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        topicsToClear.addAll(prefs.getStringList(_topicsPrefsKey) ?? const []);
+        await prefs.remove(_topicsPrefsKey);
+      } catch (_) {}
+    }
+    for (final topic in topicsToClear) {
+      if (_supportsFcmTopics) {
+        try {
+          await FirebaseMessaging.instance.unsubscribeFromTopic(topic);
+        } catch (_) {}
+      }
+    }
+    _subscribedTopics.clear();
+
+    if (_isTesting) {
+      _activeFcmToken = null;
+      return;
+    }
+
+    String? tokenToRemove = _activeFcmToken;
+    _activeFcmToken = null;
+    if (session != null) {
+      final prefsKey = '$_fcmSyncPrefsPrefix${session.uid}';
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final cached = prefs.getString(prefsKey);
+        if (cached != null) {
+          final parsed = jsonDecode(cached) as Map<String, dynamic>;
+          tokenToRemove ??= parsed['token'] as String?;
+        }
+        await prefs.remove(prefsKey);
+      } catch (_) {}
+
+      if (tokenToRemove != null && tokenToRemove.trim().length > 10) {
+        try {
+          final docId = _tokenDocId(session.uid, tokenToRemove.trim());
+          await FirestoreService.database
+              .collection('fcmTokens')
+              .doc(docId)
+              .delete();
+        } catch (_) {}
+      }
+    }
+
+    if (_supportsFcm) {
+      try {
+        await FirebaseMessaging.instance.deleteToken();
+      } catch (_) {}
+    }
   }
 
   /// Starts lightweight RTDB SOS stream:

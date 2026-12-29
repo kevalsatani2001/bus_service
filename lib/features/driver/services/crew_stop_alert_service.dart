@@ -211,6 +211,12 @@ class CrewStopAlertService {
     }
   }
 
+  /// Clears active crew banner on logout without deleting persisted trip history.
+  void resetOnLogout() {
+    activeAlertNotifier.value = null;
+    _pendingLaunchAlert = null;
+  }
+
   Future<void> clearTripAlertHistory(String tripId) async {
     await _ensureLocalStateLoaded();
     _notifiedStopKeys.removeWhere((k) => k.contains(':$tripId:'));

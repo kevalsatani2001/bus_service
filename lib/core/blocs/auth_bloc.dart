@@ -4,6 +4,10 @@ import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/user_staff.dart';
 import 'package:bus_service/core/services/auth_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/notice_service.dart';
+import 'package:bus_service/core/services/sos_service.dart';
+import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
+import 'package:bus_service/features/live_tracking/services/driver_tracking_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
@@ -46,6 +50,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     });
 
     on<AuthLogoutRequested>((event, emit) async {
+      final previousSession = state.session;
+      // Delete FCM token doc + unsubscribe topics BEFORE signing out while auth UID is valid.
+      try {
+        await SosService.instance.unregisterPushOnLogout(previousSession);
+      } catch (_) {}
+      NoticeService.instance.stopListening();
+      CrewStopAlertService.instance.resetOnLogout();
+      try {
+        await DriverTrackingService.stopTracking();
+      } catch (_) {}
+
       final isTesting = !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
       if (!isTesting) {
         try {
