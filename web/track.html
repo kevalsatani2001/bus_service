@@ -41,6 +41,57 @@
       --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.10);
     }
 
+    html[data-theme="dark"] {
+      --bg: #070B14;
+      --surface: #0F172A;
+      --surface-muted: #1E293B;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --border: #26334D;
+      --success-bg: rgba(16, 185, 129, 0.16);
+      --warning-bg: rgba(245, 158, 11, 0.16);
+      --danger-bg: rgba(239, 68, 68, 0.18);
+      --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.36);
+      --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.48);
+    }
+
+    html[data-theme="dark"] #map {
+      background: #090D16;
+    }
+
+    html[data-theme="dark"] .map-fab {
+      background: rgba(15, 23, 42, 0.92);
+      color: #F8FAFC;
+      border-color: #334155;
+    }
+
+    html[data-theme="dark"] .info-card,
+    html[data-theme="dark"] .crew-tile,
+    html[data-theme="dark"] .action-btn,
+    html[data-theme="dark"] .search-form {
+      border-color: var(--border);
+    }
+
+    .theme-btn {
+      width: 30px;
+      height: 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+      transition: background 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
     * {
       box-sizing: border-box;
       margin: 0;
@@ -1044,6 +1095,7 @@
             </div>
           </div>
           <div class="brand-right">
+            <button type="button" class="theme-btn" id="themeToggleBtn" title="Toggle Dark / Light Map">🌙</button>
             <div class="lang-switch" role="group" aria-label="Language">
               <button type="button" class="lang-btn active" data-lang="en">EN</button>
               <button type="button" class="lang-btn" data-lang="gu">ગુ</button>
@@ -2038,6 +2090,7 @@
 
     // 4. App State
     let map = null;
+    let baseTileLayer = null;
     let routeLayer = null;
     let stopsLayer = null;
     let busMarker = null;
@@ -2561,7 +2614,58 @@
       return tr.hrAgo(Math.floor(mins / 60));
     }
 
-    // 6. Map Initialization & Rendering
+    // 6. Map Initialization & Rendering (Dark / Light Theme Adaptive)
+    const THEME_STORAGE_KEY = "yp_track_theme";
+    let currentTheme = (() => {
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === "dark" || saved === "light") return saved;
+      } catch (_) {}
+      return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    })();
+
+    function mapTileSpec(theme) {
+      if (theme === "dark") {
+        return {
+          url: "https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png",
+          attribution: "&copy; OpenStreetMap &copy; CARTO"
+        };
+      }
+      return {
+        url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        attribution: "&copy; OpenStreetMap"
+      };
+    }
+
+    function applyMapTheme(theme) {
+      currentTheme = theme === "dark" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", currentTheme);
+      const toggleBtn = document.getElementById("themeToggleBtn");
+      if (toggleBtn) {
+        toggleBtn.textContent = currentTheme === "dark" ? "☀️" : "🌙";
+      }
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, currentTheme);
+      } catch (_) {}
+      if (map) {
+        if (baseTileLayer) {
+          map.removeLayer(baseTileLayer);
+        }
+        const spec = mapTileSpec(currentTheme);
+        baseTileLayer = L.tileLayer(spec.url, {
+          maxZoom: 19,
+          attribution: spec.attribution
+        }).addTo(map);
+        baseTileLayer.bringToBack();
+      }
+    }
+
+    document.getElementById("themeToggleBtn")?.addEventListener("click", () => {
+      applyMapTheme(currentTheme === "dark" ? "light" : "dark");
+    });
+
     function initMap() {
       if (map) return;
       map = L.map("map", {
@@ -2569,10 +2673,7 @@
         attributionControl: true
       }).setView([21.205, 72.86], 11);
 
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap"
-      }).addTo(map);
+      applyMapTheme(currentTheme);
 
       routeLayer = L.layerGroup().addTo(map);
       stopsLayer = L.layerGroup().addTo(map);

@@ -6,6 +6,7 @@ import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/z_report_auto_save_service.dart';
+import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/features/seat_layout/widgets/sleeper_layout.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/z_report_pdf_builder.dart';
 
@@ -258,6 +259,41 @@ void main() {
         expect(l10n.exportCsvBtn, isNotEmpty);
         expect(l10n.navigateToPickupBtn, isNotEmpty);
       }
+    });
+
+    testWidgets('AppDesign.mapTileUrl switches between Light OSM and Dark CARTO tiles by theme',
+        (WidgetTester tester) async {
+      late String lightUrl;
+      late String darkUrl;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: Builder(
+            builder: (ctx) {
+              lightUrl = AppDesign.mapTileUrl(ctx);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(lightUrl, contains('openstreetmap.org'));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: ThemeMode.dark,
+          home: Builder(
+            builder: (ctx) {
+              darkUrl = AppDesign.mapTileUrl(ctx);
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(darkUrl, contains('cartocdn.com/dark_all'));
     });
   });
 }

@@ -594,8 +594,8 @@ class _LiveFleetTabState extends State<LiveFleetTab> {
             initialZoom: 8.2,
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            AppDesign.adaptiveMapTileLayer(
+              context,
               userAgentPackageName: 'com.busservice.app',
             ),
             if (routePts.length >= 2)

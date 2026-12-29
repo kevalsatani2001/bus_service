@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 /// Shared Ultra-Pro Obsidian Aurora & Pearl Transit SaaS design system.
 class AppDesign {
@@ -50,6 +51,22 @@ class AppDesign {
 
   static Color borderOf(BuildContext context) =>
       isDark(context) ? darkBorder : border;
+
+  static String mapTileUrl(BuildContext context) => isDark(context)
+      ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
+      : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  static TileLayer adaptiveMapTileLayer(
+    BuildContext context, {
+    String userAgentPackageName = 'com.smarttravel.saas',
+  }) {
+    final dark = isDark(context);
+    return TileLayer(
+      key: ValueKey('map_tiles_${dark ? 'dark' : 'light'}'),
+      urlTemplate: mapTileUrl(context),
+      userAgentPackageName: userAgentPackageName,
+    );
+  }
 
   /// Theme-matched default sleeper coach artwork path for cards & hero frames.
   static String coachArtworkPath(BuildContext context) => isDark(context)

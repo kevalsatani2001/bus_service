@@ -784,8 +784,8 @@ class _PassengerMapScreenState extends State<PassengerMapScreen> with TickerProv
                     },
                   ),
                   children: [
-                    TileLayer(
-                      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    AppDesign.adaptiveMapTileLayer(
+                      context,
                       userAgentPackageName: 'com.mytravels.app',
                     ),
                     PolylineLayer(

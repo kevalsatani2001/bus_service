@@ -1584,8 +1584,8 @@ class _RouteBuilderSheetState extends State<RouteBuilderSheet> {
           ),
           children: [
             if (kIsWeb || !Platform.environment.containsKey('FLUTTER_TEST'))
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              AppDesign.adaptiveMapTileLayer(
+                context,
                 userAgentPackageName: 'com.busservice.app',
               ),
             if (_polyline.length >= 2)
