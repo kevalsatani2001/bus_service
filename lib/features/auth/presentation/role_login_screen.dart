@@ -7,6 +7,7 @@ import 'package:bus_service/core/config/app_flavor.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/theme/app_design.dart';
+import 'package:bus_service/core/widgets/desktop_web_topbar.dart';
 import 'package:bus_service/core/widgets/language_switch_button.dart';
 import 'package:bus_service/core/widgets/theme_toggle_button.dart';
 import 'package:bus_service/core/widgets/premium_form_dialog.dart'
@@ -220,94 +221,32 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
       );
     }
 
-    final desktopSplitView = Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1020),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Clean minimalist utility bar separated from the architectural hero
-              Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final desktopSplitView = Column(
+      children: [
+        DesktopWebTopBar(
+          accentColor: widget.accentColor,
+          activeRoute: switch (widget.expectedRole) {
+            UserRole.driver || UserRole.conductor => '/driver/login',
+            UserRole.agent => '/agency/login',
+            UserRole.admin || UserRole.subAdmin => '/admin/login',
+          },
+        ),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1020),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!AppFlavorConfig.isSingleRole) ...[
-                          InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => context.go('/'),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 7),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.arrow_back_rounded,
-                                    size: 16,
-                                    color: AppDesign.inkOf(context),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    l10n.hubBackBtn,
-                                    style: TextStyle(
-                                      color: AppDesign.inkOf(context),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 18,
-                            margin: const EdgeInsets.symmetric(horizontal: 10),
-                            color: AppDesign.borderOf(context),
-                          ),
-                        ],
-                        AppDesign.brandLogoBadge(
-                          size: 28,
-                          radius: 8,
-                          accent: widget.accentColor,
-                        ),
-                        const SizedBox(width: 9),
-                        Text(
-                          'Yatra Pulse',
-                          style: TextStyle(
-                            color: AppDesign.inkOf(context),
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ThemeModeButton(onDarkSurface: isDark, compact: true),
-                        const SizedBox(width: 8),
-                        LanguageSwitchButton(
-                            onDarkSurface: isDark, compact: true),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              // Unified architectural split frame
-              FadeSlideEntrance(
-                offsetY: 12,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppDesign.surfaceOf(context),
-                    borderRadius: BorderRadius.circular(28),
+                    // Unified architectural split frame
+                    FadeSlideEntrance(
+                      offsetY: 12,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: AppDesign.surfaceOf(context),
+                          borderRadius: BorderRadius.circular(28),
                     border: Border.all(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.08)
@@ -488,6 +427,9 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           ),
         ),
       ),
+        ),
+        ),
+      ],
     );
 
     final mobileHeroHeader = ClipRRect(

@@ -69,25 +69,26 @@ class ThemeModeButton extends StatelessWidget {
           currentMode,
         ),
       ],
-      child: compact
-          ? Padding(
-              padding: const EdgeInsets.all(8),
-              child: Icon(icon, color: fg, size: 22),
-            )
-          : Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: onDarkSurface
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : fg.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: onDarkSurface
-                      ? Colors.white.withValues(alpha: 0.18)
-                      : fg.withValues(alpha: 0.15),
-                ),
-              ),
-              child: Row(
+      child: Container(
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 6.5)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: onDarkSurface
+              ? Colors.white.withValues(alpha: 0.14)
+              : (isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : const Color(0xFF0F172A).withValues(alpha: 0.05)),
+          borderRadius: BorderRadius.circular(compact ? 11 : 12),
+          border: Border.all(
+            color: onDarkSurface
+                ? Colors.white.withValues(alpha: 0.24)
+                : (isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+          ),
+        ),
+        child: compact
+            ? Icon(icon, color: fg, size: 17)
+            : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(icon, color: fg, size: 16),
@@ -102,7 +103,7 @@ class ThemeModeButton extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
+      ),
     );
   }
 
