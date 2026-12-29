@@ -24,6 +24,8 @@ class AppDesign {
   static const Color obsidian = Color(0xFF060B16);
   static const Color obsidianMid = Color(0xFF0E172A);
   static const Color obsidianLight = Color(0xFF18233C);
+  static const Color champagneGold = Color(0xFFD4AF37);
+  static const Color royalIndigo = Color(0xFF4F46E5);
   static const Color emerald = Color(0xFF10B981);
   static const Color amber = Color(0xFFF59E0B);
   static const Color coral = Color(0xFFEF4444);
@@ -172,18 +174,27 @@ class AppDesign {
         colors: [
           obsidian,
           obsidianMid,
-          Color.lerp(obsidianLight, accent, 0.16)!,
+          Color.lerp(obsidianLight, accent, 0.22)!,
         ],
-        stops: const [0.0, 0.55, 1.0],
+        stops: const [0.0, 0.54, 1.0],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
+      ),
+      border: Border.all(
+        color: Colors.white.withValues(alpha: 0.08),
+        width: 1.0,
       ),
       borderRadius: borderRadius ?? const BorderRadius.vertical(bottom: Radius.circular(36)),
       boxShadow: [
         BoxShadow(
-          color: obsidian.withValues(alpha: 0.24),
-          blurRadius: 28,
-          offset: const Offset(0, 12),
+          color: obsidian.withValues(alpha: 0.28),
+          blurRadius: 32,
+          offset: const Offset(0, 14),
+        ),
+        BoxShadow(
+          color: accent.withValues(alpha: 0.14),
+          blurRadius: 24,
+          offset: const Offset(0, 6),
         ),
       ],
     );
@@ -228,15 +239,20 @@ class AppDesign {
       borderRadius: BorderRadius.circular(radius),
       border: Border.all(
         color: borderColor ??
-            (dark ? Colors.white.withValues(alpha: 0.08) : border),
-        width: 1.0,
+            (dark ? Colors.white.withValues(alpha: 0.10) : const Color(0xFFDCE4F2)),
+        width: 1.05,
       ),
       boxShadow: [
         BoxShadow(
-          color: (shadowColor ?? Colors.black)
-              .withValues(alpha: dark ? 0.36 : 0.06),
-          blurRadius: dark ? 28 : 24,
-          offset: const Offset(0, 10),
+          color: (shadowColor ?? (dark ? Colors.black : ink))
+              .withValues(alpha: dark ? 0.42 : 0.06),
+          blurRadius: dark ? 30 : 26,
+          offset: const Offset(0, 12),
+        ),
+        BoxShadow(
+          color: Colors.black.withValues(alpha: dark ? 0.24 : 0.025),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
         ),
       ],
     );
@@ -465,12 +481,23 @@ class AppDesign {
         gradient: onPressed != null && !loading ? heroGradient(color) : null,
         color: onPressed == null || loading ? border : null,
         borderRadius: BorderRadius.circular(16),
+        border: onPressed != null && !loading
+            ? Border.all(
+                color: Colors.white.withValues(alpha: 0.22),
+                width: 1.0,
+              )
+            : null,
         boxShadow: onPressed != null && !loading
             ? [
                 BoxShadow(
-                  color: color.withValues(alpha: 0.28),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  color: color.withValues(alpha: 0.34),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
                 ),
               ]
             : null,

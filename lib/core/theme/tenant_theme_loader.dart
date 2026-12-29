@@ -1,9 +1,78 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 
 /// Loader class to dynamically generate Ultra-Pro Material 3 [ThemeData] properties
 /// for BOTH Light (Pearl Slate) and Dark (Obsidian Deep Space) modes.
 class TenantThemeLoader {
+  static const List<String> _indicFallbacks = [
+    'Noto Sans Gujarati',
+    'Noto Sans Devanagari',
+    'Plus Jakarta Sans',
+    'sans-serif',
+  ];
+
+  static bool get _isTesting =>
+      !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
+
+  static TextStyle? _polishStyle(
+    TextStyle? s, {
+    double? letterSpacing,
+    FontWeight? weight,
+    Color? color,
+  }) {
+    if (s == null) return null;
+    return s.copyWith(
+      color: color ?? s.color,
+      fontWeight: weight ?? s.fontWeight,
+      letterSpacing: letterSpacing ?? s.letterSpacing,
+      fontFamilyFallback: _indicFallbacks,
+    );
+  }
+
+  static TextTheme _buildLuxuryTextTheme(
+    Brightness brightness,
+    Color inkColor,
+    Color mutedInk,
+  ) {
+    final baseTheme = brightness == Brightness.dark
+        ? ThemeData(brightness: Brightness.dark).textTheme
+        : ThemeData(brightness: Brightness.light).textTheme;
+
+    late final TextTheme jakarta;
+    if (_isTesting) {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      jakarta = baseTheme.apply(
+        bodyColor: inkColor,
+        displayColor: inkColor,
+      );
+    } else {
+      jakarta = GoogleFonts.plusJakartaSansTextTheme(baseTheme).apply(
+        bodyColor: inkColor,
+        displayColor: inkColor,
+      );
+    }
+
+    return jakarta.copyWith(
+      displayLarge: _polishStyle(jakarta.displayLarge, letterSpacing: -1.1, weight: FontWeight.w900),
+      displayMedium: _polishStyle(jakarta.displayMedium, letterSpacing: -0.9, weight: FontWeight.w900),
+      displaySmall: _polishStyle(jakarta.displaySmall, letterSpacing: -0.7, weight: FontWeight.w800),
+      headlineLarge: _polishStyle(jakarta.headlineLarge, letterSpacing: -0.6, weight: FontWeight.w800),
+      headlineMedium: _polishStyle(jakarta.headlineMedium, letterSpacing: -0.5, weight: FontWeight.w800),
+      headlineSmall: _polishStyle(jakarta.headlineSmall, letterSpacing: -0.4, weight: FontWeight.w800),
+      titleLarge: _polishStyle(jakarta.titleLarge, letterSpacing: -0.35, weight: FontWeight.w800),
+      titleMedium: _polishStyle(jakarta.titleMedium, letterSpacing: -0.2, weight: FontWeight.w700),
+      titleSmall: _polishStyle(jakarta.titleSmall, letterSpacing: -0.1, weight: FontWeight.w700),
+      bodyLarge: _polishStyle(jakarta.bodyLarge, color: inkColor),
+      bodyMedium: _polishStyle(jakarta.bodyMedium, color: inkColor),
+      bodySmall: _polishStyle(jakarta.bodySmall, color: mutedInk),
+      labelLarge: _polishStyle(jakarta.labelLarge, weight: FontWeight.w700),
+      labelMedium: _polishStyle(jakarta.labelMedium, weight: FontWeight.w700),
+      labelSmall: _polishStyle(jakarta.labelSmall, color: mutedInk, weight: FontWeight.w600),
+    );
+  }
   /// Parses a hex color string (e.g. '#F44336' or '#2dd4bf') and returns a [Color] object.
   /// Defaults to `#4F46E5` / `#2dd4bf` if invalid.
   static Color hexToColor(String hexString) {
@@ -52,22 +121,30 @@ class TenantThemeLoader {
       onSurface: inkColor,
     );
 
+    final textTheme = _buildLuxuryTextTheme(brightness, inkColor, mutedInk);
+    final baseFontFamily =
+        _isTesting ? null : GoogleFonts.plusJakartaSans().fontFamily;
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
+      fontFamily: baseFontFamily,
       scaffoldBackgroundColor: bgCanvas,
       colorScheme: scheme,
-      appBarTheme: const AppBarTheme(
+      textTheme: textTheme,
+      appBarTheme: AppBarTheme(
         backgroundColor: AppDesign.obsidian,
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 2,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: baseFontFamily,
+          fontFamilyFallback: _indicFallbacks,
           color: Colors.white,
-          fontSize: 18,
+          fontSize: 17.5,
           fontWeight: FontWeight.w800,
-          letterSpacing: -0.3,
+          letterSpacing: -0.35,
         ),
       ),
       cardTheme: CardThemeData(

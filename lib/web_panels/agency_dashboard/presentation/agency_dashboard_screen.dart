@@ -579,47 +579,57 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 48, 20, 22),
+            padding: const EdgeInsets.fromLTRB(18, 36, 18, 16),
             decoration: AppDesign.obsidianHeroDecoration(
               accent: _primaryColor,
               borderRadius: BorderRadius.zero,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
                 AppDesign.brandLogoBadge(
-                  size: 48,
-                  radius: 14,
+                  size: 42,
+                  radius: 12,
                   accent: _primaryColor,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  _agencyTenant?.name ?? l10n.agencyPortalTitle,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19, letterSpacing: -0.3),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  l10n.bookingAndFleetMgmt,
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _agencyTenant?.name ?? l10n.agencyPortalTitle,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: -0.3),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.bookingAndFleetMgmt,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 11.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
               itemCount: navItems.length,
               itemBuilder: (context, index) {
                 final item = navItems[index];
                 return ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  dense: true,
+                  visualDensity: const VisualDensity(vertical: -1),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   selected: _activeTabIndex == index,
-                  selectedTileColor: _primaryColor.withOpacity(0.1),
+                  selectedTileColor: _primaryColor.withValues(alpha: 0.12),
                   selectedColor: _primaryColor,
-                  leading: Icon(item['icon'] as IconData),
-                  title: Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  leading: Icon(item['icon'] as IconData, size: 20),
+                  title: Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                   onTap: () {
                     setState(() => _activeTabIndex = index);
                     Navigator.of(context).pop();

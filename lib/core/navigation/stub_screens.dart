@@ -332,34 +332,41 @@ class PassengerHomeScreen extends StatelessWidget {
                                           const Text(
                                             'Yatra Pulse',
                                             style: TextStyle(
-                                              fontSize: 28,
-                                              fontWeight: FontWeight.w800,
+                                              fontSize: 30,
+                                              fontWeight: FontWeight.w900,
                                               color: Colors.white,
-                                              height: 1.1,
-                                              letterSpacing: -0.7,
+                                              height: 1.08,
+                                              letterSpacing: -0.9,
                                             ),
                                           ),
                                           const SizedBox(height: 6),
                                           Text(
                                             l10n.mobileHeroSubtitle,
-                                            style: const TextStyle(
-                                              color: Color(0xFF94A3B8),
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(alpha: 0.78),
                                               fontSize: 13.5,
-                                              height: 1.4,
+                                              height: 1.45,
                                             ),
                                           ),
                                           const SizedBox(height: 14),
                                           Container(
-                                            height: 118,
+                                            height: 142,
                                             width: double.infinity,
                                             decoration: BoxDecoration(
-                                              borderRadius: BorderRadius.circular(16),
+                                              borderRadius: BorderRadius.circular(20),
                                               border: Border.all(
-                                                color: Colors.white.withValues(alpha: 0.14),
+                                                color: Colors.white.withValues(alpha: 0.18),
                                               ),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: themeColor.withValues(alpha: 0.26),
+                                                  blurRadius: 24,
+                                                  offset: const Offset(0, 10),
+                                                ),
+                                              ],
                                             ),
                                             child: ClipRRect(
-                                              borderRadius: BorderRadius.circular(15),
+                                              borderRadius: BorderRadius.circular(19),
                                               child: Stack(
                                                 fit: StackFit.expand,
                                                 children: [
@@ -371,13 +378,79 @@ class PassengerHomeScreen extends StatelessWidget {
                                                   DecoratedBox(
                                                     decoration: BoxDecoration(
                                                       gradient: LinearGradient(
-                                                        begin: Alignment.centerLeft,
-                                                        end: Alignment.centerRight,
+                                                        begin: Alignment.bottomCenter,
+                                                        end: Alignment.topCenter,
+                                                        stops: const [0.0, 0.55, 1.0],
                                                         colors: [
-                                                          const Color(0xFF0A0F1E).withValues(alpha: 0.55),
+                                                          const Color(0xFF060A13).withValues(alpha: 0.90),
+                                                          const Color(0xFF060A13).withValues(alpha: 0.28),
                                                           Colors.transparent,
                                                         ],
                                                       ),
+                                                    ),
+                                                  ),
+                                                  Positioned(
+                                                    left: 14,
+                                                    right: 14,
+                                                    bottom: 12,
+                                                    child: Row(
+                                                      children: [
+                                                        AppDesign.liveDot(color: AppDesign.emerald, size: 6.5),
+                                                        const SizedBox(width: 8),
+                                                        Expanded(
+                                                          child: Column(
+                                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              Text(
+                                                                l10n.highwayExpressOs,
+                                                                style: const TextStyle(
+                                                                  color: Colors.white,
+                                                                  fontWeight: FontWeight.w800,
+                                                                  fontSize: 13.5,
+                                                                ),
+                                                                overflow: TextOverflow.ellipsis,
+                                                              ),
+                                                              Text(
+                                                                l10n.liveTelemetryReady,
+                                                                style: TextStyle(
+                                                                  color: Colors.white.withValues(alpha: 0.72),
+                                                                  fontSize: 10.5,
+                                                                  fontWeight: FontWeight.w600,
+                                                                ),
+                                                                overflow: TextOverflow.ellipsis,
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        InkWell(
+                                                          borderRadius: BorderRadius.circular(999),
+                                                          onTap: () => context.go('/passenger/scan'),
+                                                          child: Container(
+                                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                                                            decoration: BoxDecoration(
+                                                              gradient: AppDesign.heroGradient(themeColor),
+                                                              borderRadius: BorderRadius.circular(999),
+                                                              border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+                                                            ),
+                                                            child: Row(
+                                                              mainAxisSize: MainAxisSize.min,
+                                                              children: [
+                                                                const Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 14),
+                                                                const SizedBox(width: 5),
+                                                                Text(
+                                                                  l10n.navTrackQr,
+                                                                  style: const TextStyle(
+                                                                    color: Colors.white,
+                                                                    fontSize: 11.5,
+                                                                    fontWeight: FontWeight.w800,
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ],

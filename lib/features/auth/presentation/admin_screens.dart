@@ -1496,7 +1496,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     final isMobile = MediaQuery.of(context).size.width < 600;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      padding: EdgeInsets.fromLTRB(
+        isMobile ? 14 : 24,
+        isMobile ? 14 : 24,
+        isMobile ? 14 : 24,
+        isMobile ? 96 : 28,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1628,7 +1633,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return SizedBox(
       width: width,
       child: Container(
-        decoration: AppDesign.cardDecorationOf(context, radius: 20, shadowColor: color),
+        decoration: AppDesign.cardDecorationOf(
+          context,
+          radius: 22,
+          borderColor: color.withValues(alpha: 0.22),
+          shadowColor: color,
+        ),
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1636,14 +1646,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                AppDesign.iconBadge(icon: icon, color: color, size: 44, iconSize: 22),
-                AppDesign.statusBadge(label: AppL10n.of(context).liveBadge, color: color),
+                AppDesign.glowingIconBox(icon: icon, color: color, size: 44, iconSize: 21, radius: 14),
+                AppDesign.statusBadge(label: AppL10n.of(context).liveBadge, color: color, showDot: true),
               ],
             ),
             const SizedBox(height: 16),
             Text(
               value,
-              style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppDesign.inkOf(context), letterSpacing: -0.5),
+              style: TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.w900,
+                color: AppDesign.inkOf(context),
+                letterSpacing: -0.6,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 4),
