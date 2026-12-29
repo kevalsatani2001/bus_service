@@ -181,29 +181,40 @@ service cloud.firestore {
       allow read, write: if isSuperAdmin();
     }
 
-    // Passenger modification/cancellation requests (validated against real active agency ticket)
+    // Passenger modification/cancellation requests (validated against real active non-cancelled ticket)
     match /ticketRequests/{requestId} {
+      function isTicketEligibleForRequest(tenantId, ticketId) {
+        return ticketId is string
+          && tenantId is string
+          && exists(/databases/$(database)/documents/tickets/$(ticketId))
+          && get(/databases/$(database)/documents/tickets/$(ticketId)).data.tenantId == tenantId
+          && get(/databases/$(database)/documents/tickets/$(ticketId)).data.get('status', 'booked') != 'cancelled';
+      }
+
       allow get: if true;
       allow create: if request.resource.data.status == 'pending'
-        && request.resource.data.ticketId is string
-        && request.resource.data.tenantId is string
-        && isActiveAgency(request.resource.data.tenantId)
         && requestId == ('REQ_' + request.resource.data.ticketId)
-        && exists(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId))
-        && get(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId)).data.tenantId == request.resource.data.tenantId;
+        && isActiveAgency(request.resource.data.tenantId)
+        && isTicketEligibleForRequest(
+            request.resource.data.tenantId,
+            request.resource.data.ticketId
+          );
       allow list: if isAdmin()
         || (hasStaffProfile()
             && resource.data.tenantId == callerStaff().tenantId
             && isActiveAgency(callerStaff().tenantId));
       allow update: if isAdmin()
         || isAgentFor(resource.data.tenantId)
-        || (resource.data.status in ['pending', 'rejected']
+        || (resource.data.status in ['pending', 'rejected', 'approved']
             && request.resource.data.status == 'pending'
             && request.resource.data.ticketId == resource.data.ticketId
             && request.resource.data.tenantId == resource.data.tenantId
             && requestId == ('REQ_' + request.resource.data.ticketId)
             && isActiveAgency(request.resource.data.tenantId)
-            && exists(/databases/$(database)/documents/tickets/$(request.resource.data.ticketId)));
+            && isTicketEligibleForRequest(
+                request.resource.data.tenantId,
+                request.resource.data.ticketId
+              ));
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
 
