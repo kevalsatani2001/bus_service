@@ -446,5 +446,44 @@ void main() {
       expect(find.text('Deletable Card'), findsNothing);
       NoticeService.instance.stopListening();
     });
+
+    test('NoticeService.claimNotificationSlot deduplicates RTDB + FCM & sender notice', () async {
+      NoticeService.instance.clearLocalForTest();
+      expect(NoticeService.instance.claimNotificationSlot('N_DUP_1'), isTrue);
+      // Second arrival (e.g. RTDB after FCM or vice versa) must be suppressed
+      expect(NoticeService.instance.claimNotificationSlot('N_DUP_1'), isFalse);
+
+      // Sender's own sent notice is immediately claimed so it never self-notifies
+      const ownerSession = AuthUserSession(
+        uid: 'adminSender',
+        name: 'Owner',
+        phone: '9777777777',
+        role: UserRole.admin,
+        tenantId: '',
+      );
+      final sent = await NoticeService.instance.sendNotice(
+        session: ownerSession,
+        direction: NoticeDirection.ownerToAgency,
+        targetTenantId: 'T_1',
+        agencyName: 'Agency One',
+        category: NoticeCategory.announcement,
+        title: 'Self Notice',
+        message: 'Should not duplicate',
+      );
+      expect(NoticeService.instance.claimNotificationSlot(sent.id), isFalse);
+
+      // Foreground FCM routing for kind=notice_alert claims notice slot (not SOS alarm)
+      SosService.instance.handleForegroundFcmForTest(
+        {
+          'kind': 'notice_alert',
+          'noticeId': 'N_FCM_NOTICE_99',
+          'senderUid': 'agency_other',
+        },
+        title: 'Test Notice',
+        body: 'Test message',
+      );
+      expect(NoticeService.instance.claimNotificationSlot('N_FCM_NOTICE_99'), isFalse);
+      NoticeService.instance.stopListening();
+    });
   });
 }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:firebase_database/firebase_database.dart';
-import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
+import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb, visibleForTesting;
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
@@ -32,6 +32,48 @@ class NoticeService {
   DateTime? _lastFetchAt;
   final List<PlatformNotice> _localNotices = [];
   final Map<String, Set<String>> _hiddenIdsByUid = {};
+  final Set<String> _presentedNoticeIds = {};
+
+  /// Synchronous dedup slot so RTDB ping and FCM foreground push never double-notify.
+  @visibleForTesting
+  bool claimNotificationSlot(String noticeId) {
+    final cleanId = noticeId.trim();
+    if (cleanId.isEmpty) return false;
+    if (_presentedNoticeIds.contains(cleanId)) return false;
+    if (_presentedNoticeIds.length > 120) {
+      _presentedNoticeIds.remove(_presentedNoticeIds.first);
+    }
+    _presentedNoticeIds.add(cleanId);
+    return true;
+  }
+
+  /// Displays at most one translated OS notification for [noticeId], suppressing self-sent notices.
+  Future<void> presentNotificationOnce({
+    required String noticeId,
+    required String title,
+    required String body,
+    String senderUid = '',
+  }) async {
+    if (noticeId.trim().isEmpty || title.trim().isEmpty) return;
+    if (senderUid.isNotEmpty && senderUid == _listeningUid) return;
+    if (!claimNotificationSlot(noticeId)) return;
+
+    final txTitle = await AutoTranslateService.instance.translate(
+      title,
+      timeout: const Duration(milliseconds: 1500),
+    );
+    final txBody = body.trim().isEmpty
+        ? ''
+        : await AutoTranslateService.instance.translate(
+            body,
+            timeout: const Duration(milliseconds: 1500),
+          );
+    await CrewStopAlertService.instance.showNoticeLocalNotification(
+      noticeId: noticeId,
+      title: txTitle,
+      body: txBody,
+    );
+  }
 
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
@@ -85,6 +127,7 @@ class NoticeService {
       if (raw is! Map) return;
       final id = raw['latestId']?.toString() ?? '';
       final title = raw['title']?.toString() ?? '';
+      final senderUid = raw['senderUid']?.toString() ?? '';
       if (id.isEmpty) return;
 
       final isFirstAttach = _lastPingId == null;
@@ -92,24 +135,15 @@ class NoticeService {
         _lastPingId = id;
         _lastFetchAt = null; // invalidate cache on new remote notice
         if (!isFirstAttach && title.isNotEmpty) {
-          unawaited(() async {
-            final txTitle = await AutoTranslateService.instance.translate(
-              title,
-              timeout: const Duration(milliseconds: 1500),
-            );
-            final preview = raw['preview']?.toString() ?? '';
-            final txBody = preview.isEmpty
-                ? ''
-                : await AutoTranslateService.instance.translate(
-                    preview,
-                    timeout: const Duration(milliseconds: 1500),
-                  );
-            await CrewStopAlertService.instance.showNoticeLocalNotification(
+          final preview = raw['preview']?.toString() ?? '';
+          unawaited(
+            presentNotificationOnce(
               noticeId: id,
-              title: txTitle,
-              body: txBody,
-            );
-          }());
+              title: title,
+              body: preview,
+              senderUid: senderUid,
+            ),
+          );
         }
         unawaited(loadNoticesForSession(session, forceRefresh: true));
       }
@@ -142,6 +176,7 @@ class NoticeService {
     _listeningUid = null;
     _lastPingId = null;
     _lastFetchAt = null;
+    _presentedNoticeIds.clear();
     noticesNotifier.value = const [];
     unreadCountNotifier.value = 0;
   }
@@ -267,6 +302,7 @@ class NoticeService {
       createdAt: now,
     );
 
+    _presentedNoticeIds.add(notice.id);
     _localNotices.insert(0, notice);
     final nextList = [notice, ...noticesNotifier.value];
     noticesNotifier.value = List.unmodifiable(nextList);
@@ -290,6 +326,7 @@ class NoticeService {
           'preview': notice.message.length > 90
               ? notice.message.substring(0, 90)
               : notice.message,
+          'senderUid': session.uid,
           'updatedAt': now.toIso8601String(),
         });
       } catch (_) {}

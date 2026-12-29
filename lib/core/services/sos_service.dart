@@ -16,6 +16,7 @@ import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/auto_translate_service.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/notice_service.dart';
 import 'package:bus_service/features/driver/services/crew_stop_alert_service.dart';
 
 /// Top-level background FCM handler for Android/iOS when app is closed or backgrounded.
@@ -209,20 +210,58 @@ class SosService {
 
       _fcmForegroundSub?.cancel();
       _fcmForegroundSub = FirebaseMessaging.onMessage.listen((msg) {
-        final title = msg.notification?.title ?? AppL10n.current.sosAlarmHeader;
-        final body = msg.notification?.body ?? '';
-        final alertId = msg.data['alertId']?.toString() ?? 'fcm_${DateTime.now().millisecondsSinceEpoch}';
-        unawaited(
-          CrewStopAlertService.instance.showSosLocalNotification(
-            alertId: alertId,
-            title: title,
-            body: body,
-          ),
+        _handleForegroundMessageData(
+          msg.data,
+          title: msg.notification?.title,
+          body: msg.notification?.body,
         );
       });
     } catch (_) {
       // Never block auth or dashboard if browser blocks push permission or VAPID unavailable
     }
+  }
+
+  /// Exposes foreground FCM routing for unit tests.
+  @visibleForTesting
+  void handleForegroundFcmForTest(
+    Map<String, dynamic> data, {
+    String? title,
+    String? body,
+  }) =>
+      _handleForegroundMessageData(data, title: title, body: body);
+
+  void _handleForegroundMessageData(
+    Map<String, dynamic> data, {
+    String? title,
+    String? body,
+  }) {
+    final kind = data['kind']?.toString() ?? '';
+    if (kind == 'notice_alert') {
+      final noticeId = data['noticeId']?.toString() ??
+          'fcm_notice_${DateTime.now().millisecondsSinceEpoch}';
+      final senderUid = data['senderUid']?.toString() ?? '';
+      unawaited(
+        NoticeService.instance.presentNotificationOnce(
+          noticeId: noticeId,
+          title: (title ?? '').trim(),
+          body: (body ?? '').trim(),
+          senderUid: senderUid,
+        ),
+      );
+      return;
+    }
+
+    final alertId = data['alertId']?.toString() ??
+        'fcm_${DateTime.now().millisecondsSinceEpoch}';
+    if (_notifiedAlertIds.contains(alertId)) return;
+    _notifiedAlertIds.add(alertId);
+    unawaited(
+      CrewStopAlertService.instance.showSosLocalNotification(
+        alertId: alertId,
+        title: title ?? AppL10n.current.sosAlarmHeader,
+        body: body ?? '',
+      ),
+    );
   }
 
   Future<void> _writeTokenIfChanged({
@@ -232,24 +271,24 @@ class SosService {
     bool forceWrite = false,
   }) async {
     final prefsKey = '$_fcmSyncPrefsPrefix${session.uid}';
-    if (!forceWrite) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        final cached = prefs.getString(prefsKey);
-        if (cached != null) {
-          final parsed = jsonDecode(cached) as Map<String, dynamic>;
-          final lastToken = parsed['token'] as String?;
-          final lastScope = parsed['scope'] as String?;
-          final syncedAtMs = (parsed['ts'] as num?)?.toInt() ?? 0;
-          final age = DateTime.now().millisecondsSinceEpoch - syncedAtMs;
-          if (lastToken == token &&
-              lastScope == targetScope &&
-              age < _fcmRefreshInterval.inMilliseconds) {
-            return; // 0 Firestore writes!
-          }
+    String? previousToken;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cached = prefs.getString(prefsKey);
+      if (cached != null) {
+        final parsed = jsonDecode(cached) as Map<String, dynamic>;
+        previousToken = parsed['token'] as String?;
+        final lastScope = parsed['scope'] as String?;
+        final syncedAtMs = (parsed['ts'] as num?)?.toInt() ?? 0;
+        final age = DateTime.now().millisecondsSinceEpoch - syncedAtMs;
+        if (!forceWrite &&
+            previousToken == token &&
+            lastScope == targetScope &&
+            age < _fcmRefreshInterval.inMilliseconds) {
+          return; // 0 Firestore writes!
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
 
     try {
       final db = FirestoreService.database;
@@ -262,6 +301,17 @@ class SosService {
         'platform': _platformLabel(),
         'updatedAt': DateTime.now().toIso8601String(),
       }, SetOptions(merge: true));
+
+      if (previousToken != null &&
+          previousToken.isNotEmpty &&
+          previousToken != token) {
+        try {
+          await db
+              .collection('fcmTokens')
+              .doc(_tokenDocId(session.uid, previousToken))
+              .delete();
+        } catch (_) {}
+      }
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(

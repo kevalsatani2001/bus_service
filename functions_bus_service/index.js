@@ -73,9 +73,11 @@ exports.busServiceSosPushAlert = onDocumentCreated(
 
     const tokenDocs = [];
     const tokens = [];
+    const seenTokens = new Set();
     for (const doc of tokenSnap.docs) {
       const token = doc.get('token');
-      if (typeof token === 'string' && token.length > 10) {
+      if (typeof token === 'string' && token.length > 10 && !seenTokens.has(token)) {
+        seenTokens.add(token);
         tokens.push(token);
         tokenDocs.push(doc);
       }
@@ -182,6 +184,7 @@ exports.busServiceNoticePushAlert = onDocumentCreated(
     const title = String(notice.title || '').trim() || 'YatraPulse Notice';
     const message = String(notice.message || '').trim();
     const agencyName = String(notice.agencyName || '').trim();
+    const senderUid = String(notice.senderUid || '').trim();
 
     if (!direction || !tenantId) return;
 
@@ -205,9 +208,12 @@ exports.busServiceNoticePushAlert = onDocumentCreated(
 
     const tokens = [];
     const tokenDocs = [];
+    const seenTokens = new Set();
     for (const doc of tokenSnap.docs) {
+      if (senderUid && String(doc.get('uid') || '').trim() === senderUid) continue;
       const token = doc.get('token');
-      if (typeof token === 'string' && token.length > 10) {
+      if (typeof token === 'string' && token.length > 10 && !seenTokens.has(token)) {
+        seenTokens.add(token);
         tokens.push(token);
         tokenDocs.push(doc);
       }
@@ -237,11 +243,12 @@ exports.busServiceNoticePushAlert = onDocumentCreated(
           noticeId: snap.id,
           direction,
           tenantId,
+          senderUid,
         },
         android: {
           priority: 'high',
           notification: {
-            channelId: 'sos_emergency_alerts_v1',
+            channelId: 'platform_notices_v1',
             defaultSound: true,
           },
         },

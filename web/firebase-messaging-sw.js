@@ -16,15 +16,24 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const notif = payload.notification || {};
+  // When FCM payload already includes notification/webpush.notification,
+  // Chromium/Firebase Messaging displays it automatically; skipping prevents duplicates.
+  if (payload.notification) return;
+
   const data = payload.data || {};
-  const title = notif.title || 'Yatra Pulse SOS Emergency';
+  const isNotice = data.kind === 'notice_alert';
+  const title = data.title || (isNotice ? 'Yatra Pulse Notice' : 'Yatra Pulse SOS Emergency');
+  const tag = data.noticeId
+    ? `notice-${data.noticeId}`
+    : (data.alertId
+        ? `sos-${data.alertId}`
+        : (data.tripId ? `sos-${data.tripId}` : 'yatrapulse-alert'));
   const options = {
-    body: notif.body || 'Tap to view live bus SOS location.',
+    body: data.body || (isNotice ? 'New message in Yatra Pulse.' : 'Tap to view live bus SOS location.'),
     icon: '/icons/Icon-192.png',
     badge: '/favicon.png',
-    requireInteraction: true,
-    tag: data.tripId ? `sos-${data.tripId}` : 'yatrapulse-sos',
+    requireInteraction: !isNotice,
+    tag,
     data,
   };
   self.registration.showNotification(title, options);
@@ -32,7 +41,10 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = '/agency/dashboard';
+  const data = (event.notification && event.notification.data) || {};
+  const targetUrl = data.kind === 'notice_alert' && data.direction === 'agency_to_owner'
+    ? '/admin/dashboard'
+    : '/agency/dashboard';
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const client of list) {

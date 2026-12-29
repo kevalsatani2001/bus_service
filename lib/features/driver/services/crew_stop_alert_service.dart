@@ -128,6 +128,7 @@ class CrewStopAlertService {
   static const String _notifiedPrefsKey = 'yp_crew_notified_stops_v1';
   static const String _androidChannelId = 'crew_stop_alerts_v1';
   static const String _androidSosChannelId = 'sos_emergency_alerts_v1';
+  static const String _androidNoticesChannelId = 'platform_notices_v1';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -628,7 +629,7 @@ class CrewStopAlertService {
     try {
       final details = NotificationDetails(
         android: AndroidNotificationDetails(
-          _androidSosChannelId,
+          _androidNoticesChannelId,
           'Platform Notices & Support Alerts',
           channelDescription: 'Two-way announcements and issue alerts between App Owner and Agencies',
           importance: Importance.high,
