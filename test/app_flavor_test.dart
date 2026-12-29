@@ -22,6 +22,7 @@ void main() {
     expect(AppFlavor.fromString('all'), AppFlavor.all);
     expect(AppFlavor.fromString('PASSENGER'), AppFlavor.passenger);
     expect(AppFlavor.fromString(' driver '), AppFlavor.driver);
+    expect(AppFlavor.fromString('branch'), AppFlavor.branch);
     expect(AppFlavor.fromString('agency'), AppFlavor.agency);
     expect(AppFlavor.fromString('admin'), AppFlavor.admin);
     expect(AppFlavor.fromString('unknown'), AppFlavor.all);
@@ -41,6 +42,13 @@ void main() {
     expect(AppFlavorConfig.homeRoute, '/driver/login');
     expect(AppFlavorConfig.isRouteAllowed('/driver/home'), isTrue);
     expect(AppFlavorConfig.isRouteAllowed('/agency/dashboard'), isFalse);
+
+    AppFlavorConfig.setFlavor(AppFlavor.branch);
+    expect(AppFlavorConfig.homeRoute, '/branch/login');
+    expect(AppFlavorConfig.isRouteAllowed('/branch/login'), isTrue);
+    expect(AppFlavorConfig.isRouteAllowed('/branch/dashboard'), isTrue);
+    expect(AppFlavorConfig.isRouteAllowed('/agency/dashboard'), isFalse);
+    expect(AppFlavorConfig.isRouteAllowed('/admin/dashboard'), isFalse);
 
     AppFlavorConfig.setFlavor(AppFlavor.agency);
     expect(AppFlavorConfig.homeRoute, '/agency/login');

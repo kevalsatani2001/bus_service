@@ -3440,6 +3440,8 @@ class FirestoreService {
             phone: staff.phone,
             role: staff.role,
             tenantId: staff.tenantId,
+            branchName: staff.branchName ?? '',
+            branchCity: staff.branchCity ?? '',
           );
         }
       }

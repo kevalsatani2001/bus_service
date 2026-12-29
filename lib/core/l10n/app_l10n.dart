@@ -3803,6 +3803,120 @@ class AppL10n {
         'માન્ય https:// ઇમેજ URL નાખો અથવા ફોટો અપલોડ કરો.',
         'मान्य https:// इमेज URL दर्ज करें या फ़ोटो अपलोड करें।',
       );
+
+  // ── Multi-Branch / Peta Office System ──
+  String get branchOfficeRole =>
+      pick('Branch / Counter', 'પેટા ઓફિસ / બ્રાન્ચ', 'शाखा / काउंटर');
+  String get branchLoginTitle => pick(
+        'Branch / Sub-Office Login',
+        'પેટા ઓફિસ / બ્રાન્ચ લોગિન',
+        'शाखा / सब-ऑफिस लॉगिन',
+      );
+  String get branchLoginSubtitle => pick(
+        'Sub-office counter — book seats, WhatsApp QR pass & track trips',
+        'પેટા ઓફિસ કાઉન્ટર — સીટ બુક કરો, WhatsApp QR પાસ અને લાઇવ ટ્રેકિંગ',
+        'सब-ऑफिस काउंटर — सीट बुक करें, WhatsApp QR पास व लाइव ट्रैकिंग',
+      );
+  String get branchWorkspaceUpper => pick(
+        'BRANCH COUNTER WORKSPACE',
+        'પેટા ઓફિસ કાઉન્ટર',
+        'शाखा काउंटर कार्यक्षेत्र',
+      );
+  String get branchCounterTitle => pick(
+        'Branch / Peta Office',
+        'પેટા ઓફિસ / બ્રાન્ચ કાઉન્ટર',
+        'शाखा / सब-ऑफिस काउंटर',
+      );
+  String get branchCounterSubtitle => pick(
+        'Counter seat booking, QR pass & live tracking',
+        'સીટ બુકિંગ, WhatsApp પાસ અને લાઇવ બસ ટ્રેકિંગ',
+        'सीट बुकिंग, QR पास व लाइव बस ट्रैकिंग',
+      );
+  String get branchBadge => pick('BRANCH', 'બ્રાન્ચ', 'शाखा');
+  String get navBranch => pick('Branch', 'બ્રાન્ચ', 'शाखा');
+  String get mainOfficeLabel =>
+      pick('Main Office', 'મેઇન ઓફિસ', 'मुख्य कार्यालय');
+  String get branchesTab =>
+      pick('Branches', 'પેટા ઓફિસો', 'शाखाएं');
+  String get agencyBranchesManagement => pick(
+        'Branches & Peta Offices',
+        'પેટા ઓફિસો (બ્રાન્ચ લોગિન)',
+        'शाखा और सब-ऑफिस प्रबंधन',
+      );
+  String get addNewBranchBtn =>
+      pick('Add Peta Office', 'પેટા ઓફિસ ઉમેરો', 'शाखा जोड़ें');
+  String get newBranchTitle => pick(
+        'Add New Peta Office (Branch)',
+        'નવી પેટા ઓફિસ (બ્રાન્ચ) ઉમેરો',
+        'नई शाखा (सब-ऑफिस) जोड़ें',
+      );
+  String get editBranchTitle => pick(
+        'Edit Peta Office',
+        'પેટા ઓફિસ વિગત સુધારો',
+        'शाखा विवरण संपादित करें',
+      );
+  String get newBranchSubtitle => pick(
+        'Create a counter login for your sub-office — auto-tags every ticket booked there.',
+        'પેટા ઓફિસ માટે અલગ લોગિન બનાવો — અહીંથી બુક થતી દરેક ટિકિટ પર ઓફિસનું નામ ઓટો-ટેગ થશે.',
+        'सब-ऑफिस के लिए अलग लॉगिन बनाएं — यहाँ से बुक हर टिकट पर शाखा स्वतः टैग होगी।',
+      );
+  String get newBranchBadge =>
+      pick('NEW BRANCH', 'નવી બ્રાન્ચ', 'नई शाखा');
+  String get editBranchBadge =>
+      pick('EDIT BRANCH', 'સુધારો', 'संपादित');
+  String get saveBranchBtn =>
+      pick('Save Peta Office', 'પેટા ઓફિસ સેવ કરો', 'शाखा सेव करें');
+  String get branchOfficeNameReq => pick(
+        'Branch / Office Name (e.g. Varachha Office) *',
+        'પેટા ઓફિસનું નામ (દા.ત. વરાછા ઓફિસ) *',
+        'शाखा / ऑफिस का नाम (जैसे वराछा ऑफिस) *',
+      );
+  String get branchCityReq => pick(
+        'City / Area (e.g. Surat) *',
+        'શહેર / વિસ્તાર (દા.ત. સુરત) *',
+        'शहर / क्षेत्र (जैसे सूरत) *',
+      );
+  String get branchManagerNameOpt => pick(
+        'Counter Manager / Contact Name (Optional)',
+        'કાઉન્ટર સંચાલકનું નામ (વૈકલ્પિક)',
+        'काउंटर प्रबंधक का नाम (वैकल्पिक)',
+      );
+  String get noBranchesAddedAgency => pick(
+        'No sub-offices (Peta Offices) added yet. Add a branch counter so each office can book seats under its own login.',
+        'હજુ કોઈ પેટા ઓફિસ (બ્રાન્ચ લોગિન) ઉમેરી નથી. દરેક ઓફિસ પોતાના લોગિનથી ટિકિટ બુક કરી શકે તે માટે અહીંથી ઉમેરો.',
+        'अभी कोई सब-ऑफिस (शाखा लॉगिन) नहीं जोड़ा गया है। प्रत्येक कार्यालय अपने लॉगिन से सीट बुक कर सके इसके लिए जोड़ें।',
+      );
+  String get searchBranchesHint => pick(
+        'Search office name, city, manager or phone...',
+        'ઓફિસ નામ, શહેર, સંચાલક કે ફોન શોધો...',
+        'ऑफिस नाम, शहर, प्रबंधक या फ़ोन खोजें...',
+      );
+  String get allOfficesChip =>
+      pick('All Offices', 'બધી ઓફિસો', 'सभी ऑफिस');
+  String get myOfficeOnlyChip =>
+      pick('My Branch Only', 'ફક્ત મારી ઓફિસ', 'केवल मेरी शाखा');
+  String get branchOfficeUpper =>
+      pick('BRANCH', 'પેટા ઓફિસ', 'शाखा');
+  String autoTaggedBranchBadge(String office) => pick(
+        'Auto-tagged Office: $office',
+        'ઓટો-ટેગ ઓફિસ: $office',
+        'ऑटो-टैग ऑफिस: $office',
+      );
+  String get branchCollectionBreakdownTitle => pick(
+        'Branch / Peta Office Collection',
+        'ઓફિસ મુજબ કલેક્શન (પેટા ઓફિસ)',
+        'शाखा अनुसार कलेक्शन',
+      );
+  String branchRestrictedBadge(String office) => pick(
+        'Branch Counter • $office',
+        'પેટા ઓફિસ • $office',
+        'शाखा काउंटर • $office',
+      );
+  String deleteBranchTitle(String office) => pick(
+        'Remove $office?',
+        '$office હટાવવી છે?',
+        '$office हटाएं?',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

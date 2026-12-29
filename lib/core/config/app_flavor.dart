@@ -3,6 +3,7 @@ enum AppFlavor {
   all,
   passenger,
   driver,
+  branch,
   agency,
   admin;
 
@@ -40,6 +41,7 @@ class AppFlavorConfig {
         AppFlavor.all => 'Yatra Pulse — Live Transit OS',
         AppFlavor.passenger => 'Yatra Pulse — Live Bus Tracking',
         AppFlavor.driver => 'Yatra Crew — Driver & Conductor',
+        AppFlavor.branch => 'Yatra Branch — Counter & Booking OS',
         AppFlavor.agency => 'Yatra Agency — Booking & Fleet OS',
         AppFlavor.admin => 'Yatra Admin — Platform Control',
       };
@@ -48,6 +50,7 @@ class AppFlavorConfig {
         AppFlavor.all => '/',
         AppFlavor.passenger => '/passenger/scan',
         AppFlavor.driver => '/driver/login',
+        AppFlavor.branch => '/branch/login',
         AppFlavor.agency => '/agency/login',
         AppFlavor.admin => '/admin/login',
       };
@@ -60,10 +63,14 @@ class AppFlavorConfig {
         return path.startsWith('/passenger') || path.startsWith('/track');
       case AppFlavor.driver:
         return path.startsWith('/driver');
+      case AppFlavor.branch:
+        return path.startsWith('/branch');
       case AppFlavor.agency:
-        return path.startsWith('/agency');
+        return path.startsWith('/agency') || path.startsWith('/branch');
       case AppFlavor.admin:
-        return path.startsWith('/admin') || path.startsWith('/agency');
+        return path.startsWith('/admin') ||
+            path.startsWith('/agency') ||
+            path.startsWith('/branch');
     }
   }
 }

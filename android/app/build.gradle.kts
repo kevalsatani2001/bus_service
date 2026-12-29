@@ -59,6 +59,10 @@ android {
             dimension = "role"
             resValue("string", "app_name", "Yatra Crew")
         }
+        create("branch") {
+            dimension = "role"
+            resValue("string", "app_name", "Yatra Branch")
+        }
         create("agency") {
             dimension = "role"
             resValue("string", "app_name", "Yatra Agency")

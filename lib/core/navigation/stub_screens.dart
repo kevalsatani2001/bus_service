@@ -118,6 +118,12 @@ class PassengerHomeScreen extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 8),
                                         _heroNavPill(
+                                          label: l10n.navBranch,
+                                          icon: Icons.apartment_rounded,
+                                          onTap: () => context.go('/branch/login'),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        _heroNavPill(
                                           label: l10n.navAgency,
                                           icon: Icons.storefront_outlined,
                                           onTap: () => context.go('/agency/login'),
@@ -604,6 +610,16 @@ class PassengerHomeScreen extends StatelessWidget {
                                       tag: l10n.crewBadge,
                                       isFirst: true,
                                       onTap: () => context.go('/driver/login'),
+                                    ),
+                                    Divider(height: 1, indent: 74, color: AppDesign.borderOf(context)),
+                                    _portalRow(
+                                      context,
+                                      icon: Icons.apartment_rounded,
+                                      previewAsset: 'assets/images/branch_office_hero.jpg',
+                                      title: l10n.branchCounterTitle,
+                                      subtitle: l10n.branchCounterSubtitle,
+                                      tag: l10n.branchBadge,
+                                      onTap: () => context.go('/branch/login'),
                                     ),
                                     Divider(height: 1, indent: 74, color: AppDesign.borderOf(context)),
                                     _portalRow(

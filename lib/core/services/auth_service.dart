@@ -72,6 +72,8 @@ class AuthService {
             phone: staff.phone,
             role: staff.role,
             tenantId: staff.tenantId,
+            branchName: staff.branchName ?? '',
+            branchCity: staff.branchCity ?? '',
           );
         } else {
           throw AuthException(AppL10n.current.staffProfileNotFound);
@@ -136,6 +138,8 @@ class AuthService {
         phone: staff.phone,
         role: staff.role,
         tenantId: staff.tenantId,
+        branchName: staff.branchName ?? '',
+        branchCity: staff.branchCity ?? '',
       );
       FirestoreService.instance.setSessionTenantId(session.tenantId);
       return session;

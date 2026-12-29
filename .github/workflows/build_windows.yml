@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       flavor:
-        description: 'App flavor to build (all, passenger, driver, agency, admin)'
+        description: 'App flavor to build (all, passenger, driver, branch, agency, admin)'
         required: true
         default: 'all'
         type: choice
@@ -12,6 +12,7 @@ on:
           - all
           - passenger
           - driver
+          - branch
           - agency
           - admin
 

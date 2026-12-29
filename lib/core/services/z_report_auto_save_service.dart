@@ -229,7 +229,7 @@ class ZReportAutoSaveService {
     final tripMap = {for (final tr in trips) tr.id: tr};
     final buf = StringBuffer();
     buf.writeln(
-      'Ticket ID,Trip ID,Booked At,Passenger,Phone,Seats,Boarding,Drop,Payment Mode,Total Fare,Paid Amount,Balance Due,Discount,GST,Agent,Commission,Status',
+      'Ticket ID,Trip ID,Booked At,Passenger,Phone,Seats,Boarding,Drop,Payment Mode,Total Fare,Paid Amount,Balance Due,Discount,GST,Branch / Office,Agent,Commission,Status',
     );
     for (final t in tickets) {
       buf.writeln([
@@ -247,6 +247,7 @@ class ZReportAutoSaveService {
         t.balanceDue.toStringAsFixed(0),
         t.discountAmount.toStringAsFixed(0),
         t.gstAmount.toStringAsFixed(0),
+        _csvCell(t.branchName),
         _csvCell(t.bookingAgentName),
         t.agentCommission.toStringAsFixed(0),
         _csvCell(t.isCancelled ? 'CANCELLED' : (t.isFullyPaid ? 'PAID' : 'DUE')),

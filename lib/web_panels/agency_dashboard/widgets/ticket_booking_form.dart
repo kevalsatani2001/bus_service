@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/widgets/premium_form_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'dart:io' show Platform;
 import 'package:url_launcher/url_launcher.dart';
 import 'printer.dart';
+import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
+import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
 import 'package:bus_service/core/services/route_discovery_service.dart';
@@ -67,6 +70,14 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   bool _activeTripsOnly = false;
   bool _loadingTrips = true;
   bool _isSubmitting = false;
+
+  AuthUserSession? _currentSession() {
+    try {
+      return context.read<AuthBloc>().state.session;
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -567,7 +578,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           : (totalFare > 0 && rawDeposit > totalFare ? totalFare : rawDeposit);
       final balanceDue =
           (totalFare - paidAmount) < 0 ? 0.0 : (totalFare - paidAmount);
-      final agentName = _agentNameController.text.trim();
+      final session = _currentSession();
+      final isBranchUser = session?.role == UserRole.branch;
+      final autoBranchId = session?.uid ?? '';
+      final autoBranchName = isBranchUser
+          ? session!.effectiveBranchName
+          : (session?.role == UserRole.agent ? l10n.mainOfficeLabel : '');
+      final typedAgent = _agentNameController.text.trim();
+      final agentName = typedAgent.isNotEmpty
+          ? typedAgent
+          : (isBranchUser ? session!.effectiveBranchName : '');
       final agentComm =
           (double.tryParse(_commissionController.text.trim()) ?? 0.0)
               .clamp(0.0, totalFare > 0 ? totalFare : double.infinity);
@@ -596,6 +616,8 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
         seatDrops: seatDropOverrides,
         paymentMode: bookedPaymentMode,
         bookingAgentName: agentName,
+        branchId: autoBranchId,
+        branchName: autoBranchName,
         agentCommission: agentComm,
         gstAmount: pricing.gstAmount,
         modificationHistory: [
@@ -661,6 +683,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           discountLabel: pricing.discountLabel,
           paymentMode: bookedPaymentMode,
           gstAmount: pricing.gstAmount,
+          branchName: autoBranchName,
         );
       }
     } catch (e) {
@@ -695,6 +718,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     String discountLabel = '',
     String paymentMode = 'cash',
     double gstAmount = 0.0,
+    String branchName = '',
   }) {
     final l10n = context.l10n;
     final basePrintData = TicketPrintData(
@@ -719,6 +743,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
       discountLabel: discountLabel,
       paymentMode: paymentMode,
       gstAmount: gstAmount,
+      branchName: branchName,
     );
 
     final waController = TextEditingController(
@@ -753,6 +778,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
               discountLabel: basePrintData.discountLabel,
               paymentMode: basePrintData.paymentMode,
               gstAmount: basePrintData.gstAmount,
+              branchName: basePrintData.branchName,
             );
 
             return Dialog(
@@ -2033,6 +2059,55 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                       ],
                     ),
                     const SizedBox(height: 10),
+                    Builder(
+                      builder: (context) {
+                        final cur = _currentSession();
+                        final tagLabel = cur?.role == UserRole.branch
+                            ? cur!.effectiveBranchName
+                            : (cur?.role == UserRole.agent
+                                ? l10n.mainOfficeLabel
+                                : '');
+                        if (tagLabel.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _primaryColor.withValues(alpha: 0.10),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _primaryColor.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.apartment_rounded,
+                                  size: 14,
+                                  color: _primaryColor,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    l10n.autoTaggedBranchBadge(tagLabel),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: _primaryColor,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                     Row(
                       children: [
                         Expanded(

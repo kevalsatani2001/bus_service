@@ -36,6 +36,8 @@ class Ticket {
   final List<String> pickedSeats;
   final String paymentMode; // 'cash' | 'upi' | 'card' | 'credit'
   final String bookingAgentName;
+  final String branchId;
+  final String branchName;
   final double agentCommission;
   final double gstAmount;
 
@@ -71,9 +73,14 @@ class Ticket {
     this.pickedSeats = const [],
     this.paymentMode = 'cash',
     this.bookingAgentName = '',
+    this.branchId = '',
+    this.branchName = '',
     this.agentCommission = 0.0,
     this.gstAmount = 0.0,
   });
+
+  String get effectiveBranchLabel =>
+      branchName.trim().isNotEmpty ? branchName.trim() : bookingAgentName.trim();
 
   bool get isCancelled => status == TicketStatus.cancelled;
   bool get isActive => status == TicketStatus.booked;
@@ -215,6 +222,8 @@ class Ticket {
     List<String>? pickedSeats,
     String? paymentMode,
     String? bookingAgentName,
+    String? branchId,
+    String? branchName,
     double? agentCommission,
     double? gstAmount,
   }) {
@@ -250,6 +259,8 @@ class Ticket {
       pickedSeats: pickedSeats ?? this.pickedSeats,
       paymentMode: paymentMode ?? this.paymentMode,
       bookingAgentName: bookingAgentName ?? this.bookingAgentName,
+      branchId: branchId ?? this.branchId,
+      branchName: branchName ?? this.branchName,
       agentCommission: agentCommission ?? this.agentCommission,
       gstAmount: gstAmount ?? this.gstAmount,
     );
@@ -315,6 +326,8 @@ class Ticket {
       pickedSeats: parsedPickedSeats,
       paymentMode: json['paymentMode'] as String? ?? 'cash',
       bookingAgentName: json['bookingAgentName'] as String? ?? '',
+      branchId: json['branchId'] as String? ?? '',
+      branchName: json['branchName'] as String? ?? '',
       agentCommission: (json['agentCommission'] as num?)?.toDouble() ?? 0.0,
       gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0.0,
     );
@@ -358,6 +371,8 @@ class Ticket {
       if (pickedSeats.isNotEmpty) 'pickedSeats': pickedSeats,
       if (paymentMode != 'cash') 'paymentMode': paymentMode,
       if (bookingAgentName.isNotEmpty) 'bookingAgentName': bookingAgentName,
+      if (branchId.isNotEmpty) 'branchId': branchId,
+      if (branchName.isNotEmpty) 'branchName': branchName,
       if (agentCommission > 0) 'agentCommission': agentCommission,
       if (gstAmount > 0) 'gstAmount': gstAmount,
     };
@@ -415,6 +430,8 @@ class Ticket {
         _stringListEquals(other.pickedSeats, pickedSeats) &&
         other.paymentMode == paymentMode &&
         other.bookingAgentName == bookingAgentName &&
+        other.branchId == branchId &&
+        other.branchName == branchName &&
         other.agentCommission == agentCommission &&
         other.gstAmount == gstAmount;
   }

@@ -7,6 +7,8 @@ class AuthUserSession {
   final String phone;
   final UserRole role;
   final String tenantId;
+  final String branchName;
+  final String branchCity;
 
   const AuthUserSession({
     required this.uid,
@@ -14,5 +16,10 @@ class AuthUserSession {
     required this.phone,
     required this.role,
     required this.tenantId,
+    this.branchName = '',
+    this.branchCity = '',
   });
+
+  String get effectiveBranchName =>
+      branchName.trim().isNotEmpty ? branchName.trim() : name;
 }

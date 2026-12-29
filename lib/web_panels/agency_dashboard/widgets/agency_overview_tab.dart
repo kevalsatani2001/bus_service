@@ -372,6 +372,15 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                 offsetY: 14,
                 child: _buildFinancialOpsCard(context, filtered),
               ),
+              if (filtered.any((t) => t.effectiveBranchLabel.isNotEmpty) ||
+                  widget.staff.any((s) => s.role == UserRole.branch)) ...[
+                const SizedBox(height: 16),
+                FadeSlideEntrance(
+                  delay: const Duration(milliseconds: 270),
+                  offsetY: 14,
+                  child: _buildBranchBreakdownCard(context, filtered),
+                ),
+              ],
               const SizedBox(height: 20),
             ],
           ),
@@ -2052,6 +2061,121 @@ class _AgencyOverviewTabState extends State<AgencyOverviewTab> {
                 ),
               ),
             ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBranchBreakdownCard(BuildContext context, List<Ticket> tickets) {
+    final l10n = AppL10n.of(context);
+    final Map<String, ({int tickets, int seats, double revenue, double due})> byBranch = {};
+
+    for (final s in widget.staff.where((u) => u.role == UserRole.branch)) {
+      final key = (s.branchName ?? '').trim().isNotEmpty
+          ? s.branchName!.trim()
+          : s.name.trim();
+      if (key.isNotEmpty) {
+        byBranch.putIfAbsent(key, () => (tickets: 0, seats: 0, revenue: 0, due: 0));
+      }
+    }
+
+    for (final t in tickets) {
+      final label = t.effectiveBranchLabel.isNotEmpty
+          ? t.effectiveBranchLabel
+          : l10n.mainOfficeLabel;
+      final prev = byBranch[label] ?? (tickets: 0, seats: 0, revenue: 0, due: 0);
+      byBranch[label] = (
+        tickets: prev.tickets + 1,
+        seats: prev.seats + _seatsInTicket(t),
+        revenue: prev.revenue + _incomeForTicket(t),
+        due: prev.due + t.balanceDue,
+      );
+    }
+
+    final entries = byBranch.entries.toList()
+      ..sort((a, b) => b.value.revenue.compareTo(a.value.revenue));
+
+    return Container(
+      decoration: AppDesign.cardDecorationOf(context, radius: 22),
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppDesign.iconBadge(
+                icon: Icons.apartment_rounded,
+                color: const Color(0xFF0EA5E9),
+                size: 36,
+                iconSize: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  l10n.branchCollectionBreakdownTitle,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                    color: AppDesign.inkOf(context),
+                  ),
+                ),
+              ),
+              AppDesign.statusBadge(
+                label: '${entries.length}',
+                color: const Color(0xFF0EA5E9),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: entries.map((e) {
+              final stats = e.value;
+              return Container(
+                width: 220,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppDesign.surfaceSubtleOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppDesign.borderOf(context)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      e.key,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        color: AppDesign.inkOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _formatInr(stats.revenue.round()),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 17,
+                        color: AppDesign.emerald,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${stats.tickets} tickets • ${stats.seats} seats${stats.due > 0 ? " • Due ₹${stats.due.toStringAsFixed(0)}" : ""}',
+                      style: TextStyle(
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w600,
+                        color: AppDesign.inkMutedOf(context),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
         ],
       ),
     );

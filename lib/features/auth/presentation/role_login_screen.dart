@@ -106,12 +106,14 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
     final isDesktopSplit = screenW >= 940;
     final eyebrow = switch (widget.expectedRole) {
       UserRole.driver || UserRole.conductor => l10n.crewOperationsUpper,
+      UserRole.branch => l10n.branchWorkspaceUpper,
       UserRole.agent => l10n.agencyWorkspaceUpper,
       UserRole.admin || UserRole.subAdmin => l10n.platformOwnerUpper,
     };
     final showcaseAsset = switch (widget.expectedRole) {
       UserRole.driver || UserRole.conductor =>
         'assets/images/driver_crew_hero.jpg',
+      UserRole.branch => 'assets/images/branch_office_hero.jpg',
       UserRole.agent => 'assets/images/agency_portal_hero.jpg',
       UserRole.admin || UserRole.subAdmin => 'assets/images/route_map_preview.jpg',
     };
@@ -120,6 +122,11 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           (Icons.radar_rounded, l10n.trackingActiveTitle),
           (Icons.qr_code_scanner_rounded, l10n.verifyBoardingTicketScan),
           (Icons.list_alt_rounded, l10n.digitalPassengerChart),
+        ],
+      UserRole.branch => [
+          (Icons.airline_seat_flat_rounded, l10n.featureSeatStudioTitle),
+          (Icons.qr_code_2_rounded, l10n.tagWhatsappQr),
+          (Icons.radar_rounded, l10n.featureLiveRadarTitle),
         ],
       UserRole.agent => [
           (Icons.airline_seat_flat_rounded, l10n.featureSeatStudioTitle),
@@ -227,6 +234,7 @@ class _RoleLoginScreenState extends State<RoleLoginScreen> {
           accentColor: widget.accentColor,
           activeRoute: switch (widget.expectedRole) {
             UserRole.driver || UserRole.conductor => '/driver/login',
+            UserRole.branch => '/branch/login',
             UserRole.agent => '/agency/login',
             UserRole.admin || UserRole.subAdmin => '/admin/login',
           },

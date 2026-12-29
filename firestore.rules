@@ -44,6 +44,13 @@ service cloud.firestore {
         && isActiveAgency(tenantId);
     }
 
+    function isBranchFor(tenantId) {
+      return hasStaffProfile()
+        && callerStaff().role == 'branch'
+        && callerStaff().tenantId == tenantId
+        && isActiveAgency(tenantId);
+    }
+
     function isCrewFor(tenantId) {
       return hasStaffProfile()
         && callerStaff().role in ['driver', 'conductor']
@@ -62,11 +69,17 @@ service cloud.firestore {
         || (hasStaffProfile()
             && resource.data.tenantId == callerStaff().tenantId
             && isActiveAgency(callerStaff().tenantId));
-      allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
+      allow create: if isAdmin()
+        || isAgentFor(request.resource.data.tenantId)
+        || (isBranchFor(request.resource.data.tenantId)
+            && request.resource.data.branchId == request.auth.uid);
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
       allow update: if isAdmin()
         || (isAgentFor(resource.data.tenantId)
             && request.resource.data.tenantId == resource.data.tenantId)
+        || (isBranchFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId
+            && request.resource.data.get('branchId', '') == resource.data.get('branchId', ''))
         || (isCrewFor(resource.data.tenantId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isScanned', 'pickedSeats']));
     }
@@ -138,9 +151,9 @@ service cloud.firestore {
     }
 
     // Staff profiles: zero public signup; never store plaintext PINs.
-    // - App Owner (admin): creates/deletes subAdmins, agents, drivers, conductors
-    // - Sub-Admin (subAdmin): creates/deletes agents, drivers, conductors
-    // - Agency (agent): creates/edits/deletes drivers & conductors for own tenant only
+    // - App Owner (admin): creates/deletes subAdmins, agents, branches, drivers, conductors
+    // - Sub-Admin (subAdmin): creates/deletes agents, branches, drivers, conductors
+    // - Agency (agent): creates/edits/deletes drivers, conductors & sub-office branches for own tenant only
     match /staff/{staffId} {
       allow get: if isSignedIn()
         && (request.auth.uid == staffId
@@ -152,28 +165,28 @@ service cloud.firestore {
             && isActiveAgency(callerStaff().tenantId));
       allow create: if !('pin' in request.resource.data)
         && ((isSuperAdmin()
-                && request.resource.data.role in ['subAdmin', 'agent', 'driver', 'conductor'])
+                && request.resource.data.role in ['subAdmin', 'agent', 'branch', 'driver', 'conductor'])
             || (isAdmin()
-                && request.resource.data.role in ['agent', 'driver', 'conductor'])
+                && request.resource.data.role in ['agent', 'branch', 'driver', 'conductor'])
             || (isAgentFor(request.resource.data.tenantId)
-                && request.resource.data.role in ['driver', 'conductor']));
+                && request.resource.data.role in ['driver', 'conductor', 'branch']));
       allow update: if !('pin' in request.resource.data)
         && ((isSuperAdmin() && resource.data.role != 'admin')
             || (isAdmin()
-                && resource.data.role in ['agent', 'driver', 'conductor']
-                && request.resource.data.role in ['agent', 'driver', 'conductor'])
+                && resource.data.role in ['agent', 'branch', 'driver', 'conductor']
+                && request.resource.data.role in ['agent', 'branch', 'driver', 'conductor'])
             || (isAgentFor(resource.data.tenantId)
                 && request.resource.data.tenantId == resource.data.tenantId
-                && resource.data.role in ['driver', 'conductor']
-                && request.resource.data.role in ['driver', 'conductor'])
+                && resource.data.role in ['driver', 'conductor', 'branch']
+                && request.resource.data.role in ['driver', 'conductor', 'branch'])
             || (isSignedIn()
                 && request.auth.uid == staffId
                 && !request.resource.data.diff(resource.data).affectedKeys()
                     .hasAny(['role', 'tenantId', 'status'])));
       allow delete: if (isSuperAdmin() && resource.data.role != 'admin')
-        || (isAdmin() && resource.data.role in ['agent', 'driver', 'conductor'])
+        || (isAdmin() && resource.data.role in ['agent', 'branch', 'driver', 'conductor'])
         || (isAgentFor(resource.data.tenantId)
-            && resource.data.role in ['driver', 'conductor']);
+            && resource.data.role in ['driver', 'conductor', 'branch']);
     }
 
     // Legacy ticket ID counter (admin-only; client uses contention-free Base32 IDs)
@@ -208,6 +221,7 @@ service cloud.firestore {
             && isActiveAgency(callerStaff().tenantId));
       allow update: if isAdmin()
         || isAgentFor(resource.data.tenantId)
+        || isBranchFor(resource.data.tenantId)
         || (resource.data.status in ['pending', 'rejected', 'approved']
             && resource.data.get('requestsLocked', false) != true
             && request.resource.data.status == 'pending'

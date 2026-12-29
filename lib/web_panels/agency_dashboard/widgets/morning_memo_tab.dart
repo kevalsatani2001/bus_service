@@ -27,6 +27,8 @@ class MorningMemoTab extends StatefulWidget {
   final String? initialTripId;
   final CancellationPolicy policy;
   final VoidCallback? onBookingsChanged;
+  final bool isBranchMode;
+  final String? activeBranchId;
 
   const MorningMemoTab({
     super.key,
@@ -40,6 +42,8 @@ class MorningMemoTab extends StatefulWidget {
     this.initialTripId,
     this.policy = const CancellationPolicy(),
     this.onBookingsChanged,
+    this.isBranchMode = false,
+    this.activeBranchId,
   });
 
   @override
@@ -56,6 +60,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   int _memoSectionIndex = 0; // 0: Active, 1: Cancelled & Refunds, 2: Passenger Requests
   String _paymentFilter = 'all'; // 'all' | 'paid' | 'due'
   String? _stopFilter; // null = 'All Stops'
+  String _branchFilter = 'all'; // 'all' | 'mine' | <branchName>
   String _refundFilter = 'all'; // 'all' | 'pending' | 'refunded'
   String _requestFilter = 'all'; // 'all' | 'pending' | 'approved' | 'rejected' | 'locked'
   final TextEditingController _searchCtrl = TextEditingController();
@@ -71,6 +76,9 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
   @override
   void initState() {
     super.initState();
+    if (widget.isBranchMode && (widget.activeBranchId?.isNotEmpty ?? false)) {
+      _branchFilter = 'mine';
+    }
     _syncDefaultTrip();
     _attachLiveStreams();
     _loadTickets();
@@ -232,6 +240,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
       paidAmount: ticket.paidAmount,
       discountAmount: ticket.discountAmount,
       discountLabel: ticket.discountLabel,
+      branchName: ticket.effectiveBranchLabel,
     );
   }
 
@@ -641,6 +650,12 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
           t.dropPoint.trim() != _stopFilter) {
         return false;
       }
+      if (_branchFilter == 'mine' &&
+          (widget.activeBranchId?.isNotEmpty ?? false)) {
+        if (t.branchId != widget.activeBranchId) return false;
+      } else if (_branchFilter != 'all' && _branchFilter != 'mine') {
+        if (t.effectiveBranchLabel != _branchFilter) return false;
+      }
       if (q.isEmpty) return true;
       return t.passengerName.toLowerCase().contains(q) ||
           t.passengerPhone.toLowerCase().contains(q) ||
@@ -648,6 +663,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
           t.id.toLowerCase().contains(q) ||
           t.boardingPoint.toLowerCase().contains(q) ||
           t.dropPoint.toLowerCase().contains(q) ||
+          t.branchName.toLowerCase().contains(q) ||
           t.bookingAgentName.toLowerCase().contains(q) ||
           t.paymentMode.toLowerCase().contains(q);
     }).toList();
@@ -1084,6 +1100,18 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
     if (_stopFilter != null && !boardingStopSet.contains(_stopFilter)) {
       _stopFilter = null;
     }
+    final branchNameSet = {
+      ...activeTickets
+          .map((t) => t.effectiveBranchLabel)
+          .where((b) => b.isNotEmpty),
+      ...widget.staff
+          .where((s) => s.role == UserRole.branch)
+          .map((s) => (s.branchName ?? '').trim().isNotEmpty
+              ? s.branchName!.trim()
+              : s.name.trim())
+          .where((b) => b.isNotEmpty),
+    }.toList()
+      ..sort();
 
     final occupiedSeats = activeTickets.fold<int>(
       0,
@@ -1274,7 +1302,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
                               ),
                             ),
-                          if (activeTrip != null)
+                          if (activeTrip != null && !widget.isBranchMode)
                             OutlinedButton.icon(
                               onPressed: () => _openExpensesSheet(activeTrip),
                               style: OutlinedButton.styleFrom(
@@ -1294,7 +1322,7 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                               ),
                             ),
-                          if (activeTrip != null)
+                          if (activeTrip != null && !widget.isBranchMode)
                             OutlinedButton.icon(
                               onPressed: () =>
                                   _openParcelsSheet(activeTrip, matchedRoute),
@@ -1611,13 +1639,47 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                             context,
                             label: l10n.filterAll,
                             count: activeTickets.length,
-                            selected: _paymentFilter == 'all' && _stopFilter == null,
+                            selected: _paymentFilter == 'all' &&
+                                _stopFilter == null &&
+                                _branchFilter == 'all',
                             accent: widget.primaryColor,
                             onTap: () => setState(() {
                               _paymentFilter = 'all';
                               _stopFilter = null;
+                              _branchFilter = 'all';
                             }),
                           ),
+                          if (widget.isBranchMode &&
+                              (widget.activeBranchId?.isNotEmpty ?? false)) ...[
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: l10n.myOfficeOnlyChip,
+                              count: activeTickets
+                                  .where((t) => t.branchId == widget.activeBranchId)
+                                  .length,
+                              selected: _branchFilter == 'mine',
+                              accent: const Color(0xFF0EA5E9),
+                              icon: Icons.apartment_rounded,
+                              onTap: () => setState(() => _branchFilter =
+                                  _branchFilter == 'mine' ? 'all' : 'mine'),
+                            ),
+                          ],
+                          for (final br in branchNameSet) ...[
+                            const SizedBox(width: 6),
+                            AppDesign.filterChipPill(
+                              context,
+                              label: br,
+                              count: activeTickets
+                                  .where((t) => t.effectiveBranchLabel == br)
+                                  .length,
+                              selected: _branchFilter == br,
+                              accent: const Color(0xFF0EA5E9),
+                              icon: Icons.apartment_rounded,
+                              onTap: () => setState(() => _branchFilter =
+                                  _branchFilter == br ? 'all' : br),
+                            ),
+                          ],
                           const SizedBox(width: 6),
                           AppDesign.filterChipPill(
                             context,
@@ -2201,6 +2263,36 @@ class _MorningMemoTabState extends State<MorningMemoTab> {
                           ? AppDesign.emerald
                           : Colors.deepOrange.shade700,
                     ),
+                  ),
+                ),
+              if (ticket.effectiveBranchLabel.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFF0EA5E9).withValues(alpha: 0.30),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.apartment_rounded,
+                        size: 12,
+                        color: Color(0xFF0284C7),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        ticket.effectiveBranchLabel,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0284C7),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],

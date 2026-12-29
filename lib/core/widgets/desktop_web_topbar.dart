@@ -28,7 +28,7 @@ class DesktopWebTopBar extends StatelessWidget {
     final isDark = AppDesign.isDark(context);
     final adaptive = AppDesign.adaptiveAccent(context, accentColor);
     final width = MediaQuery.sizeOf(context).width;
-    final showPortalRail = !AppFlavorConfig.isSingleRole && width >= 980;
+    final showPortalRail = !AppFlavorConfig.isSingleRole && width >= 1060;
     final canGoHome = !AppFlavorConfig.isSingleRole && showBackButton;
 
     final navTargets = <({String route, String label, IconData icon})>[
@@ -42,6 +42,11 @@ class DesktopWebTopBar extends StatelessWidget {
         route: '/driver/login',
         label: l10n.navDriver,
         icon: Icons.directions_bus_outlined,
+      ),
+      (
+        route: '/branch/login',
+        label: l10n.navBranch,
+        icon: Icons.apartment_rounded,
       ),
       (
         route: '/agency/login',
@@ -153,62 +158,67 @@ class DesktopWebTopBar extends StatelessWidget {
 
           // Center: Enterprise Portal Switcher Rail (Multi-role Web/Desktop)
           if (showPortalRail)
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: AppDesign.surfaceSubtleOf(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppDesign.borderOf(context)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: navTargets.map((item) {
-                  final active = activeRoute == item.route;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: active ? null : () => navigateTo(item.route),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: active
-                              ? AppDesign.heroGradient(accentColor)
-                              : null,
+            Flexible(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppDesign.surfaceSubtleOf(context),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppDesign.borderOf(context)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: navTargets.map((item) {
+                      final active = activeRoute == item.route;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: InkWell(
                           borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              item.icon,
-                              size: 15,
-                              color: active
-                                  ? Colors.white
-                                  : AppDesign.inkMutedOf(context),
+                          onTap: active ? null : () => navigateTo(item.route),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              item.label,
-                              style: TextStyle(
-                                fontSize: 12.2,
-                                fontWeight:
-                                    active ? FontWeight.w800 : FontWeight.w600,
-                                color: active
-                                    ? Colors.white
-                                    : AppDesign.inkOf(context),
-                              ),
+                            decoration: BoxDecoration(
+                              gradient: active
+                                  ? AppDesign.heroGradient(accentColor)
+                                  : null,
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                          ],
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  item.icon,
+                                  size: 15,
+                                  color: active
+                                      ? Colors.white
+                                      : AppDesign.inkMutedOf(context),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  item.label,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight:
+                                        active ? FontWeight.w800 : FontWeight.w600,
+                                    color: active
+                                        ? Colors.white
+                                        : AppDesign.inkOf(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                }).toList(),
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
             ),
 

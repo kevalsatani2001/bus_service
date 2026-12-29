@@ -37,6 +37,7 @@ class TicketPdfBuilder {
           : rawBus,
     );
     final safeRoute = _pdfSafe(data.routeName);
+    final safeBranch = _pdfSafe(data.branchName);
     final safeBoarding = _pdfSafe(data.boardingPoint);
     final safeDrop = _pdfSafe(data.dropPoint);
     final safeDepTime = _pdfSafe(data.departureTimeLabel);
@@ -82,7 +83,9 @@ class TicketPdfBuilder {
                           ),
                           pw.SizedBox(height: 3),
                           pw.Text(
-                            'E-BOARDING PASS & MORNING TRIP MEMO',
+                            safeBranch.isNotEmpty
+                                ? 'E-BOARDING PASS • $safeBranch'
+                                : 'E-BOARDING PASS & MORNING TRIP MEMO',
                             style: const pw.TextStyle(
                               color: PdfColor.fromInt(0xFF94A3B8),
                               fontSize: 8,

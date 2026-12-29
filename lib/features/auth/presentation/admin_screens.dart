@@ -48,7 +48,25 @@ class AgencyLoginScreen extends StatelessWidget {
       accentColor: Colors.teal,
       expectedRole: UserRole.agent,
       successRoute: '/agency/dashboard',
-      alsoAllowRoles: const [UserRole.admin, UserRole.subAdmin],
+      alsoAllowRoles: const [UserRole.branch, UserRole.admin, UserRole.subAdmin],
+    );
+  }
+}
+
+class BranchLoginScreen extends StatelessWidget {
+  const BranchLoginScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppL10n.of(context);
+    return RoleLoginScreen(
+      title: l10n.branchLoginTitle,
+      subtitle: l10n.branchLoginSubtitle,
+      icon: Icons.apartment_rounded,
+      accentColor: const Color(0xFF0EA5E9),
+      expectedRole: UserRole.branch,
+      successRoute: '/branch/dashboard',
+      alsoAllowRoles: const [UserRole.agent, UserRole.admin, UserRole.subAdmin],
     );
   }
 }

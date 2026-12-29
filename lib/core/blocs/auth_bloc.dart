@@ -109,6 +109,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       UserRole.admin => l10n.admin,
       UserRole.subAdmin => l10n.subAdminRole,
       UserRole.agent => l10n.agency,
+      UserRole.branch => l10n.branchOfficeRole,
       UserRole.driver => l10n.driverRole,
       UserRole.conductor => l10n.conductorRole,
     };

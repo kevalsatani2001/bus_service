@@ -57,6 +57,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   bool _crewLicenseAlertOnly = false;
   final _crewSearchCtrl = TextEditingController();
 
+  String _branchSearchQuery = '';
+  String? _branchCityFilter;
+  final _branchSearchCtrl = TextEditingController();
+
   String _busSearchQuery = '';
   String _busFilterMode = 'all'; // 'all', 'sleeper', 'seater', 'expiring'
   final _busSearchCtrl = TextEditingController();
@@ -103,6 +107,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   bool get _isTesting =>
       !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
+  AuthUserSession? get _session {
+    try {
+      return context.read<AuthBloc>().state.session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get _isBranchMode => _session?.role == UserRole.branch;
+
   String get _tenantId {
     try {
       final fromAuth = context.read<AuthBloc>().state.tenantId;
@@ -118,28 +132,52 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     return widget.themeColor ?? Colors.indigo;
   }
 
-  List<Map<String, dynamic>> _navItems(AppL10n l10n) => [
-        {'title': l10n.navOverviewStats, 'icon': Icons.analytics_outlined},
-        {'title': l10n.navLiveGpsFleet, 'icon': Icons.radar_rounded},
-        {'title': l10n.navBuses, 'icon': Icons.directions_bus_outlined},
-        {'title': l10n.navRoutes, 'icon': Icons.alt_route_outlined},
-        {'title': l10n.navTrips, 'icon': Icons.route_outlined},
-        {'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
+  List<Map<String, dynamic>> _navItems(AppL10n l10n) {
+    if (_isBranchMode) {
+      return [
+        {'id': 5, 'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
         {
+          'id': 6,
           'title': _pendingRequestsCount > 0
               ? '${l10n.navTripMemoBookings} ($_pendingRequestsCount)'
               : l10n.navTripMemoBookings,
           'icon': Icons.fact_check_outlined,
         },
-        {'title': l10n.driversTab, 'icon': Icons.people_outline},
-        {'title': l10n.noticesTabLabel, 'icon': Icons.campaign_outlined},
-        {'title': l10n.navAgencyProfile, 'icon': Icons.settings_outlined},
+        {'id': 1, 'title': l10n.navLiveGpsFleet, 'icon': Icons.radar_rounded},
       ];
+    }
+    return [
+      {'id': 0, 'title': l10n.navOverviewStats, 'icon': Icons.analytics_outlined},
+      {'id': 1, 'title': l10n.navLiveGpsFleet, 'icon': Icons.radar_rounded},
+      {'id': 2, 'title': l10n.navBuses, 'icon': Icons.directions_bus_outlined},
+      {'id': 3, 'title': l10n.navRoutes, 'icon': Icons.alt_route_outlined},
+      {'id': 4, 'title': l10n.navTrips, 'icon': Icons.route_outlined},
+      {'id': 5, 'title': l10n.navBookTicketQr, 'icon': Icons.qr_code_outlined},
+      {
+        'id': 6,
+        'title': _pendingRequestsCount > 0
+            ? '${l10n.navTripMemoBookings} ($_pendingRequestsCount)'
+            : l10n.navTripMemoBookings,
+        'icon': Icons.fact_check_outlined,
+      },
+      {'id': 7, 'title': l10n.driversTab, 'icon': Icons.people_outline},
+      {'id': 8, 'title': l10n.branchesTab, 'icon': Icons.apartment_rounded},
+      {'id': 9, 'title': l10n.noticesTabLabel, 'icon': Icons.campaign_outlined},
+      {'id': 10, 'title': l10n.navAgencyProfile, 'icon': Icons.settings_outlined},
+    ];
+  }
+
+  Map<String, dynamic> _activeNavItem(List<Map<String, dynamic>> items) =>
+      items.where((i) => i['id'] == _activeTabIndex).firstOrNull ?? items.first;
 
   @override
   void initState() {
     super.initState();
-    _loadZReportSettings();
+    if (_isBranchMode) {
+      _activeTabIndex = 5;
+    } else {
+      _loadZReportSettings();
+    }
     _attachTenantRequestsWatcher();
     _loadData();
   }
@@ -200,6 +238,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     _routeSearchCtrl.dispose();
     _tripSearchCtrl.dispose();
     _crewSearchCtrl.dispose();
+    _branchSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -213,7 +252,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   }
 
   Future<void> _syncZReportTripWatchersAndExport() async {
-    if (_checkingAutoZReports) return;
+    if (_checkingAutoZReports || _isBranchMode) return;
     _checkingAutoZReports = true;
     try {
       final agencyName = _agencyTenant?.name ?? 'Travel Agency';
@@ -514,6 +553,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final navItems = _navItems(l10n);
+    final activeNav = _activeNavItem(navItems);
     final bool isMobileOrTablet = MediaQuery.of(context).size.width < 900;
 
     return Scaffold(
@@ -531,7 +571,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 alignment: Alignment.centerLeft,
                 child: AppDesign.premiumPageTitle(
                   context,
-                  '${navItems[_activeTabIndex]['title']}',
+                  '${activeNav['title']}',
                   accent: _primaryColor,
                   fontSize: 18,
                   onDarkSurface: true,
@@ -542,8 +582,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               foregroundColor: Colors.white,
               elevation: 0,
               actions: [
-                _buildNoticesBell(onDarkSurface: true),
-                _buildNightWatchToggle(onDarkSurface: true, compact: true),
+                if (!_isBranchMode) ...[
+                  _buildNoticesBell(onDarkSurface: true),
+                  _buildNightWatchToggle(onDarkSurface: true, compact: true),
+                ],
                 const LanguageSwitchButton(onDarkSurface: true, compact: true),
                 const ThemeModeButton(onDarkSurface: true, compact: true),
                 const SizedBox(width: 6),
@@ -664,12 +706,16 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   Widget _buildDesktopHeader() {
     final l10n = context.l10n;
     final navItems = _navItems(l10n);
+    final activeNav = _activeNavItem(navItems);
     final compactControls = MediaQuery.sizeOf(context).width < 1240;
     String userName = l10n.agencyUserFallback;
     try {
       final name = context.watch<AuthBloc>().state.userName;
       if (name != null) userName = name;
     } catch (_) {}
+    final branchLabel = _isBranchMode
+        ? (_session?.effectiveBranchName ?? userName)
+        : '';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: AppDesign.cardDecorationOf(context, radius: 18, shadowColor: _primaryColor),
@@ -682,13 +728,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               children: [
                 AppDesign.premiumPageTitle(
                   context,
-                  navItems[_activeTabIndex]['title'] as String,
+                  activeNav['title'] as String,
                   accent: _primaryColor,
                   fontSize: 26,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  l10n.agencyWelcomeSummary,
+                  _isBranchMode
+                      ? l10n.branchRestrictedBadge(branchLabel)
+                      : l10n.agencyWelcomeSummary,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 13, color: AppDesign.inkMutedOf(context)),
                 ),
@@ -703,11 +751,18 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               spacing: 6,
               runSpacing: 6,
               children: [
-                _buildNoticesBell(),
-                _buildNightWatchToggle(compact: compactControls),
+                if (!_isBranchMode) ...[
+                  _buildNoticesBell(),
+                  _buildNightWatchToggle(compact: compactControls),
+                ] else
+                  AppDesign.statusBadge(
+                    label: l10n.branchRestrictedBadge(branchLabel),
+                    color: const Color(0xFF0EA5E9),
+                    icon: Icons.apartment_rounded,
+                  ),
                 LanguageSwitchButton(compact: compactControls),
                 ThemeModeButton(compact: compactControls),
-                if (!compactControls)
+                if (!compactControls && !_isBranchMode)
                   AppDesign.statusBadge(
                     label: userName,
                     color: _primaryColor,
@@ -779,7 +834,8 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 itemCount: navItems.length,
                 itemBuilder: (context, index) {
                   final item = navItems[index];
-                  final isSelected = _activeTabIndex == index;
+                  final tabId = item['id'] as int;
+                  final isSelected = _activeTabIndex == tabId;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Container(
@@ -813,7 +869,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                   fontSize: 13.5,
                                 ),
                               ),
-                        onTap: () => setState(() => _activeTabIndex = index),
+                        onTap: () => setState(() => _activeTabIndex = tabId),
                       ),
                     ),
                   );
@@ -886,17 +942,18 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               itemCount: navItems.length,
               itemBuilder: (context, index) {
                 final item = navItems[index];
+                final tabId = item['id'] as int;
                 return ListTile(
                   dense: true,
                   visualDensity: const VisualDensity(vertical: -1),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  selected: _activeTabIndex == index,
+                  selected: _activeTabIndex == tabId,
                   selectedTileColor: _primaryColor.withValues(alpha: 0.12),
                   selectedColor: _primaryColor,
                   leading: Icon(item['icon'] as IconData, size: 20),
                   title: Text(item['title'] as String, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                   onTap: () {
-                    setState(() => _activeTabIndex = index);
+                    setState(() => _activeTabIndex = tabId);
                     Navigator.of(context).pop();
                   },
                 );
@@ -941,7 +998,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
   Widget _buildActiveTabContent() {
     switch (_activeTabIndex) {
       case 0:
-        return _buildOverviewTab();
+        return _isBranchMode ? _buildBookTicketTab() : _buildOverviewTab();
       case 1:
         return LiveFleetTab(
           trips: _trips,
@@ -953,11 +1010,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           onRefresh: () => _loadData(forceRefresh: true),
         );
       case 2:
-        return _buildBusesTab();
+        return _isBranchMode ? _buildBookTicketTab() : _buildBusesTab();
       case 3:
-        return _buildRoutesTab();
+        return _isBranchMode ? _buildBookTicketTab() : _buildRoutesTab();
       case 4:
-        return _buildTripsTab();
+        return _isBranchMode ? _buildBookTicketTab() : _buildTripsTab();
       case 5:
         return _buildBookTicketTab();
       case 6:
@@ -972,18 +1029,24 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           initialTripId: _focusedMemoTripId,
           policy: _agencyTenant?.cancellationPolicy ?? const CancellationPolicy(),
           onBookingsChanged: _refreshTicketsOnly,
+          isBranchMode: _isBranchMode,
+          activeBranchId: _isBranchMode ? _session?.uid : null,
         );
       case 7:
-        return _buildDriversTab();
+        return _isBranchMode ? _buildBookTicketTab() : _buildDriversTab();
       case 8:
-        return PlatformNoticesPanel(
-          isAdminMode: false,
-          accentColor: _primaryColor,
-          currentTenantId: _tenantId,
-          currentAgencyName: _agencyTenant?.name ?? '',
-        );
+        return _isBranchMode ? _buildBookTicketTab() : _buildBranchesTab();
       case 9:
-        return _buildProfileTab();
+        return _isBranchMode
+            ? _buildBookTicketTab()
+            : PlatformNoticesPanel(
+                isAdminMode: false,
+                accentColor: _primaryColor,
+                currentTenantId: _tenantId,
+                currentAgencyName: _agencyTenant?.name ?? '',
+              );
+      case 10:
+        return _isBranchMode ? _buildBookTicketTab() : _buildProfileTab();
       default:
         return const SizedBox.shrink();
     }
@@ -2792,6 +2855,552 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildBranchesTab() {
+    final l10n = context.l10n;
+    const branchAccent = Color(0xFF0EA5E9);
+    final allBranches = _staff
+        .where((s) => s.role == UserRole.branch)
+        .toList();
+    final cities = allBranches
+        .map((b) => (b.branchCity ?? '').trim())
+        .where((c) => c.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+    if (_branchCityFilter != null && !cities.contains(_branchCityFilter)) {
+      _branchCityFilter = null;
+    }
+
+    final bq = _branchSearchQuery.trim().toLowerCase();
+    final branches = allBranches.where((b) {
+      if (_branchCityFilter != null &&
+          (b.branchCity ?? '').trim() != _branchCityFilter) {
+        return false;
+      }
+      if (bq.isNotEmpty) {
+        final hay =
+            '${b.branchName ?? ""} ${b.branchCity ?? ""} ${b.name} ${b.phone} ${b.email ?? ""}'
+                .toLowerCase();
+        if (!hay.contains(bq)) return false;
+      }
+      return true;
+    }).toList();
+    final hasFilter = bq.isNotEmpty || _branchCityFilter != null;
+
+    return Container(
+      width: double.infinity,
+      decoration: AppDesign.cardDecorationOf(context, radius: 24, shadowColor: branchAccent),
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 10,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.agencyBranchesManagement,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        color: AppDesign.inkOf(context),
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        AppDesign.filterChipPill(
+                          context,
+                          label: '${l10n.allOfficesChip} (${allBranches.length})',
+                          selected: _branchCityFilter == null,
+                          accent: branchAccent,
+                          onTap: () => setState(() => _branchCityFilter = null),
+                        ),
+                        for (final city in cities)
+                          AppDesign.filterChipPill(
+                            context,
+                            label: city,
+                            count: allBranches
+                                .where((b) => (b.branchCity ?? '').trim() == city)
+                                .length,
+                            selected: _branchCityFilter == city,
+                            accent: branchAccent,
+                            icon: Icons.location_city_rounded,
+                            onTap: () => setState(() => _branchCityFilter =
+                                _branchCityFilter == city ? null : city),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: branchAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.add_business_rounded),
+                  label: Text(l10n.addNewBranchBtn),
+                  onPressed: () => _showAddBranchDialog(),
+                ),
+              ],
+            ),
+          ),
+          if (allBranches.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: AppDesign.filterSearchField(
+                    context,
+                    controller: _branchSearchCtrl,
+                    query: _branchSearchQuery,
+                    hintText: l10n.searchBranchesHint,
+                    accent: branchAccent,
+                    onChanged: (v) => setState(() => _branchSearchQuery = v),
+                  ),
+                ),
+                if (hasFilter) ...[
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 15),
+                    label: Text(l10n.clearFiltersBtn, style: const TextStyle(fontSize: 11.5)),
+                    onPressed: () {
+                      _branchSearchCtrl.clear();
+                      setState(() {
+                        _branchSearchQuery = '';
+                        _branchCityFilter = null;
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ],
+          const SizedBox(height: 14),
+          Expanded(
+            child: branches.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AppDesign.iconBadge(
+                            icon: Icons.apartment_rounded,
+                            color: branchAccent,
+                            size: 60,
+                            iconSize: 30,
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            allBranches.isEmpty
+                                ? l10n.noBranchesAddedAgency
+                                : l10n.noItemsMatchFilter,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppDesign.inkMutedOf(context),
+                            ),
+                          ),
+                          if (allBranches.isEmpty) ...[
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: branchAccent,
+                                foregroundColor: Colors.white,
+                              ),
+                              icon: const Icon(Icons.add_business_rounded, size: 18),
+                              label: Text(l10n.addNewBranchBtn),
+                              onPressed: () => _showAddBranchDialog(),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cols = constraints.maxWidth >= 1100
+                          ? 3
+                          : (constraints.maxWidth >= 680 ? 2 : 1);
+                      const spacing = 14.0;
+                      final cardWidth = (constraints.maxWidth - (spacing * (cols - 1))) / cols;
+                      return SingleChildScrollView(
+                        child: Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: branches.map((branch) {
+                            final officeTitle =
+                                (branch.branchName ?? '').trim().isNotEmpty
+                                    ? branch.branchName!.trim()
+                                    : branch.name;
+                            final cityTitle = (branch.branchCity ?? '').trim();
+                            final branchTickets = _recentTickets
+                                .where((t) => !t.isCancelled && t.branchId == branch.uid)
+                                .toList();
+                            final branchRevenue = branchTickets.fold<double>(
+                              0,
+                              (sum, t) => sum + t.effectiveTotalFare,
+                            );
+
+                            return SizedBox(
+                              width: cardWidth,
+                              child: Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: AppDesign.cardDecorationOf(context, radius: 20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            gradient: AppDesign.heroGradient(branchAccent),
+                                            borderRadius: BorderRadius.circular(13),
+                                          ),
+                                          child: const Icon(
+                                            Icons.apartment_rounded,
+                                            color: Colors.white,
+                                            size: 22,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                officeTitle,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15.5,
+                                                  color: AppDesign.inkOf(context),
+                                                ),
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 4,
+                                                children: [
+                                                  AppDesign.statusBadge(
+                                                    label: l10n.branchOfficeUpper,
+                                                    color: branchAccent,
+                                                  ),
+                                                  if (cityTitle.isNotEmpty)
+                                                    AppDesign.statusBadge(
+                                                      label: cityTitle,
+                                                      color: AppDesign.emerald,
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: l10n.editBranchTitle,
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(Icons.edit_outlined, color: _primaryColor, size: 19),
+                                          onPressed: () => _showAddBranchDialog(initialBranch: branch),
+                                        ),
+                                        IconButton(
+                                          tooltip: l10n.delete,
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 20),
+                                          onPressed: () async {
+                                            final confirm = await showDialog<bool>(
+                                              context: context,
+                                              builder: (ctx) => AlertDialog(
+                                                title: Text(l10n.deleteBranchTitle(officeTitle)),
+                                                content: Text(l10n.removeDriverConfirmBody),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () => Navigator.pop(ctx, false),
+                                                    child: Text(l10n.cancel),
+                                                  ),
+                                                  ElevatedButton(
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: Colors.red,
+                                                      foregroundColor: Colors.white,
+                                                    ),
+                                                    onPressed: () => Navigator.pop(ctx, true),
+                                                    child: Text(l10n.delete),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                            if (confirm == true) {
+                                              await FirestoreService.instance.deleteStaff(branch.uid);
+                                              _loadData();
+                                            }
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: AppDesign.surfaceSubtleOf(context),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: AppDesign.borderOf(context)),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          _driverMetaRow(Icons.person_outline_rounded, l10n.branchManagerNameOpt.split('(').first.trim(), branch.name),
+                                          const SizedBox(height: 6),
+                                          _driverMetaRow(Icons.phone_outlined, l10n.mobileFieldLabel, branch.phone),
+                                          if (branch.email != null && branch.email!.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            _driverMetaRow(Icons.email_outlined, l10n.emailLabel, branch.email!),
+                                          ],
+                                          const SizedBox(height: 6),
+                                          _driverMetaRow(
+                                            Icons.confirmation_number_outlined,
+                                            l10n.navTripMemoBookings,
+                                            '${branchTickets.length} • ₹${branchRevenue.toStringAsFixed(0)}',
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAddBranchDialog({UserStaff? initialBranch}) {
+    final isEdit = initialBranch != null;
+    const branchAccent = Color(0xFF0EA5E9);
+    final officeNameCtrl = TextEditingController(
+      text: initialBranch?.branchName ?? '',
+    );
+    final cityCtrl = TextEditingController(
+      text: initialBranch?.branchCity ?? '',
+    );
+    final managerCtrl = TextEditingController(
+      text: initialBranch?.name ?? '',
+    );
+    final phoneCtrl = TextEditingController(
+      text: initialBranch?.phone ?? '',
+    );
+    final emailCtrl = TextEditingController(
+      text: initialBranch?.email ?? '',
+    );
+    final passwordCtrl = TextEditingController(text: '123456');
+    var saving = false;
+    String? dialogError;
+
+    Navigator.of(context).push(
+      AppDesign.slideFadeRoute(
+        (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            final l10n = ctx.l10n;
+            return PremiumFormScreen(
+              title: isEdit ? l10n.editBranchTitle : l10n.newBranchTitle,
+              subtitle: l10n.newBranchSubtitle,
+              badgeLabel: isEdit ? l10n.editBranchBadge : l10n.newBranchBadge,
+              icon: Icons.apartment_rounded,
+              accentColor: branchAccent,
+              maxWidth: 820,
+              submitLabel: isEdit ? l10n.saveChangesBtn : l10n.saveBranchBtn,
+              isSubmitting: saving,
+              errorText: dialogError,
+              onSubmit: () async {
+                final office = officeNameCtrl.text.trim();
+                final city = cityCtrl.text.trim();
+                final phone = phoneCtrl.text.trim();
+                final manager = managerCtrl.text.trim();
+                if (office.isEmpty || city.isEmpty || phone.isEmpty) {
+                  setDialogState(() => dialogError = l10n.requiredFieldsError);
+                  return;
+                }
+                if (!isEdit && passwordCtrl.text.trim().length < 6) {
+                  setDialogState(() => dialogError = l10n.passwordMin6Error);
+                  return;
+                }
+                setDialogState(() {
+                  saving = true;
+                  dialogError = null;
+                });
+                try {
+                  final effectiveManager = manager.isNotEmpty ? manager : office;
+                  if (isEdit) {
+                    final updated = initialBranch.copyWith(
+                      name: effectiveManager,
+                      phone: phone,
+                      email: emailCtrl.text.trim(),
+                      branchName: office,
+                      branchCity: city,
+                      role: UserRole.branch,
+                    );
+                    await FirestoreService.instance.updateStaffProfile(updated);
+                  } else {
+                    final branchId = 'BR${DateTime.now().millisecondsSinceEpoch % 100000}';
+                    final branchStaff = UserStaff(
+                      uid: branchId,
+                      name: effectiveManager,
+                      phone: phone,
+                      role: UserRole.branch,
+                      tenantId: _tenantId,
+                      email: emailCtrl.text.trim(),
+                      status: 'approved',
+                      branchName: office,
+                      branchCity: city,
+                    );
+                    await FirestoreService.instance.saveStaffWithPin(
+                      branchStaff,
+                      passwordCtrl.text.trim(),
+                    );
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  _loadData();
+                } catch (e) {
+                  setDialogState(() {
+                    saving = false;
+                    dialogError = e.toString().replaceFirst('Exception: ', '');
+                  });
+                }
+              },
+              child: LayoutBuilder(
+                builder: (ctx, constraints) {
+                  final paired = constraints.maxWidth >= 560;
+                  final officeField = TextField(
+                    controller: officeNameCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.branchOfficeNameReq,
+                      prefixIcon: Icons.apartment_rounded,
+                      accent: branchAccent,
+                    ),
+                  );
+                  final cityField = TextField(
+                    controller: cityCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.branchCityReq,
+                      prefixIcon: Icons.location_city_rounded,
+                      accent: branchAccent,
+                    ),
+                  );
+                  final managerField = TextField(
+                    controller: managerCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.branchManagerNameOpt,
+                      prefixIcon: Icons.person_outline_rounded,
+                      accent: branchAccent,
+                    ),
+                  );
+                  final phoneField = TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.phoneReq,
+                      prefixIcon: Icons.phone_outlined,
+                      accent: branchAccent,
+                    ),
+                  );
+                  final emailField = TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.emailOpt,
+                      prefixIcon: Icons.email_outlined,
+                      accent: branchAccent,
+                    ),
+                  );
+                  final passwordField = TextField(
+                    controller: passwordCtrl,
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.pinPasswordReq6,
+                      prefixIcon: Icons.lock_outline_rounded,
+                      accent: branchAccent,
+                    ),
+                  );
+
+                  return PremiumFormSection(
+                    title: l10n.profileLoginDetailsSection,
+                    icon: Icons.apartment_rounded,
+                    accent: branchAccent,
+                    children: [
+                      if (paired) ...[
+                        Row(
+                          children: [
+                            Expanded(child: officeField),
+                            const SizedBox(width: 12),
+                            Expanded(child: cityField),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(child: managerField),
+                            const SizedBox(width: 12),
+                            Expanded(child: phoneField),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(child: emailField),
+                            if (!isEdit) ...[
+                              const SizedBox(width: 12),
+                              Expanded(child: passwordField),
+                            ],
+                          ],
+                        ),
+                      ] else ...[
+                        officeField,
+                        const SizedBox(height: 12),
+                        cityField,
+                        const SizedBox(height: 12),
+                        managerField,
+                        const SizedBox(height: 12),
+                        phoneField,
+                        const SizedBox(height: 12),
+                        emailField,
+                        if (!isEdit) ...[
+                          const SizedBox(height: 12),
+                          passwordField,
+                        ],
+                      ],
+                    ],
+                  );
+                },
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 

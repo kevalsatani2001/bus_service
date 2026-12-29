@@ -4,6 +4,7 @@ import 'utils.dart';
 enum UserRole {
   driver,
   conductor,
+  branch,
   agent,
   subAdmin,
   admin;
@@ -13,6 +14,12 @@ enum UserRole {
     final normalized = value.toLowerCase().trim();
     if (normalized == 'sub_admin' || normalized == 'subadmin') {
       return UserRole.subAdmin;
+    }
+    if (normalized == 'branch' ||
+        normalized == 'sub_office' ||
+        normalized == 'peta_office' ||
+        normalized == 'counter') {
+      return UserRole.branch;
     }
     return UserRole.values.firstWhere(
       (e) => e.name.toLowerCase() == normalized,
@@ -39,6 +46,10 @@ class UserStaff {
   final String? status; // 'pending', 'approved'
   final DateTime? licenseExpiresAt;
 
+  // Branch / Peta Office metadata (for UserRole.branch)
+  final String? branchName;
+  final String? branchCity;
+
   const UserStaff({
     required this.uid,
     required this.name,
@@ -50,6 +61,8 @@ class UserStaff {
     this.vehicleDetails,
     this.status = 'approved',
     this.licenseExpiresAt,
+    this.branchName,
+    this.branchCity,
   });
 
   bool isLicenseExpired({DateTime? now}) =>
@@ -75,6 +88,8 @@ class UserStaff {
     String? status,
     DateTime? licenseExpiresAt,
     bool clearLicenseExpiresAt = false,
+    String? branchName,
+    String? branchCity,
   }) {
     return UserStaff(
       uid: uid ?? this.uid,
@@ -89,6 +104,8 @@ class UserStaff {
       licenseExpiresAt: clearLicenseExpiresAt
           ? null
           : (licenseExpiresAt ?? this.licenseExpiresAt),
+      branchName: branchName ?? this.branchName,
+      branchCity: branchCity ?? this.branchCity,
     );
   }
 
@@ -105,6 +122,8 @@ class UserStaff {
       vehicleDetails: json['vehicleDetails'] as String?,
       status: json['status'] as String? ?? 'approved',
       licenseExpiresAt: parseDateTime(json['licenseExpiresAt']),
+      branchName: json['branchName'] as String?,
+      branchCity: json['branchCity'] as String?,
     );
   }
 
@@ -122,6 +141,10 @@ class UserStaff {
       if (status != null) 'status': status,
       if (licenseExpiresAt != null)
         'licenseExpiresAt': licenseExpiresAt!.toIso8601String(),
+      if (branchName != null && branchName!.trim().isNotEmpty)
+        'branchName': branchName,
+      if (branchCity != null && branchCity!.trim().isNotEmpty)
+        'branchCity': branchCity,
     };
   }
 
@@ -137,7 +160,9 @@ class UserStaff {
         other.email == email &&
         other.licenseNumber == licenseNumber &&
         other.vehicleDetails == vehicleDetails &&
-        other.status == status;
+        other.status == status &&
+        other.branchName == branchName &&
+        other.branchCity == branchCity;
   }
 
   @override
@@ -152,6 +177,8 @@ class UserStaff {
       licenseNumber,
       vehicleDetails,
       status,
+      branchName,
+      branchCity,
     );
   }
 

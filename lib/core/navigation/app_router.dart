@@ -163,13 +163,21 @@ class AppRouter {
         pageBuilder: (context, state) => _motionPage(state, const AdminDashboardScreen()),
       ),
 
-      // 5. Agency Portal Web Routes
+      // 5. Agency & Sub-Office (Branch) Portal Web Routes
       GoRoute(
         path: '/agency/login',
         pageBuilder: (context, state) => _motionPage(state, const AgencyLoginScreen()),
       ),
       GoRoute(
         path: '/agency/dashboard',
+        pageBuilder: (context, state) => _motionPage(state, const AgencyDashboardScreen()),
+      ),
+      GoRoute(
+        path: '/branch/login',
+        pageBuilder: (context, state) => _motionPage(state, const BranchLoginScreen()),
+      ),
+      GoRoute(
+        path: '/branch/dashboard',
         pageBuilder: (context, state) => _motionPage(state, const AgencyDashboardScreen()),
       ),
 
@@ -241,6 +249,7 @@ class AppRouter {
 
     final isAdminPath = path.startsWith('/admin/dashboard');
     final isAgencyPath = path.startsWith('/agency/dashboard');
+    final isBranchPath = path.startsWith('/branch/dashboard');
     final isDriverPath = path.startsWith('/driver/home') ||
         path.startsWith('/driver/verify') ||
         path.startsWith('/driver/chart');
@@ -253,14 +262,29 @@ class AppRouter {
       }
     }
 
-    // 2. Guard Agency Portal Routes
+    // 2. Guard Agency Portal Routes (Main Agency or Admin only; Branch goes to /branch/dashboard)
     if (isAgencyPath) {
-      // Agency dashboard is restricted to Agency staff (agent) or Admin/Sub-Admin.
+      if (!authService.isAuthenticated) {
+        return '/agency/login';
+      }
+      if (authService.role == UserRole.branch) {
+        return '/branch/dashboard';
+      }
+      if (authService.role != UserRole.agent &&
+          authService.role != UserRole.admin &&
+          authService.role != UserRole.subAdmin) {
+        return '/agency/login';
+      }
+    }
+
+    // 2b. Guard Branch (Peta Office) Portal Routes
+    if (isBranchPath) {
       if (!authService.isAuthenticated ||
-          (authService.role != UserRole.agent &&
+          (authService.role != UserRole.branch &&
+              authService.role != UserRole.agent &&
               authService.role != UserRole.admin &&
               authService.role != UserRole.subAdmin)) {
-        return '/agency/login';
+        return '/branch/login';
       }
     }
 
@@ -278,12 +302,16 @@ class AppRouter {
         (authService.role == UserRole.admin || authService.role == UserRole.subAdmin)) {
       return '/admin/dashboard';
     }
-    if (path == '/agency/login' &&
-        authService.isAuthenticated &&
-        (authService.role == UserRole.agent ||
-            authService.role == UserRole.admin ||
-            authService.role == UserRole.subAdmin)) {
-      return '/agency/dashboard';
+    if ((path == '/agency/login' || path == '/branch/login') &&
+        authService.isAuthenticated) {
+      if (authService.role == UserRole.branch) {
+        return '/branch/dashboard';
+      }
+      if (authService.role == UserRole.agent ||
+          authService.role == UserRole.admin ||
+          authService.role == UserRole.subAdmin) {
+        return '/agency/dashboard';
+      }
     }
     if (path == '/driver/login' &&
         authService.isAuthenticated &&

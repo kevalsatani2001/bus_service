@@ -549,6 +549,7 @@ class SosService {
   }) {
     if (_isTesting) return;
     final isTenantUser = session.role == UserRole.agent ||
+        session.role == UserRole.branch ||
         session.role == UserRole.driver ||
         session.role == UserRole.conductor;
     if (!isTenantUser || session.tenantId.isEmpty) {
