@@ -1311,7 +1311,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, Timestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import { getDatabase, ref, onValue, off, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // 1. Firebase Initialization (Matches lib/firebase_options.dart & FirestoreService)
@@ -3208,7 +3208,8 @@
         reason: el.reqReasonInput.value.trim(),
         estimatedFee: est.fee,
         estimatedRefund: est.refund,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        expireAt: Timestamp.fromDate(new Date(Date.now() + 30 * 86400 * 1000))
       };
       el.submitModifyBtn.disabled = true;
       try {

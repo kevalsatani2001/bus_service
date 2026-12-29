@@ -34,5 +34,31 @@ void main() {
       expect(AppConfig.ticketIdFromUrl(''), isNull);
       expect(AppConfig.ticketIdFromUrl('{"ticketId":"123"}'), isNull);
     });
+
+    test('Native Firestore TTL retention helpers compute 45d post-trip & 30d notice expiry', () {
+      final bookingTime = DateTime.utc(2026, 12, 1, 10, 0);
+      final tripStart = DateTime.utc(2027, 1, 30, 8, 0); // 60 days advance booking
+
+      final ticketExp = AppConfig.resolveTicketExpireAt(
+        bookedAt: bookingTime,
+        tripStartTime: tripStart,
+      );
+      expect(
+        ticketExp,
+        equals(tripStart.add(const Duration(days: AppConfig.tripAndTicketRetentionDays))),
+      );
+
+      final fallbackExp = AppConfig.resolveTicketExpireAt(bookedAt: bookingTime);
+      expect(
+        fallbackExp,
+        equals(bookingTime.add(const Duration(days: AppConfig.tripAndTicketRetentionDays))),
+      );
+
+      final noticeExp = AppConfig.resolveNoticeExpireAt(bookingTime);
+      expect(
+        noticeExp,
+        equals(bookingTime.add(const Duration(days: AppConfig.noticeAndAlertRetentionDays))),
+      );
+    });
   });
 }

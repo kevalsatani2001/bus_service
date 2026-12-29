@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/services.dart' show SystemSound, SystemSoundType;
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
@@ -656,7 +657,10 @@ class SosService {
         await FirestoreService.database
             .collection('sosAlerts')
             .doc(alert.id)
-            .set(alert.toJson());
+            .set({
+              ...alert.toJson(),
+              'expireAt': Timestamp.fromDate(AppConfig.resolveNoticeExpireAt(now)),
+            });
       } catch (_) {}
     }
 

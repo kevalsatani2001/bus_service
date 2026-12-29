@@ -2,6 +2,26 @@
 class AppConfig {
   AppConfig._();
 
+  /// Native Firestore TTL retention windows (0 Cloud Function reads/cost).
+  static const int tripAndTicketRetentionDays = 45;
+  static const int noticeAndAlertRetentionDays = 30;
+
+  static DateTime resolveTripExpireAt(DateTime referenceDate) =>
+      referenceDate.toUtc().add(const Duration(days: tripAndTicketRetentionDays));
+
+  static DateTime resolveTicketExpireAt({
+    required DateTime bookedAt,
+    DateTime? tripStartTime,
+  }) {
+    final anchor = (tripStartTime != null && tripStartTime.isAfter(bookedAt))
+        ? tripStartTime
+        : bookedAt;
+    return anchor.toUtc().add(const Duration(days: tripAndTicketRetentionDays));
+  }
+
+  static DateTime resolveNoticeExpireAt(DateTime createdAt) =>
+      createdAt.toUtc().add(const Duration(days: noticeAndAlertRetentionDays));
+
   /// Base URL for the standalone HTML passenger tracking page embedded in QR codes.
   static const String trackingBaseUrl =
       'https://yatra-pulse.web.app/track.html';

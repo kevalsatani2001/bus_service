@@ -41,7 +41,8 @@
   "firestore": [
     {
       "database": "bus-service",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "database": {

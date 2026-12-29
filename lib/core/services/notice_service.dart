@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier, kIsWeb;
+import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/auto_translate_service.dart';
@@ -273,7 +275,10 @@ class NoticeService {
       await FirestoreService.database
           .collection('notices')
           .doc(notice.id)
-          .set(notice.toJson());
+          .set({
+            ...notice.toJson(),
+            'expireAt': Timestamp.fromDate(AppConfig.resolveNoticeExpireAt(now)),
+          });
       try {
         await FirebaseDatabase.instance.ref('noticePing/$scopeId').set({
           'latestId': notice.id,

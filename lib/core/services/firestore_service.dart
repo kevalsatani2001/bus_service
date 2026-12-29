@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting, VoidCal
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_database/firebase_database.dart' show FirebaseDatabase;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:bus_service/core/config/app_config.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
@@ -1017,7 +1018,14 @@ class FirestoreService {
 
     final db = _db;
     if (db != null) {
-      await db.collection('trips').doc(tripId).set(payload, SetOptions(merge: true));
+      final fsPayload = <String, dynamic>{
+        ...payload,
+        if (effectiveCompletedAt != null)
+          'expireAt': Timestamp.fromDate(
+            AppConfig.resolveTripExpireAt(effectiveCompletedAt),
+          ),
+      };
+      await db.collection('trips').doc(tripId).set(fsPayload, SetOptions(merge: true));
     }
 
     if (!_isTesting) {
@@ -1064,7 +1072,14 @@ class FirestoreService {
 
     final db = _db;
     if (db != null) {
-      await db.collection('trips').doc(tripId).set(payload, SetOptions(merge: true));
+      final fsPayload = <String, dynamic>{
+        ...payload,
+        if (startDateTime != null)
+          'expireAt': Timestamp.fromDate(
+            AppConfig.resolveTripExpireAt(startDateTime),
+          ),
+      };
+      await db.collection('trips').doc(tripId).set(fsPayload, SetOptions(merge: true));
     }
 
     if (!_isTesting) {
@@ -1087,7 +1102,13 @@ class FirestoreService {
     });
     final db = _db;
     if (db != null) {
-      await db.collection('trips').doc(trip.id).set(trip.toJson());
+      final expireDate = AppConfig.resolveTripExpireAt(
+        trip.completedAt ?? trip.startDateTime,
+      );
+      await db.collection('trips').doc(trip.id).set({
+        ...trip.toJson(),
+        'expireAt': Timestamp.fromDate(expireDate),
+      });
     }
     if (!_isTesting) {
       try {
@@ -1255,7 +1276,16 @@ class FirestoreService {
     }
     final db = _db;
     if (db != null) {
-      await db.collection('tickets').doc(ticket.id).set(ticket.toJson());
+      final matchedTripStart =
+          _localTrips.where((t) => t.id == ticket.tripId).firstOrNull?.startDateTime;
+      final expireDate = AppConfig.resolveTicketExpireAt(
+        bookedAt: ticket.bookedAt,
+        tripStartTime: matchedTripStart,
+      );
+      await db.collection('tickets').doc(ticket.id).set({
+        ...ticket.toJson(),
+        'expireAt': Timestamp.fromDate(expireDate),
+      });
     }
   }
 
@@ -1925,7 +1955,12 @@ class FirestoreService {
       await db
           .collection('ticketRequests')
           .doc(request.id)
-          .set(request.toJson());
+          .set({
+            ...request.toJson(),
+            'expireAt': Timestamp.fromDate(
+              AppConfig.resolveNoticeExpireAt(request.createdAt),
+            ),
+          });
     }
   }
 
