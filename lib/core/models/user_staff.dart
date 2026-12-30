@@ -50,6 +50,7 @@ class UserStaff {
   final String? branchName;
   final String? branchCity;
   final double commissionPercent; // Assigned by Main Office ONLY
+  final double charterCommissionPercent; // Full bus tour charter commission % (Main Office ONLY)
 
   const UserStaff({
     required this.uid,
@@ -65,6 +66,7 @@ class UserStaff {
     this.branchName,
     this.branchCity,
     this.commissionPercent = 0.0,
+    this.charterCommissionPercent = 0.0,
   });
 
   bool isLicenseExpired({DateTime? now}) =>
@@ -93,6 +95,7 @@ class UserStaff {
     String? branchName,
     String? branchCity,
     double? commissionPercent,
+    double? charterCommissionPercent,
   }) {
     return UserStaff(
       uid: uid ?? this.uid,
@@ -110,6 +113,8 @@ class UserStaff {
       branchName: branchName ?? this.branchName,
       branchCity: branchCity ?? this.branchCity,
       commissionPercent: commissionPercent ?? this.commissionPercent,
+      charterCommissionPercent:
+          charterCommissionPercent ?? this.charterCommissionPercent,
     );
   }
 
@@ -129,6 +134,8 @@ class UserStaff {
       branchName: json['branchName'] as String?,
       branchCity: json['branchCity'] as String?,
       commissionPercent: (json['commissionPercent'] as num?)?.toDouble() ?? 0.0,
+      charterCommissionPercent:
+          (json['charterCommissionPercent'] as num?)?.toDouble() ?? 0.0,
     );
   }
 
@@ -151,6 +158,8 @@ class UserStaff {
       if (branchCity != null && branchCity!.trim().isNotEmpty)
         'branchCity': branchCity,
       if (commissionPercent > 0) 'commissionPercent': commissionPercent,
+      if (charterCommissionPercent > 0)
+        'charterCommissionPercent': charterCommissionPercent,
     };
   }
 
@@ -169,7 +178,8 @@ class UserStaff {
         other.status == status &&
         other.branchName == branchName &&
         other.branchCity == branchCity &&
-        other.commissionPercent == commissionPercent;
+        other.commissionPercent == commissionPercent &&
+        other.charterCommissionPercent == charterCommissionPercent;
   }
 
   @override
@@ -187,6 +197,7 @@ class UserStaff {
       branchName,
       branchCity,
       commissionPercent,
+      charterCommissionPercent,
     );
   }
 

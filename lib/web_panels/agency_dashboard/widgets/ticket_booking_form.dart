@@ -217,6 +217,13 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
   Trip? get _selectedTrip =>
       _selectedTripId == null ? null : _trips.where((t) => t.id == _selectedTripId).firstOrNull;
 
+  BusCharterBooking? get _activeTourCharterForSelectedTrip {
+    final trip = _selectedTrip;
+    if (trip == null || trip.isBusPendingAssign) return null;
+    final bus = _buses.where((b) => b.id == trip.busId).firstOrNull;
+    return bus?.activeCharterForDate(trip.startDateTime);
+  }
+
   Future<void> _loadTrips({bool forceRefresh = false}) async {
     final results = await Future.wait([
       FirestoreService.instance.getTrips(widget.tenantId, forceRefresh: forceRefresh),
@@ -533,6 +540,16 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
 
     if (_selectedTripId == null) {
       _showSnack(l10n.pleaseSelectTripSnack);
+      return;
+    }
+    final activeCharter = _activeTourCharterForSelectedTrip;
+    if (activeCharter != null) {
+      final busNum = _buses
+              .where((b) => b.id == _selectedTrip!.busId)
+              .firstOrNull
+              ?.busNumber ??
+          _selectedTrip!.busId;
+      _showSnack(l10n.tourSeatBookingLockedErr(busNum, activeCharter.destination));
       return;
     }
     if (_selectedSeats.isEmpty) {
@@ -1398,12 +1415,17 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             constraints.maxWidth >= 880 && _selectedTripId != null;
         final isCompact = isTwoColumnStudio || constraints.maxWidth < 560;
 
+        final selectedTourCharter = _activeTourCharterForSelectedTrip;
         final submitBtn = AppDesign.primaryButton(
-          label: l10n.confirmSeatBookTicketBtn,
-          color: _primaryColor,
-          icon: Icons.confirmation_number_rounded,
+          label: selectedTourCharter != null
+              ? l10n.tourLockedBannerTitle
+              : l10n.confirmSeatBookTicketBtn,
+          color: selectedTourCharter != null ? AppDesign.coral : _primaryColor,
+          icon: selectedTourCharter != null
+              ? Icons.lock_clock_rounded
+              : Icons.confirmation_number_rounded,
           loading: _isSubmitting,
-          onPressed: _submitForm,
+          onPressed: selectedTourCharter != null ? null : _submitForm,
         );
 
         final Widget? seatSelectorSection = _selectedTripId == null
@@ -1413,6 +1435,9 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                   final matchedBus = activeTrip == null
                       ? null
                       : _buses.where((b) => b.id == activeTrip.busId).firstOrNull;
+                  final activeTourCharter = activeTrip == null
+                      ? null
+                      : matchedBus?.activeCharterForDate(activeTrip.startDateTime);
                   final isTbaSeater =
                       activeTrip?.busId == Trip.tbaSeaterBusId;
                   final isSeater = matchedBus != null
@@ -1546,30 +1571,90 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                                 ],
                               ),
                             ],
+                            if (activeTourCharter != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(14),
+                                decoration: BoxDecoration(
+                                  color: AppDesign.coral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(
+                                    color: AppDesign.coral.withValues(alpha: 0.55),
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.tour_rounded,
+                                      color: AppDesign.coral,
+                                      size: 22,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            l10n.tourLockedBannerTitle,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 13.5,
+                                              color: AppDesign.coral,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            l10n.tourLockedBannerBody(
+                                              matchedBus?.busNumber ?? activeTrip!.busId,
+                                              activeTourCharter.destination,
+                                              '${BusCharterBooking.dateKey(activeTourCharter.startDate)} → ${BusCharterBooking.dateKey(activeTourCharter.endDate)}',
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppDesign.inkOf(context),
+                                              height: 1.35,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             const Divider(height: 20),
-                            SleeperLayout(
-                              key: ValueKey(
-                                  'sleeper_${_selectedTripId}_${matchedBus?.layoutType.name}_${_bookedSeats.length}_${activeTrip?.activeHeldSeatSet().length ?? 0}'),
-                              bookedSeats: _bookedSeats,
-                              heldSeats:
-                                  activeTrip?.activeHeldSeatSet() ?? const {},
-                              selectedSeats: _selectedSeats,
-                              seatsPerDeck: deckCapacity,
-                              layoutType:
-                                  matchedBus?.layoutType ?? BusLayoutType.sleeper,
-                              totalSeaterSeats: seaterTotal,
-                              multiSelect: true,
-                              showBothDecksOnWide: true,
-                              themeColor: _primaryColor,
-                              onSeatSelected: (_) {},
-                              onSeatsChanged: (nextSet) {
-                                setState(() {
-                                  _selectedSeats
-                                    ..clear()
-                                    ..addAll(nextSet);
-                                  _syncDepositIfAuto();
-                                });
-                              },
+                            IgnorePointer(
+                              ignoring: activeTourCharter != null,
+                              child: Opacity(
+                                opacity: activeTourCharter != null ? 0.42 : 1.0,
+                                child: SleeperLayout(
+                                  key: ValueKey(
+                                      'sleeper_${_selectedTripId}_${matchedBus?.layoutType.name}_${_bookedSeats.length}_${activeTrip?.activeHeldSeatSet().length ?? 0}_${activeTourCharter?.id ?? ''}'),
+                                  bookedSeats: _bookedSeats,
+                                  heldSeats:
+                                      activeTrip?.activeHeldSeatSet() ?? const {},
+                                  selectedSeats: _selectedSeats,
+                                  seatsPerDeck: deckCapacity,
+                                  layoutType:
+                                      matchedBus?.layoutType ?? BusLayoutType.sleeper,
+                                  totalSeaterSeats: seaterTotal,
+                                  multiSelect: true,
+                                  showBothDecksOnWide: true,
+                                  themeColor: _primaryColor,
+                                  onSeatSelected: (_) {},
+                                  onSeatsChanged: (nextSet) {
+                                    setState(() {
+                                      _selectedSeats
+                                        ..clear()
+                                        ..addAll(nextSet);
+                                      _syncDepositIfAuto();
+                                    });
+                                  },
+                                ),
+                              ),
                             ),
                             if (_selectedTripId != null &&
                                 (orderedSelected.isNotEmpty ||

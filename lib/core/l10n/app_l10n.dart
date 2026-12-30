@@ -4081,6 +4081,168 @@ class AppL10n {
         'ઉઘરાણી રકમ બાકી રહેલા ₹${maxDue.toStringAsFixed(0)} કરતાં વધારે ન હોઈ શકે.',
         'संग्रह राशि बकाया ₹${maxDue.toStringAsFixed(0)} से अधिक नहीं हो सकती।',
       );
+  String get branchTourCommPctLabel => pick(
+        'Tour / Full Bus Comm. %',
+        'ટૂર / ફૂલ બસ કમિશન %',
+        'टूर / फुल बस कमीशन %',
+      );
+  String get tourCommShort =>
+      pick('Tour Comm.', 'ટૂર કમિ.', 'टूर कमी.');
+  String get navTourCharter => pick(
+        'Full Bus Tour / Charter',
+        'ફૂલ બસ ટૂર બુકિંગ',
+        'फुल बस टूर बुकिंग',
+      );
+  String get tourCharterBannerTitle => pick(
+        'Full Bus Charter & Tour Bookings',
+        'ફૂલ બસ ચાર્ટર અને ટૂર બુકિંગ',
+        'फुल बस चार्टर और टूर बुकिंग',
+      );
+  String get tourCharterBannerSub => pick(
+        'Book an entire bus for tours, weddings or group yatras — auto-locks seats for those dates.',
+        'ટૂર, લગ્ન કે યાત્રા માટે આખી બસ બુક કરો — તે તારીખો પર સિંગલ સીટ બુકિંગ આપોઆપ બંધ રહેશે.',
+        'टूर, शादी या यात्रा के लिए पूरी बस बुक करें — उन तिथियों पर सिंगल सीट बुकिंग स्वतः बंद रहेगी।',
+      );
+  String get tourCallAgencyTitle => pick(
+        'Mandatory: Confirm with Main Agency Before Booking',
+        'ફરજિયાત સૂચના: બુકિંગ કરતા પહેલા મેઇન એજન્સી સાથે વાત કરો',
+        'अनिवार्य निर्देश: बुकिंग से पहले मुख्य एजेंसी से बात करें',
+      );
+  String get tourCallAgencyBody => pick(
+        'Full-bus availability, tour fare, driver allowance & route timings must be confirmed on a phone call with the Main Agency before confirming any Tour / Charter.',
+        'કોઈપણ ટૂર/પ્રવાસ માટે આખી બસ બુક કરતા પહેલા મેઇન એજન્સી સાથે ફોન પર વાત કરીને બસ ખાલી હોવાની, તારીખ અને ભાડાની ખાતરી અવશ્ય કરી લેવી.',
+        'किसी भी टूर के लिए पूरी बस बुक करने से पहले मुख्य एजेंसी से कॉल पर बात करके बस, तारीख और किराया कन्फर्म करना आवश्यक है।',
+      );
+  String get callMainAgencyBtn => pick(
+        'Call Main Agency',
+        'મેઇન એજન્સીને કૉલ કરો',
+        'मुख्य एजेंसी को कॉल करें',
+      );
+  String get tourConfirmAgencyCheckbox => pick(
+        'I have spoken with the Main Agency and confirmed this bus, tour dates, and total fare.',
+        'મેં મેઇન એજન્સી સાથે વાત કરીને આ બસ, તારીખ અને કુલ ભાડું કન્ફર્મ કરી લીધું છે.',
+        'मैंने मुख्य एजेंसी से बात करके बस, तिथियां और कुल किराया कन्फर्म कर लिया है।',
+      );
+  String get tourConfirmAgencyRequiredErr => pick(
+        'Please call Main Agency and tick the confirmation box before booking.',
+        'બુકિંગ કરતા પહેલા કૃપા કરીને મેઇન એજન્સી સાથે વાત કરીને ઉપરનું બોક્સ ટિક કરો.',
+        'कृपया पहले मुख्य एजेंसी से बात करें और ऊपर दिया गया कन्फर्मेशन बॉक्स टिक करें।',
+      );
+  String get tourFormSectionTitle => pick(
+        'New Full Bus Charter',
+        'નવું ફૂલ બસ ટૂર બુકિંગ',
+        'नई फुल बस चार्टर बुकिंग',
+      );
+  String get tourSelectBusLabel =>
+      pick('Select Bus *', 'બસ પસંદ કરો *', 'बस चुनें *');
+  String get tourStartDateLabel =>
+      pick('Tour Start Date *', 'ટૂર શરૂ તારીખ *', 'टूर शुरू तिथि *');
+  String get tourEndDateLabel =>
+      pick('Tour End Date *', 'ટૂર પૂર્ણ તારીખ *', 'टूर समाप्ति तिथि *');
+  String get tourDestinationLabel => pick(
+        'Tour Destination / Route *',
+        'ટૂર સ્થળ / રૂટની વિગત *',
+        'टूर गंतव्य / विवरण *',
+      );
+  String get tourNotesOptLabel => pick(
+        'Pickup Place / Special Notes (Optional)',
+        'ઉપડવાનું સ્થળ / ખાસ નોંધ (વૈકલ્પિક)',
+        'पिकअप स्थान / विशेष नोट्स (वैकल्पिक)',
+      );
+  String get tourTotalFareLabel => pick(
+        'Total Tour Fare (₹) *',
+        'કુલ ટૂર ભાડું (₹) *',
+        'कुल टूर किराया (₹) *',
+      );
+  String get tourAdvancePaidLabel => pick(
+        'Advance Deposit Received (₹)',
+        'મળેલ એડવાન્સ જમા (₹)',
+        'मिला अग्रिम जमा (₹)',
+      );
+  String get tourCommissionRateLabel => pick(
+        'Branch Tour Comm. %',
+        'બ્રાન્ચ ટૂર કમિશન %',
+        'शाखा टूर कमीशन %',
+      );
+  String get tourConfirmBookingBtn => pick(
+        'Lock Bus & Confirm Tour',
+        'બસ લોક કરી ટૂર કન્ફર્મ કરો',
+        'बस लॉक करें और टूर कन्फर्म करें',
+      );
+  String get tourNoBusesHint => pick(
+        'No buses in fleet yet. Main Agency must add a bus first.',
+        'હજી કોઈ બસ ઉમેરેલ નથી. પહેલા મેઇન એજન્સીએ બસ ઉમેરવી પડશે.',
+        'अभी कोई बस नहीं है। पहले मुख्य एजेंसी को बस जोड़नी होगी।',
+      );
+  String get tourEndBeforeStartErr => pick(
+        'End date cannot be earlier than start date.',
+        'ટૂર પૂર્ણ તારીખ શરૂ તારીખ કરતા પહેલાં ન હોઈ શકે.',
+        'समाप्ति तिथि प्रारंभ तिथि से पहले नहीं हो सकती।',
+      );
+  String get tourInvalidFareErr => pick(
+        'Please enter a valid total tour fare greater than ₹0.',
+        'કૃપા કરીને ₹0 કરતાં વધુ માન્ય ટૂર ભાડું દાખલ કરો.',
+        'कृपया ₹0 से अधिक मान्य कुल टूर किराया दर्ज करें।',
+      );
+  String get tourBookingSuccessSnack => pick(
+        'Bus locked for Full Tour! Individual seat booking on these dates is now disabled.',
+        'ફૂલ બસ ટૂર બુક થઈ ગઈ! આ તારીખોમાં સિંગલ સીટ બુકિંગ લોક થઈ ગયું છે.',
+        'फुल बस टूर बुक हो गया! इन तिथियों पर सिंगल सीट बुकिंग लॉक हो गई है।',
+      );
+  String tourBookedDatesWarn(String dest, String dates) => pick(
+        'Bus booked on $dates for $dest',
+        'આ બસ $dates ના રોજ $dest ટૂરમાં બુક છે',
+        'यह बस $dates को $dest टूर में बुक है',
+      );
+  String get tourLockedBannerTitle => pick(
+        'Individual Seat Booking Locked — Full Tour Charter',
+        'સિંગલ સીટ બુકિંગ બંધ — આખી બસ ટૂરમાં બુક છે',
+        'सिंगल सीट बुकिंग लॉक — पूरी बस टूर में बुक है',
+      );
+  String tourLockedBannerBody(String bus, String dest, String dates) => pick(
+        '$bus is reserved for a Full Tour Charter ($dest) on $dates. No individual seats can be sold for this trip date.',
+        'બસ $bus તા. $dates દરમિયાન "$dest" ટૂર માટે ફૂલ બુક થયેલી છે. આ તારીખે કોઈ અલગ સીટ બુક થઈ શકશે નહીં.',
+        'बस $bus दिनांक $dates को "$dest" टूर के लिए फुल बुक है। इस तारीख को कोई सिंगल सीट बुक नहीं की जा सकती।',
+      );
+  String tourSeatBookingLockedErr(String bus, String dest) => pick(
+        'Cannot book seats: $bus is locked for Full Tour ($dest) on this date.',
+        'સીટ બુક ન થઈ શકે: આ તારીખે $bus ફૂલ ટૂર ($dest) માં બુક છે.',
+        'सीट बुक नहीं हो सकती: इस तिथि को $bus फुल टूर ($dest) में बुक है।',
+      );
+  String get tourListTitle => pick(
+        'Booked Full-Bus Tours',
+        'બુક થયેલ ફૂલ-બસ ટૂર',
+        'बुक किए गए फुल-बस टूर',
+      );
+  String get tourFilterAll => pick('All Tours', 'બધી ટૂર', 'सभी टूर');
+  String get tourFilterActive =>
+      pick('Confirmed', 'કન્ફર્મ ટૂર', 'कन्फर्म टूर');
+  String get tourFilterCancelled =>
+      pick('Cancelled', 'રદ થયેલ', 'रद्द');
+  String get tourSearchHint => pick(
+        'Search customer, phone, destination or bus...',
+        'કસ્ટમર, ફોન, ટૂર સ્થળ કે બસ શોધો...',
+        'ग्राहक, फ़ोन, गंतव्य या बस खोजें...',
+      );
+  String get tourNoToursEmpty => pick(
+        'No tour charters booked yet.',
+        'હજી સુધી કોઈ ફૂલ-બસ ટૂર બુક થઈ નથી.',
+        'अभी तक कोई फुल-बस टूर बुक नहीं हुआ है।',
+      );
+  String tourDaysCount(int days) => pick(
+        days == 1 ? '1 Day' : '$days Days',
+        '$days દિવસ',
+        '$days दिन',
+      );
+  String get tourBalanceCollectBtn =>
+      pick('Collect Balance', 'બાકી રકમ જમા કરો', 'बकाया जमा करें');
+  String get tourCancelCharterBtn =>
+      pick('Cancel Charter', 'ટૂર રદ કરો', 'टूर रद्द करें');
+  String tourCancelConfirmBody(String bus, String dest) => pick(
+        'Cancel full-bus charter for $bus ($dest)? Seat bookings for those dates will reopen.',
+        '$bus ની "$dest" ટૂર રદ કરવી છે? તે પછી આ તારીખોમાં સીટ બુકિંગ ફરી ચાલુ થઈ જશે.',
+        'क्या $bus का "$dest" टूर रद्द करना है? इसके बाद उन तिथियों की सीट बुकिंग फिर खुल जाएगी।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

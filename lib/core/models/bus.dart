@@ -18,6 +18,177 @@ enum BusLayoutType {
   String toJson() => name;
 }
 
+/// Full-bus charter / tour booking attached to a [Bus] document.
+/// Stored inside `Bus.charterBookings` so date locks cost 0 extra Firestore reads.
+@immutable
+class BusCharterBooking {
+  final String id;
+  final String busId;
+  final String tenantId;
+  final DateTime startDate;
+  final DateTime endDate;
+  final String customerName;
+  final String customerPhone;
+  final String destination;
+  final String notes;
+  final double totalAmount;
+  final double advancePaid;
+  final double commissionPercent;
+  final double commissionAmount;
+  final String branchId;
+  final String branchName;
+  final String status; // 'confirmed' | 'cancelled'
+  final bool confirmedWithAgency;
+  final DateTime createdAt;
+
+  const BusCharterBooking({
+    required this.id,
+    required this.busId,
+    required this.tenantId,
+    required this.startDate,
+    required this.endDate,
+    required this.customerName,
+    required this.customerPhone,
+    required this.destination,
+    this.notes = '',
+    required this.totalAmount,
+    this.advancePaid = 0.0,
+    this.commissionPercent = 0.0,
+    this.commissionAmount = 0.0,
+    this.branchId = '',
+    this.branchName = '',
+    this.status = 'confirmed',
+    this.confirmedWithAgency = false,
+    required this.createdAt,
+  });
+
+  bool get isActive => status != 'cancelled';
+
+  double get balanceDue {
+    final rem = totalAmount - advancePaid;
+    return rem > 0 ? rem : 0.0;
+  }
+
+  double get agencyPayable {
+    final rem = totalAmount - commissionAmount;
+    return rem > 0 ? rem : 0.0;
+  }
+
+  static DateTime dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  static String dateKey(DateTime dt) =>
+      '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+
+  /// True when this active charter covers calendar [date] (inclusive).
+  bool coversDate(DateTime date) {
+    if (!isActive) return false;
+    final d = dateOnly(date);
+    final s = dateOnly(startDate);
+    final e = dateOnly(endDate);
+    return !d.isBefore(s) && !d.isAfter(e);
+  }
+
+  /// True when this active charter overlaps [rangeStart]..[rangeEnd] (inclusive).
+  bool overlapsRange(DateTime rangeStart, DateTime rangeEnd) {
+    if (!isActive) return false;
+    final s = dateOnly(startDate);
+    final e = dateOnly(endDate);
+    final rs = dateOnly(rangeStart);
+    final re = dateOnly(rangeEnd);
+    return !e.isBefore(rs) && !s.isAfter(re);
+  }
+
+  BusCharterBooking copyWith({
+    String? id,
+    String? busId,
+    String? tenantId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? customerName,
+    String? customerPhone,
+    String? destination,
+    String? notes,
+    double? totalAmount,
+    double? advancePaid,
+    double? commissionPercent,
+    double? commissionAmount,
+    String? branchId,
+    String? branchName,
+    String? status,
+    bool? confirmedWithAgency,
+    DateTime? createdAt,
+  }) {
+    return BusCharterBooking(
+      id: id ?? this.id,
+      busId: busId ?? this.busId,
+      tenantId: tenantId ?? this.tenantId,
+      startDate: startDate ?? this.startDate,
+      endDate: endDate ?? this.endDate,
+      customerName: customerName ?? this.customerName,
+      customerPhone: customerPhone ?? this.customerPhone,
+      destination: destination ?? this.destination,
+      notes: notes ?? this.notes,
+      totalAmount: totalAmount ?? this.totalAmount,
+      advancePaid: advancePaid ?? this.advancePaid,
+      commissionPercent: commissionPercent ?? this.commissionPercent,
+      commissionAmount: commissionAmount ?? this.commissionAmount,
+      branchId: branchId ?? this.branchId,
+      branchName: branchName ?? this.branchName,
+      status: status ?? this.status,
+      confirmedWithAgency: confirmedWithAgency ?? this.confirmedWithAgency,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  factory BusCharterBooking.fromJson(Map<String, dynamic> json) {
+    final parsedStart = parseDateTime(json['startDate']) ?? DateTime.now();
+    final parsedEnd = parseDateTime(json['endDate']) ?? parsedStart;
+    return BusCharterBooking(
+      id: json['id'] as String? ?? '',
+      busId: json['busId'] as String? ?? '',
+      tenantId: json['tenantId'] as String? ?? '',
+      startDate: dateOnly(parsedStart),
+      endDate: dateOnly(parsedEnd.isBefore(parsedStart) ? parsedStart : parsedEnd),
+      customerName: json['customerName'] as String? ?? '',
+      customerPhone: json['customerPhone'] as String? ?? '',
+      destination: json['destination'] as String? ?? '',
+      notes: json['notes'] as String? ?? '',
+      totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
+      advancePaid: (json['advancePaid'] as num?)?.toDouble() ?? 0.0,
+      commissionPercent: (json['commissionPercent'] as num?)?.toDouble() ?? 0.0,
+      commissionAmount: (json['commissionAmount'] as num?)?.toDouble() ?? 0.0,
+      branchId: json['branchId'] as String? ?? '',
+      branchName: json['branchName'] as String? ?? '',
+      status: json['status'] as String? ?? 'confirmed',
+      confirmedWithAgency: json['confirmedWithAgency'] as bool? ?? false,
+      createdAt: parseDateTime(json['createdAt']) ?? DateTime.now(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'busId': busId,
+      'tenantId': tenantId,
+      'startDate': dateOnly(startDate).toIso8601String(),
+      'endDate': dateOnly(endDate).toIso8601String(),
+      'customerName': customerName,
+      'customerPhone': customerPhone,
+      'destination': destination,
+      if (notes.isNotEmpty) 'notes': notes,
+      'totalAmount': totalAmount,
+      'advancePaid': advancePaid,
+      'commissionPercent': commissionPercent,
+      'commissionAmount': commissionAmount,
+      if (branchId.isNotEmpty) 'branchId': branchId,
+      if (branchName.isNotEmpty) 'branchName': branchName,
+      'status': status,
+      'confirmedWithAgency': confirmedWithAgency,
+      'createdAt': createdAt.toIso8601String(),
+    };
+  }
+}
+
 @immutable
 class Bus {
   final String id;
@@ -32,6 +203,7 @@ class Bus {
   final DateTime? pucExpiresAt;
   final DateTime? fitnessExpiresAt;
   final DateTime? permitExpiresAt;
+  final List<BusCharterBooking> charterBookings;
 
   const Bus({
     required this.id,
@@ -46,7 +218,27 @@ class Bus {
     this.pucExpiresAt,
     this.fitnessExpiresAt,
     this.permitExpiresAt,
+    this.charterBookings = const [],
   });
+
+  List<BusCharterBooking> get activeCharters =>
+      charterBookings.where((c) => c.isActive).toList();
+
+  /// Returns the active full-bus charter covering [date] (if any).
+  BusCharterBooking? activeCharterForDate(DateTime date) {
+    for (final c in charterBookings) {
+      if (c.coversDate(date)) return c;
+    }
+    return null;
+  }
+
+  /// Returns the first active full-bus charter overlapping [start]..[end] (if any).
+  BusCharterBooking? charterOverlappingRange(DateTime start, DateTime end) {
+    for (final c in charterBookings) {
+      if (c.overlapsRange(start, end)) return c;
+    }
+    return null;
+  }
 
   List<({String docType, DateTime expiry, bool isExpired})> expiringDocuments({
     int withinDays = 15,
@@ -116,6 +308,7 @@ class Bus {
     DateTime? fitnessExpiresAt,
     DateTime? permitExpiresAt,
     bool clearComplianceDates = false,
+    List<BusCharterBooking>? charterBookings,
   }) {
     return Bus(
       id: id ?? this.id,
@@ -137,6 +330,7 @@ class Bus {
       permitExpiresAt: clearComplianceDates
           ? permitExpiresAt
           : (permitExpiresAt ?? this.permitExpiresAt),
+      charterBookings: charterBookings ?? this.charterBookings,
     );
   }
 
@@ -157,6 +351,10 @@ class Bus {
       pucExpiresAt: parseDateTime(json['pucExpiresAt']),
       fitnessExpiresAt: parseDateTime(json['fitnessExpiresAt']),
       permitExpiresAt: parseDateTime(json['permitExpiresAt']),
+      charterBookings: (json['charterBookings'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => BusCharterBooking.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
     );
   }
 
@@ -178,6 +376,8 @@ class Bus {
         'fitnessExpiresAt': fitnessExpiresAt!.toIso8601String(),
       if (permitExpiresAt != null)
         'permitExpiresAt': permitExpiresAt!.toIso8601String(),
+      if (charterBookings.isNotEmpty)
+        'charterBookings': charterBookings.map((e) => e.toJson()).toList(),
     };
   }
 

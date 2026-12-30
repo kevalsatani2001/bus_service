@@ -146,7 +146,12 @@ service cloud.firestore {
       allow create: if isAdmin() || isAgentFor(request.resource.data.tenantId);
       allow update: if isAdmin()
         || (isAgentFor(resource.data.tenantId)
-            && request.resource.data.tenantId == resource.data.tenantId);
+            && request.resource.data.tenantId == resource.data.tenantId)
+        || (isBranchFor(resource.data.tenantId)
+            && request.resource.data.tenantId == resource.data.tenantId
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['charterBookings'])
+            && request.resource.data.charterBookings is list
+            && request.resource.data.charterBookings.size() >= resource.data.get('charterBookings', []).size());
       allow delete: if isAdmin() || isAgentFor(resource.data.tenantId);
     }
 

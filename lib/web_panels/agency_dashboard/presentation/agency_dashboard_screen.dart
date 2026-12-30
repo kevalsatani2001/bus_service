@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/agency_overview_tab.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/bus_photo_uploader.dart';
+import 'package:bus_service/web_panels/agency_dashboard/widgets/tour_charter_tab.dart';
 import 'package:bus_service/core/blocs/auth_bloc.dart';
 import 'package:bus_service/core/blocs/theme_bloc.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
@@ -143,6 +144,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               : l10n.navTripMemoBookings,
           'icon': Icons.fact_check_outlined,
         },
+        {'id': 11, 'title': l10n.navTourCharter, 'icon': Icons.tour_rounded},
         {'id': 1, 'title': l10n.navLiveGpsFleet, 'icon': Icons.radar_rounded},
       ];
     }
@@ -160,6 +162,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             : l10n.navTripMemoBookings,
         'icon': Icons.fact_check_outlined,
       },
+      {'id': 11, 'title': l10n.navTourCharter, 'icon': Icons.tour_rounded},
       {'id': 7, 'title': l10n.driversTab, 'icon': Icons.people_outline},
       {'id': 8, 'title': l10n.branchesTab, 'icon': Icons.apartment_rounded},
       {'id': 9, 'title': l10n.noticesTabLabel, 'icon': Icons.campaign_outlined},
@@ -1047,6 +1050,24 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
               );
       case 10:
         return _isBranchMode ? _buildBookTicketTab() : _buildProfileTab();
+      case 11:
+        return TourCharterTab(
+          tenantId: _tenantId,
+          agencyName: _agencyTenant?.name ?? context.l10n.travelAgencyFallback,
+          agencyPhone: (_agencyTenant?.effectiveEmergencyPhone ??
+                  _agencyTenant?.phone ??
+                  '')
+              .trim(),
+          buses: _buses,
+          primaryColor: _primaryColor,
+          isBranchMode: _isBranchMode,
+          branchId: _isBranchMode ? _session?.uid : null,
+          branchName: _isBranchMode ? _session?.effectiveBranchName : null,
+          branchCharterCommissionPercent:
+              _session?.branchCharterCommissionPercent ?? 0.0,
+          isBookingLocked: _agencyTenant?.isSubscriptionLocked() ?? false,
+          onChartersChanged: _loadData,
+        );
       default:
         return const SizedBox.shrink();
     }
@@ -3337,6 +3358,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                               color: const Color(0xFFFDE68A),
                                               backgroundColor: Colors.amber.withValues(alpha: 0.22),
                                             ),
+                                            AppDesign.statusBadge(
+                                              label: '${branch.charterCommissionPercent.toStringAsFixed(branch.charterCommissionPercent == branch.charterCommissionPercent.roundToDouble() ? 0 : 1)}% Tour',
+                                              color: const Color(0xFF7DD3FC),
+                                              backgroundColor: const Color(0xFF0EA5E9).withValues(alpha: 0.22),
+                                            ),
                                           ],
                                         ),
                                       ],
@@ -3456,6 +3482,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 : 1,
           ),
     );
+    final charterCommissionCtrl = TextEditingController(
+      text: (initialBranch?.charterCommissionPercent ?? 10)
+          .toStringAsFixed(
+            (initialBranch?.charterCommissionPercent ?? 10) ==
+                    (initialBranch?.charterCommissionPercent ?? 10).roundToDouble()
+                ? 0
+                : 1,
+          ),
+    );
     final passwordCtrl = TextEditingController(text: '123456');
     var obscurePin = false;
     var saving = false;
@@ -3481,6 +3516,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                 : '98XXXXXXXX';
             final previewCommPct =
                 (double.tryParse(commissionCtrl.text.trim()) ?? 0.0)
+                    .clamp(0.0, 50.0);
+            final previewCharterPct =
+                (double.tryParse(charterCommissionCtrl.text.trim()) ?? 0.0)
                     .clamp(0.0, 50.0);
 
             return PremiumFormScreen(
@@ -3515,6 +3553,9 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   final commPct =
                       (double.tryParse(commissionCtrl.text.trim()) ?? 0.0)
                           .clamp(0.0, 50.0);
+                  final charterCommPct =
+                      (double.tryParse(charterCommissionCtrl.text.trim()) ?? 0.0)
+                          .clamp(0.0, 50.0);
                   if (isEdit) {
                     final updated = initialBranch.copyWith(
                       name: effectiveManager,
@@ -3523,6 +3564,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       branchName: office,
                       branchCity: city,
                       commissionPercent: commPct,
+                      charterCommissionPercent: charterCommPct,
                       role: UserRole.branch,
                     );
                     await FirestoreService.instance.updateStaffProfile(updated);
@@ -3539,6 +3581,7 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       branchName: office,
                       branchCity: city,
                       commissionPercent: commPct,
+                      charterCommissionPercent: charterCommPct,
                     );
                     await FirestoreService.instance.saveStaffWithPin(
                       branchStaff,
@@ -3622,6 +3665,18 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       accent: AppDesign.emerald,
                     ),
                   );
+                  final charterCommissionField = TextField(
+                    controller: charterCommissionCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.branchTourCommPctLabel,
+                      hint: '0 - 50%',
+                      prefixIcon: Icons.tour_rounded,
+                      accent: const Color(0xFF0EA5E9),
+                    ),
+                  );
                   final passwordField = TextField(
                     controller: passwordCtrl,
                     obscureText: obscurePin,
@@ -3687,22 +3742,25 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            if (!isEdit)
-                              Row(
-                                children: [
-                                  Expanded(child: commissionField),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: passwordField),
-                                ],
-                              )
-                            else
-                              commissionField,
+                            Row(
+                              children: [
+                                Expanded(child: commissionField),
+                                const SizedBox(width: 12),
+                                Expanded(child: charterCommissionField),
+                              ],
+                            ),
+                            if (!isEdit) ...[
+                              const SizedBox(height: 12),
+                              passwordField,
+                            ],
                           ] else ...[
                             phoneField,
                             const SizedBox(height: 12),
                             emailField,
                             const SizedBox(height: 12),
                             commissionField,
+                            const SizedBox(height: 12),
+                            charterCommissionField,
                             if (!isEdit) ...[
                               const SizedBox(height: 12),
                               passwordField,
@@ -3763,6 +3821,11 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                                                 label: '${previewCommPct.toStringAsFixed(previewCommPct == previewCommPct.roundToDouble() ? 0 : 1)}% Comm.',
                                                 color: const Color(0xFF6EE7B7),
                                                 backgroundColor: AppDesign.emerald.withValues(alpha: 0.24),
+                                              ),
+                                              AppDesign.statusBadge(
+                                                label: '${previewCharterPct.toStringAsFixed(previewCharterPct == previewCharterPct.roundToDouble() ? 0 : 1)}% Tour',
+                                                color: const Color(0xFFFDE68A),
+                                                backgroundColor: Colors.amber.withValues(alpha: 0.22),
                                               ),
                                             ],
                                           ),
@@ -5816,6 +5879,50 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                       ],
                       onChanged: (v) => setDialogState(() => busId = v),
                     ),
+                    if (busId != null && !Trip.isTbaBusId(busId!)) ...[
+                      Builder(
+                        builder: (_) {
+                          final chosen =
+                              _buses.where((b) => b.id == busId).firstOrNull;
+                          final conflict =
+                              chosen?.activeCharterForDate(departureDateTime);
+                          if (conflict == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppDesign.coral.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppDesign.coral.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.block_rounded,
+                                      size: 16, color: AppDesign.coral),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.tourBookedDatesWarn(
+                                        conflict.destination,
+                                        '${BusCharterBooking.dateKey(conflict.startDate)} → ${BusCharterBooking.dateKey(conflict.endDate)}',
+                                      ),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppDesign.coral,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -6080,7 +6187,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   agencyName: _agencyTenant?.name,
                   isBookingLocked: _agencyTenant?.isSubscriptionLocked() ?? false,
                   onTicketBooked: _refreshTicketsOnly,
-                  refreshVersion: _trips.length * 100 + _routes.length * 10 + _buses.length,
+                  refreshVersion: _trips.length * 100 +
+                      _routes.length * 10 +
+                      _buses.length +
+                      _buses.fold<int>(0, (s, b) => s + b.activeCharters.length * 1000),
                 ),
               ],
             ),

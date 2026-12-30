@@ -669,6 +669,189 @@ class FirestoreService {
     }
   }
 
+  // ── Full-Bus Tour Charter Bookings (0 extra quota) ──────────────────
+
+  Future<Bus?> _findBusForTenant(String tenantId, String busId) async {
+    final cachedLocal = _localBuses.where((b) => b.id == busId).firstOrNull;
+    if (cachedLocal != null) return cachedLocal;
+    final fleet = await getBuses(tenantId);
+    return fleet.where((b) => b.id == busId).firstOrNull ?? await getBus(busId);
+  }
+
+  Future<Bus> _persistBusCharters(
+    Bus bus,
+    List<BusCharterBooking> updatedCharters,
+  ) async {
+    final updatedBus = bus.copyWith(charterBookings: updatedCharters);
+    _localBuses.removeWhere((b) => b.id == bus.id);
+    _localBuses.add(updatedBus);
+    await _saveLocalBuses();
+    _ttlCache['bus:${bus.id}'] =
+        _CacheEntry<Bus>(updatedBus, DateTime.now().add(_staticDataTtl));
+    _patchListCache<Bus>('buses:${bus.tenantId}', (list) {
+      list.removeWhere((b) => b.id == bus.id);
+      list.add(updatedBus);
+      return list;
+    });
+    await _markPersistentFresh('bus:${bus.id}', _persistentStaticTtl, save: false);
+    await _markPersistentFresh('buses:${bus.tenantId}', _persistentStaticTtl);
+
+    final db = _db;
+    if (db != null) {
+      await db.collection('buses').doc(bus.id).update({
+        'charterBookings': updatedCharters.map((c) => c.toJson()).toList(),
+      });
+    }
+    return updatedBus;
+  }
+
+  /// Books a full bus for a multi-day or single-day tour charter.
+  /// Validates:
+  /// 1) Start/End dates and deposit <= total fare.
+  /// 2) No overlapping active charter on [busId].
+  /// 3) No active scheduled/live trip on [busId] in that date range with booked seats.
+  Future<Bus> bookBusCharter({
+    required String tenantId,
+    required String busId,
+    required DateTime startDate,
+    required DateTime endDate,
+    required String customerName,
+    required String customerPhone,
+    required String destination,
+    String notes = '',
+    required double totalAmount,
+    double advancePaid = 0.0,
+    double commissionPercent = 0.0,
+    String branchId = '',
+    String branchName = '',
+    bool confirmedWithAgency = false,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final start = BusCharterBooking.dateOnly(startDate);
+    final end = BusCharterBooking.dateOnly(endDate);
+    if (end.isBefore(start)) {
+      throw Exception('End date cannot be before start date.');
+    }
+    if (totalAmount <= 0) {
+      throw Exception('Tour charter amount must be greater than ₹0.');
+    }
+    if (advancePaid < 0) {
+      throw Exception('Advance deposit cannot be negative.');
+    }
+    if (advancePaid > totalAmount + 0.001) {
+      throw Exception(
+        'Advance deposit (₹${advancePaid.toStringAsFixed(0)}) cannot exceed total charter fare (₹${totalAmount.toStringAsFixed(0)}).',
+      );
+    }
+    if (Trip.isTbaBusId(busId)) {
+      throw Exception('Select an actual bus for full-bus tour charter.');
+    }
+
+    final bus = await _findBusForTenant(tenantId, busId);
+    if (bus == null) {
+      throw Exception('Bus not found.');
+    }
+
+    final overlap = bus.charterOverlappingRange(start, end);
+    if (overlap != null) {
+      throw Exception(
+        'Bus ${bus.busNumber} is already booked for tour (${overlap.destination}) from ${BusCharterBooking.dateKey(overlap.startDate)} to ${BusCharterBooking.dateKey(overlap.endDate)}.',
+      );
+    }
+
+    // Check if any scheduled/live trip using this bus on overlapping dates already has booked seats
+    final trips = await getTrips(tenantId);
+    for (final trip in trips) {
+      if (trip.busId != busId || trip.status == TripStatus.completed) continue;
+      final tripDay = BusCharterBooking.dateOnly(trip.startDateTime);
+      if (!tripDay.isBefore(start) && !tripDay.isAfter(end)) {
+        final seats = await getBookedSeats(trip.id, tenantId: tenantId);
+        if (seats.isNotEmpty) {
+          throw Exception(
+            'Bus ${bus.busNumber} already has ${seats.length} booked seat(s) on ${BusCharterBooking.dateKey(tripDay)} (Trip ${trip.id}). Clear/reassign that trip first.',
+          );
+        }
+      }
+    }
+
+    final safePct = commissionPercent.clamp(0.0, 100.0).toDouble();
+    final commAmt = (totalAmount * safePct / 100.0).roundToDouble();
+    final charter = BusCharterBooking(
+      id: 'chr_${DateTime.now().millisecondsSinceEpoch}_${bus.charterBookings.length + 1}',
+      busId: busId,
+      tenantId: tenantId,
+      startDate: start,
+      endDate: end,
+      customerName: customerName.trim(),
+      customerPhone: customerPhone.trim(),
+      destination: destination.trim(),
+      notes: notes.trim(),
+      totalAmount: totalAmount,
+      advancePaid: advancePaid,
+      commissionPercent: safePct,
+      commissionAmount: commAmt,
+      branchId: branchId,
+      branchName: branchName,
+      status: 'confirmed',
+      confirmedWithAgency: confirmedWithAgency,
+      createdAt: DateTime.now(),
+    );
+
+    final updated = [...bus.charterBookings, charter];
+    return _persistBusCharters(bus, updated);
+  }
+
+  /// Collects pending balance on an existing full-bus tour charter (capped at balanceDue).
+  Future<Bus> collectCharterBalance({
+    required String tenantId,
+    required String busId,
+    required String charterId,
+    required double additionalPaid,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final bus = await _findBusForTenant(tenantId, busId);
+    if (bus == null) throw Exception('Bus not found.');
+    final idx = bus.charterBookings.indexWhere((c) => c.id == charterId);
+    if (idx == -1) throw Exception('Charter booking not found.');
+
+    final existing = bus.charterBookings[idx];
+    if (additionalPaid <= 0) {
+      throw Exception('Collection amount must be greater than ₹0.');
+    }
+    if (additionalPaid > existing.balanceDue + 0.001) {
+      throw Exception(
+        'Collection amount cannot exceed balance due (₹${existing.balanceDue.toStringAsFixed(0)}).',
+      );
+    }
+
+    final updatedItem = existing.copyWith(
+      advancePaid: (existing.advancePaid + additionalPaid)
+          .clamp(0.0, existing.totalAmount)
+          .toDouble(),
+    );
+    final updated = List<BusCharterBooking>.from(bus.charterBookings)
+      ..[idx] = updatedItem;
+    return _persistBusCharters(bus, updated);
+  }
+
+  /// Cancels a full-bus tour charter (Main Agency / Admin action), freeing those dates.
+  Future<Bus> cancelBusCharter({
+    required String tenantId,
+    required String busId,
+    required String charterId,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final bus = await _findBusForTenant(tenantId, busId);
+    if (bus == null) throw Exception('Bus not found.');
+    final idx = bus.charterBookings.indexWhere((c) => c.id == charterId);
+    if (idx == -1) throw Exception('Charter booking not found.');
+
+    final updatedItem = bus.charterBookings[idx].copyWith(status: 'cancelled');
+    final updated = List<BusCharterBooking>.from(bus.charterBookings)
+      ..[idx] = updatedItem;
+    return _persistBusCharters(bus, updated);
+  }
+
   // ── Staff ──────────────────────────────────────────────────────────
 
   Future<List<UserStaff>> getStaff(String tenantId, {bool forceRefresh = false}) {
@@ -1100,6 +1283,15 @@ class FirestoreService {
 
   Future<void> addTrip(Trip trip, {String? busNumber}) async {
     await _ensureLocalDbInitialized();
+    if (!Trip.isTbaBusId(trip.busId)) {
+      final bus = await _findBusForTenant(trip.tenantId, trip.busId);
+      final charter = bus?.activeCharterForDate(trip.startDateTime);
+      if (charter != null) {
+        throw Exception(
+          'Bus ${bus!.busNumber} is booked for Full Tour Charter (${charter.destination}) on ${BusCharterBooking.dateKey(trip.startDateTime)}. Choose another bus or date.',
+        );
+      }
+    }
     _localTrips.removeWhere((t) => t.id == trip.id);
     _localTrips.add(trip);
     await _saveLocalTrips();
@@ -1148,6 +1340,19 @@ class FirestoreService {
   }) async {
     await _ensureLocalDbInitialized();
     final idx = _localTrips.indexWhere((t) => t.id == tripId);
+    if (!Trip.isTbaBusId(busId)) {
+      final targetTrip =
+          idx != -1 ? _localTrips[idx] : await getTrip(tripId);
+      if (targetTrip != null) {
+        final bus = await _findBusForTenant(tenantId, busId);
+        final charter = bus?.activeCharterForDate(targetTrip.startDateTime);
+        if (charter != null) {
+          throw Exception(
+            'Bus ${bus!.busNumber} is booked for Full Tour Charter (${charter.destination}) on ${BusCharterBooking.dateKey(targetTrip.startDateTime)}.',
+          );
+        }
+      }
+    }
     if (idx != -1) {
       final updated = _localTrips[idx].copyWith(busId: busId);
       _localTrips[idx] = updated;
@@ -1188,6 +1393,17 @@ class FirestoreService {
   Future<void> addTripsBatch(List<Trip> trips) async {
     if (trips.isEmpty) return;
     await _ensureLocalDbInitialized();
+    for (final trip in trips) {
+      if (!Trip.isTbaBusId(trip.busId)) {
+        final bus = await _findBusForTenant(trip.tenantId, trip.busId);
+        final charter = bus?.activeCharterForDate(trip.startDateTime);
+        if (charter != null) {
+          throw Exception(
+            'Bus ${bus!.busNumber} is booked for Full Tour Charter (${charter.destination}) on ${BusCharterBooking.dateKey(trip.startDateTime)}. Choose another bus or dates.',
+          );
+        }
+      }
+    }
     for (final trip in trips) {
       _localTrips.removeWhere((t) => t.id == trip.id);
       _localTrips.add(trip);
@@ -1450,6 +1666,22 @@ class FirestoreService {
   Future<void> saveTicket(Ticket ticket) async {
     await _ensureLocalDbInitialized();
     final existed = _localTickets.any((t) => t.id == ticket.id);
+    if (!existed && !ticket.isCancelled) {
+      final matchedTrip =
+          _localTrips.where((t) => t.id == ticket.tripId).firstOrNull;
+      if (matchedTrip != null && !matchedTrip.isBusPendingAssign) {
+        final bus = _localBuses
+                .where((b) => b.id == matchedTrip.busId)
+                .firstOrNull ??
+            await getBus(matchedTrip.busId);
+        final charter = bus?.activeCharterForDate(matchedTrip.startDateTime);
+        if (charter != null) {
+          throw Exception(
+            'Bus ${bus!.busNumber} is booked for Full Tour Charter (${charter.destination}) on ${BusCharterBooking.dateKey(matchedTrip.startDateTime)}. Individual seat booking is locked.',
+          );
+        }
+      }
+    }
     _localTickets.removeWhere((t) => t.id == ticket.id);
     _localTickets.add(ticket);
     await _saveLocalTickets();
@@ -3444,6 +3676,7 @@ class FirestoreService {
             branchName: staff.branchName ?? '',
             branchCity: staff.branchCity ?? '',
             branchCommissionPercent: staff.commissionPercent,
+            branchCharterCommissionPercent: staff.charterCommissionPercent,
           );
         }
       }

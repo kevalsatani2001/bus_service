@@ -75,6 +75,7 @@ class AuthService {
             branchName: staff.branchName ?? '',
             branchCity: staff.branchCity ?? '',
             branchCommissionPercent: staff.commissionPercent,
+            branchCharterCommissionPercent: staff.charterCommissionPercent,
           );
         } else {
           throw AuthException(AppL10n.current.staffProfileNotFound);
@@ -142,6 +143,7 @@ class AuthService {
         branchName: staff.branchName ?? '',
         branchCity: staff.branchCity ?? '',
         branchCommissionPercent: staff.commissionPercent,
+        branchCharterCommissionPercent: staff.charterCommissionPercent,
       );
       FirestoreService.instance.setSessionTenantId(session.tenantId);
       return session;
