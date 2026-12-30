@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/core/theme/app_design.dart';
 import 'package:bus_service/core/widgets/premium_form_dialog.dart';
 
 /// Full Bus Tour / Charter booking studio + fleet charter ledger.
-/// Stores bookings inside `Bus.charterBookings` so date-locks cost 0 extra Firestore reads.
+/// Includes Origin -> Optional Via -> Destination road discovery with KM options
+/// (NO intermediate village stops) and Main Agency Edit/Change/Cancel controls.
 class TourCharterTab extends StatefulWidget {
   final String tenantId;
   final String agencyName;
@@ -20,6 +23,7 @@ class TourCharterTab extends StatefulWidget {
   final double branchCharterCommissionPercent;
   final bool isBookingLocked;
   final VoidCallback onChartersChanged;
+  final RouteDiscoveryService? discoveryService;
 
   const TourCharterTab({
     super.key,
@@ -34,6 +38,7 @@ class TourCharterTab extends StatefulWidget {
     this.branchCharterCommissionPercent = 0.0,
     this.isBookingLocked = false,
     required this.onChartersChanged,
+    this.discoveryService,
   });
 
   @override
@@ -44,6 +49,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
   final _formKey = GlobalKey<FormState>();
   final _customerNameCtrl = TextEditingController();
   final _customerPhoneCtrl = TextEditingController();
+  final _originCtrl = TextEditingController();
   final _destinationCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final _totalAmountCtrl = TextEditingController();
@@ -51,9 +57,18 @@ class _TourCharterTabState extends State<TourCharterTab> {
   final _customCommPctCtrl = TextEditingController(text: '0');
   final _searchCtrl = TextEditingController();
 
+  late final RouteDiscoveryService _discovery;
+  List<String> _viaNames = [];
+  String _selectedRoadSummary = '';
+  double _selectedDistanceKm = 0.0;
+  int _selectedDurationMinutes = 0;
+  int _routeSelectorResetNonce = 0;
+
   String? _selectedBusId;
-  DateTime _startDate = BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
-  DateTime _endDate = BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
+  DateTime _startDate =
+      BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
+  DateTime _endDate =
+      BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
   bool _confirmedWithAgency = false;
   bool _submitting = false;
   String _statusFilter = 'all'; // 'all' | 'confirmed' | 'cancelled'
@@ -62,6 +77,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
   @override
   void initState() {
     super.initState();
+    _discovery = widget.discoveryService ?? RouteDiscoveryService();
     if (widget.buses.isNotEmpty) {
       _selectedBusId = widget.buses.first.id;
     }
@@ -82,6 +98,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
   void dispose() {
     _customerNameCtrl.dispose();
     _customerPhoneCtrl.dispose();
+    _originCtrl.dispose();
     _destinationCtrl.dispose();
     _notesCtrl.dispose();
     _totalAmountCtrl.dispose();
@@ -196,7 +213,12 @@ class _TourCharterTabState extends State<TourCharterTab> {
         endDate: _endDate,
         customerName: _customerNameCtrl.text.trim(),
         customerPhone: _customerPhoneCtrl.text.trim(),
+        origin: _originCtrl.text.trim(),
+        viaStops: _viaNames,
         destination: _destinationCtrl.text.trim(),
+        selectedRoadSummary: _selectedRoadSummary,
+        distanceKm: _selectedDistanceKm,
+        durationMinutes: _selectedDurationMinutes,
         notes: _notesCtrl.text.trim(),
         totalAmount: totalAmt,
         advancePaid: advanceAmt,
@@ -208,6 +230,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
       if (!mounted) return;
       _customerNameCtrl.clear();
       _customerPhoneCtrl.clear();
+      _originCtrl.clear();
       _destinationCtrl.clear();
       _notesCtrl.clear();
       _totalAmountCtrl.clear();
@@ -215,6 +238,11 @@ class _TourCharterTabState extends State<TourCharterTab> {
       setState(() {
         _submitting = false;
         _confirmedWithAgency = false;
+        _viaNames = [];
+        _selectedRoadSummary = '';
+        _selectedDistanceKm = 0.0;
+        _selectedDurationMinutes = 0;
+        _routeSelectorResetNonce++;
       });
       _showSnack(l10n.tourBookingSuccessSnack);
       widget.onChartersChanged();
@@ -222,6 +250,416 @@ class _TourCharterTabState extends State<TourCharterTab> {
       if (!mounted) return;
       setState(() => _submitting = false);
       _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  /// Main Agency ONLY: edit or change route/via/road, bus, dates, or fare on a charter.
+  Future<void> _showEditCharterDialog(Bus bus, BusCharterBooking charter) async {
+    final l10n = context.l10n;
+    final editFormKey = GlobalKey<FormState>();
+    var editBusId = bus.id;
+    var editStart = charter.startDate;
+    var editEnd = charter.endDate;
+    final nameCtrl = TextEditingController(text: charter.customerName);
+    final phoneCtrl = TextEditingController(text: charter.customerPhone);
+    final originCtrl = TextEditingController(text: charter.origin);
+    final destCtrl = TextEditingController(text: charter.destination);
+    final notesCtrl = TextEditingController(text: charter.notes);
+    final totalCtrl =
+        TextEditingController(text: charter.totalAmount.toStringAsFixed(0));
+    final advCtrl =
+        TextEditingController(text: charter.advancePaid.toStringAsFixed(0));
+    final commCtrl = TextEditingController(
+      text: charter.commissionPercent.toStringAsFixed(
+        charter.commissionPercent == charter.commissionPercent.roundToDouble()
+            ? 0
+            : 1,
+      ),
+    );
+    var editVias = List<String>.from(charter.viaStops);
+    var editRoadSummary = charter.selectedRoadSummary;
+    var editDistanceKm = charter.distanceKm;
+    var editDurationMin = charter.durationMinutes;
+    var saving = false;
+    String? dialogErr;
+
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final adaptiveAccent =
+              AppDesign.adaptiveAccent(ctx, widget.primaryColor);
+          final parsedTot = double.tryParse(totalCtrl.text.trim()) ?? 0.0;
+          final parsedPct = (double.tryParse(commCtrl.text.trim()) ?? 0.0)
+              .clamp(0.0, 50.0)
+              .toDouble();
+          final previewComm = (parsedTot * parsedPct / 100.0).roundToDouble();
+
+          return AlertDialog(
+            title: Text(
+              l10n.tourEditCharterTitle,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
+            ),
+            content: SizedBox(
+              width: 660,
+              child: SingleChildScrollView(
+                child: Form(
+                  key: editFormKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (charter.branchName.isNotEmpty) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: AppDesign.amber.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${charter.branchName} • ${charter.commissionPercent.toStringAsFixed(charter.commissionPercent == charter.commissionPercent.roundToDouble() ? 0 : 1)}% ${l10n.tourCommShort}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: AppDesign.amber,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('edit_bus_$editBusId'),
+                        initialValue: widget.buses.any((b) => b.id == editBusId)
+                            ? editBusId
+                            : widget.buses.firstOrNull?.id,
+                        isExpanded: true,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: l10n.tourSelectBusLabel,
+                          prefixIcon: Icons.directions_bus_rounded,
+                          accent: adaptiveAccent,
+                        ),
+                        items: widget.buses
+                            .map((b) => DropdownMenuItem<String>(
+                                  value: b.id,
+                                  child: Text(
+                                    '${b.busNumber} • ${b.layoutType == BusLayoutType.sleeper ? "Sleeper" : "Seater"} (${b.totalSeats})',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDlg(() => editBusId = v);
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _DatePickerTile(
+                              label: l10n.tourStartDateLabel,
+                              dateText: _fmtDate(editStart),
+                              accent: adaptiveAccent,
+                              onTap: () async {
+                                final today =
+                                    BusCharterBooking.dateOnly(DateTime.now());
+                                final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: editStart,
+                                  firstDate: today.subtract(
+                                      const Duration(days: 30)),
+                                  lastDate:
+                                      today.add(const Duration(days: 365)),
+                                );
+                                if (picked == null) return;
+                                setDlg(() {
+                                  editStart =
+                                      BusCharterBooking.dateOnly(picked);
+                                  if (editEnd.isBefore(editStart)) {
+                                    editEnd = editStart;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _DatePickerTile(
+                              label: l10n.tourEndDateLabel,
+                              dateText: _fmtDate(editEnd),
+                              accent: adaptiveAccent,
+                              onTap: () async {
+                                final today =
+                                    BusCharterBooking.dateOnly(DateTime.now());
+                                final picked = await showDatePicker(
+                                  context: ctx,
+                                  initialDate: editEnd.isBefore(editStart)
+                                      ? editStart
+                                      : editEnd,
+                                  firstDate: editStart,
+                                  lastDate:
+                                      today.add(const Duration(days: 365)),
+                                );
+                                if (picked == null) return;
+                                setDlg(() {
+                                  editEnd = BusCharterBooking.dateOnly(picked);
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _TourRouteSelectorSection(
+                        discovery: _discovery,
+                        originController: originCtrl,
+                        destinationController: destCtrl,
+                        initialViaNames: editVias,
+                        initialRoadSummary: editRoadSummary,
+                        initialDistanceKm: editDistanceKm,
+                        initialDurationMinutes: editDurationMin,
+                        accent: adaptiveAccent,
+                        onRouteChanged: ({
+                          required List<String> viaNames,
+                          required String roadSummary,
+                          required double distanceKm,
+                          required int durationMinutes,
+                        }) {
+                          setDlg(() {
+                            editVias = viaNames;
+                            editRoadSummary = roadSummary;
+                            editDistanceKm = distanceKm;
+                            editDurationMin = durationMinutes;
+                          });
+                        },
+                        onApplyEstimatedFare: (amt) {
+                          totalCtrl.text = amt.toStringAsFixed(0);
+                          setDlg(() {});
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: nameCtrl,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: l10n.passengerNameLabel,
+                                prefixIcon: Icons.person_outline_rounded,
+                                accent: adaptiveAccent,
+                              ),
+                              validator: (v) => (v == null || v.trim().isEmpty)
+                                  ? l10n.enterPassengerNameError
+                                  : null,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: phoneCtrl,
+                              keyboardType: TextInputType.phone,
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: l10n.phoneNumberLabel,
+                                prefixIcon: Icons.phone_outlined,
+                                accent: adaptiveAccent,
+                              ),
+                              validator: (v) =>
+                                  (v == null || v.trim().length < 8)
+                                      ? l10n.enterValidPhoneError
+                                      : null,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: notesCtrl,
+                        decoration: premiumInputDecoration(
+                          ctx,
+                          label: l10n.tourNotesOptLabel,
+                          prefixIcon: Icons.notes_rounded,
+                          accent: adaptiveAccent,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: totalCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              onChanged: (_) => setDlg(() {}),
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: l10n.tourTotalFareLabel,
+                                prefixIcon: Icons.currency_rupee_rounded,
+                                accent: adaptiveAccent,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: advCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              onChanged: (_) => setDlg(() {}),
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: l10n.tourAdvancePaidLabel,
+                                prefixIcon:
+                                    Icons.account_balance_wallet_outlined,
+                                accent: AppDesign.emerald,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: commCtrl,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              onChanged: (_) => setDlg(() {}),
+                              decoration: premiumInputDecoration(
+                                ctx,
+                                label: l10n.tourCommissionRateLabel,
+                                prefixIcon: Icons.percent_rounded,
+                                accent: AppDesign.amber,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (parsedTot > 0) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            AppDesign.statusBadge(
+                              label:
+                                  '${l10n.tourCommShort}: ₹${previewComm.toStringAsFixed(0)}',
+                              color: Colors.amber.shade700,
+                              backgroundColor:
+                                  Colors.amber.withValues(alpha: 0.16),
+                            ),
+                            if (editDistanceKm > 0)
+                              AppDesign.statusBadge(
+                                label:
+                                    '${editDistanceKm.toStringAsFixed(0)} km • $editRoadSummary',
+                                color: adaptiveAccent,
+                                backgroundColor:
+                                    adaptiveAccent.withValues(alpha: 0.14),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (dialogErr != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          dialogErr!,
+                          style: const TextStyle(
+                            color: AppDesign.coral,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx, false),
+                child: Text(l10n.cancel),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.primaryColor,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (!editFormKey.currentState!.validate()) return;
+                        final tot =
+                            double.tryParse(totalCtrl.text.trim()) ?? 0.0;
+                        final adv =
+                            double.tryParse(advCtrl.text.trim()) ?? 0.0;
+                        final pct =
+                            double.tryParse(commCtrl.text.trim()) ?? 0.0;
+                        setDlg(() {
+                          saving = true;
+                          dialogErr = null;
+                        });
+                        try {
+                          await FirestoreService.instance.updateBusCharter(
+                            tenantId: widget.tenantId,
+                            oldBusId: bus.id,
+                            charterId: charter.id,
+                            newBusId: editBusId,
+                            startDate: editStart,
+                            endDate: editEnd,
+                            customerName: nameCtrl.text.trim(),
+                            customerPhone: phoneCtrl.text.trim(),
+                            origin: originCtrl.text.trim(),
+                            viaStops: editVias,
+                            destination: destCtrl.text.trim(),
+                            selectedRoadSummary: editRoadSummary,
+                            distanceKm: editDistanceKm,
+                            durationMinutes: editDurationMin,
+                            notes: notesCtrl.text.trim(),
+                            totalAmount: tot,
+                            advancePaid: adv,
+                            commissionPercent: pct,
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (e) {
+                          setDlg(() {
+                            saving = false;
+                            dialogErr = e
+                                .toString()
+                                .replaceFirst('Exception: ', '');
+                          });
+                        }
+                      },
+                child: saving
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(l10n.saveChangesBtn),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    originCtrl.dispose();
+    destCtrl.dispose();
+    notesCtrl.dispose();
+    totalCtrl.dispose();
+    advCtrl.dispose();
+    commCtrl.dispose();
+
+    if (saved == true && mounted) {
+      _showSnack(l10n.tourUpdatedSnack);
+      widget.onChartersChanged();
     }
   }
 
@@ -244,7 +682,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${bus.busNumber} • ${charter.destination}',
+                '${bus.busNumber} • ${charter.routeDisplayLabel}',
                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
               ),
               const SizedBox(height: 6),
@@ -321,7 +759,9 @@ class _TourCharterTabState extends State<TourCharterTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.tourCancelCharterBtn),
-        content: Text(l10n.tourCancelConfirmBody(bus.busNumber, charter.destination)),
+        content: Text(
+          l10n.tourCancelConfirmBody(bus.busNumber, charter.routeDisplayLabel),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -390,7 +830,8 @@ class _TourCharterTabState extends State<TourCharterTab> {
       return entry.bus.busNumber.toLowerCase().contains(q) ||
           entry.charter.customerName.toLowerCase().contains(q) ||
           entry.charter.customerPhone.toLowerCase().contains(q) ||
-          entry.charter.destination.toLowerCase().contains(q) ||
+          entry.charter.routeDisplayLabel.toLowerCase().contains(q) ||
+          entry.charter.selectedRoadSummary.toLowerCase().contains(q) ||
           entry.charter.branchName.toLowerCase().contains(q);
     }).toList();
 
@@ -448,7 +889,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
                 ),
                 const SizedBox(height: 18),
 
-                // Mandatory Pre-Booking Agency Call Notice (Highlighted for Branch Office)
+                // Mandatory Pre-Booking Agency Call Notice
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
@@ -660,7 +1101,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                 .map(
                                   (c) => AppDesign.statusBadge(
                                     label:
-                                        '${_fmtDate(c.startDate)}→${_fmtDate(c.endDate)}: ${c.destination}',
+                                        '${_fmtDate(c.startDate)}→${_fmtDate(c.endDate)}: ${c.routeDisplayLabel}',
                                     color: AppDesign.amber,
                                     backgroundColor:
                                         AppDesign.amber.withValues(alpha: 0.14),
@@ -726,7 +1167,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                 Expanded(
                                   child: Text(
                                     l10n.tourBookedDatesWarn(
-                                      overlappingCharter.destination,
+                                      overlappingCharter.routeDisplayLabel,
                                       '${_fmtDate(overlappingCharter.startDate)} → ${_fmtDate(overlappingCharter.endDate)}',
                                     ),
                                     style: const TextStyle(
@@ -740,6 +1181,38 @@ class _TourCharterTabState extends State<TourCharterTab> {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 12),
+
+                        // Tour Route Finder: Origin -> Optional Via -> Destination + Road KM Options (NO intermediate village stops!)
+                        _TourRouteSelectorSection(
+                          key: ValueKey('tour_route_sel_$_routeSelectorResetNonce'),
+                          discovery: _discovery,
+                          originController: _originCtrl,
+                          destinationController: _destinationCtrl,
+                          initialViaNames: _viaNames,
+                          initialRoadSummary: _selectedRoadSummary,
+                          initialDistanceKm: _selectedDistanceKm,
+                          initialDurationMinutes: _selectedDurationMinutes,
+                          accent: adaptiveAccent,
+                          onRouteChanged: ({
+                            required List<String> viaNames,
+                            required String roadSummary,
+                            required double distanceKm,
+                            required int durationMinutes,
+                          }) {
+                            setState(() {
+                              _viaNames = viaNames;
+                              _selectedRoadSummary = roadSummary;
+                              _selectedDistanceKm = distanceKm;
+                              _selectedDurationMinutes = durationMinutes;
+                            });
+                          },
+                          onApplyEstimatedFare: (amt) {
+                            _totalAmountCtrl.text = amt.toStringAsFixed(0);
+                            setState(() {});
+                          },
+                        ),
+
                         const SizedBox(height: 12),
                         LayoutBuilder(
                           builder: (ctx, c) {
@@ -789,48 +1262,14 @@ class _TourCharterTabState extends State<TourCharterTab> {
                           },
                         ),
                         const SizedBox(height: 12),
-                        LayoutBuilder(
-                          builder: (ctx, c) {
-                            final wide = c.maxWidth >= 540;
-                            final destField = TextFormField(
-                              controller: _destinationCtrl,
-                              decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.tourDestinationLabel,
-                                hint: 'e.g. Surat → Dwarka → Somnath',
-                                prefixIcon: Icons.map_outlined,
-                                accent: adaptiveAccent,
-                              ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? l10n.requiredFieldsError
-                                  : null,
-                            );
-                            final notesField = TextFormField(
-                              controller: _notesCtrl,
-                              decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.tourNotesOptLabel,
-                                prefixIcon: Icons.notes_rounded,
-                                accent: adaptiveAccent,
-                              ),
-                            );
-                            if (wide) {
-                              return Row(
-                                children: [
-                                  Expanded(child: destField),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: notesField),
-                                ],
-                              );
-                            }
-                            return Column(
-                              children: [
-                                destField,
-                                const SizedBox(height: 10),
-                                notesField,
-                              ],
-                            );
-                          },
+                        TextFormField(
+                          controller: _notesCtrl,
+                          decoration: premiumInputDecoration(
+                            context,
+                            label: l10n.tourNotesOptLabel,
+                            prefixIcon: Icons.notes_rounded,
+                            accent: adaptiveAccent,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         LayoutBuilder(
@@ -1115,7 +1554,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        '${b.busNumber} • ${c.destination}',
+                                        '${b.busNumber} • ${c.routeDisplayLabel}',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w900,
                                           fontSize: 15,
@@ -1131,6 +1570,32 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                           color: AppDesign.inkMutedOf(ctx),
                                         ),
                                       ),
+                                      if (c.selectedRoadSummary.isNotEmpty ||
+                                          c.distanceKm > 0) ...[
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            if (c.distanceKm > 0)
+                                              AppDesign.statusBadge(
+                                                label: c.durationMinutes > 0
+                                                    ? '${c.distanceKm.toStringAsFixed(0)} km • ${RouteDiscoveryService.formatDuration(c.durationMinutes)}'
+                                                    : '${c.distanceKm.toStringAsFixed(0)} km',
+                                                color: adaptiveAccent,
+                                                backgroundColor: adaptiveAccent
+                                                    .withValues(alpha: 0.12),
+                                              ),
+                                            if (c.selectedRoadSummary.isNotEmpty)
+                                              AppDesign.statusBadge(
+                                                label: c.selectedRoadSummary,
+                                                color: AppDesign.inkMutedOf(ctx),
+                                                backgroundColor:
+                                                    AppDesign.surfaceOf(ctx),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -1225,7 +1690,21 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                       ),
                                       label: Text(l10n.tourBalanceCollectBtn),
                                     ),
-                                  if (!widget.isBranchMode)
+                                  if (!widget.isBranchMode) ...[
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: adaptiveAccent,
+                                        side: BorderSide(color: adaptiveAccent),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                      onPressed: () =>
+                                          _showEditCharterDialog(b, c),
+                                      icon: const Icon(
+                                        Icons.edit_road_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(l10n.tourEditCharterBtn),
+                                    ),
                                     OutlinedButton.icon(
                                       style: OutlinedButton.styleFrom(
                                         foregroundColor: AppDesign.coral,
@@ -1241,6 +1720,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                       ),
                                       label: Text(l10n.tourCancelCharterBtn),
                                     ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -1252,6 +1732,653 @@ class _TourCharterTabState extends State<TourCharterTab> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Interactive Start City -> Optional Via -> Destination route & road selector
+/// using [RouteDiscoveryService] (0 Firebase quota, NO intermediate village stops).
+class _TourRouteSelectorSection extends StatefulWidget {
+  final RouteDiscoveryService discovery;
+  final TextEditingController originController;
+  final TextEditingController destinationController;
+  final List<String> initialViaNames;
+  final String initialRoadSummary;
+  final double initialDistanceKm;
+  final int initialDurationMinutes;
+  final Color accent;
+  final void Function({
+    required List<String> viaNames,
+    required String roadSummary,
+    required double distanceKm,
+    required int durationMinutes,
+  }) onRouteChanged;
+  final ValueChanged<double>? onApplyEstimatedFare;
+
+  const _TourRouteSelectorSection({
+    super.key,
+    required this.discovery,
+    required this.originController,
+    required this.destinationController,
+    this.initialViaNames = const [],
+    this.initialRoadSummary = '',
+    this.initialDistanceKm = 0.0,
+    this.initialDurationMinutes = 0,
+    required this.accent,
+    required this.onRouteChanged,
+    this.onApplyEstimatedFare,
+  });
+
+  @override
+  State<_TourRouteSelectorSection> createState() =>
+      _TourRouteSelectorSectionState();
+}
+
+class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
+  final _viaCtrl = TextEditingController();
+  final _perKmCtrl = TextEditingController();
+
+  RoutePlace? _originPlace;
+  RoutePlace? _destPlace;
+  final List<RoutePlace> _viaPlaces = [];
+  late List<String> _viaNames;
+
+  List<RoutePlace> _originSuggestions = [];
+  List<RoutePlace> _destSuggestions = [];
+  List<RoutePlace> _viaSuggestions = [];
+
+  List<DiscoveredRoute> _roadOptions = [];
+  int _selectedRoadIdx = 0;
+  bool _loadingRoads = false;
+  String? _roadError;
+  Timer? _debounce;
+
+  late String _roadSummary;
+  late double _distanceKm;
+  late int _durationMinutes;
+
+  @override
+  void initState() {
+    super.initState();
+    _viaNames = List<String>.from(widget.initialViaNames);
+    _roadSummary = widget.initialRoadSummary;
+    _distanceKm = widget.initialDistanceKm;
+    _durationMinutes = widget.initialDurationMinutes;
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _viaCtrl.dispose();
+    _perKmCtrl.dispose();
+    super.dispose();
+  }
+
+  void _emitCurrent() {
+    widget.onRouteChanged(
+      viaNames: List<String>.from(_viaNames),
+      roadSummary: _roadSummary,
+      distanceKm: _distanceKm,
+      durationMinutes: _durationMinutes,
+    );
+  }
+
+  void _onSearchChanged(String raw, String field) {
+    _debounce?.cancel();
+    final q = raw.trim();
+    if (field == 'origin') _originPlace = null;
+    if (field == 'dest') _destPlace = null;
+    if (q.length < 2) {
+      setState(() {
+        if (field == 'origin') _originSuggestions = [];
+        if (field == 'dest') _destSuggestions = [];
+        if (field == 'via') _viaSuggestions = [];
+      });
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 220), () async {
+      try {
+        final hits = await widget.discovery.searchPlaces(q);
+        if (!mounted) return;
+        setState(() {
+          if (field == 'origin') _originSuggestions = hits.take(5).toList();
+          if (field == 'dest') _destSuggestions = hits.take(5).toList();
+          if (field == 'via') _viaSuggestions = hits.take(5).toList();
+        });
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _findPossibleRoads() async {
+    final l10n = context.l10n;
+    final oText = widget.originController.text.trim();
+    final dText = widget.destinationController.text.trim();
+    if (oText.isEmpty || dText.isEmpty) return;
+
+    setState(() {
+      _loadingRoads = true;
+      _roadError = null;
+      _originSuggestions = [];
+      _destSuggestions = [];
+      _viaSuggestions = [];
+    });
+
+    try {
+      final originPlace = _originPlace ??
+          (await widget.discovery.searchPlaces(oText)).firstOrNull;
+      final destPlace = _destPlace ??
+          (await widget.discovery.searchPlaces(dText)).firstOrNull;
+      if (originPlace == null || destPlace == null) {
+        if (!mounted) return;
+        setState(() {
+          _loadingRoads = false;
+          _roadError = l10n.tourRoadFindFailed;
+        });
+        return;
+      }
+      _originPlace = originPlace;
+      _destPlace = destPlace;
+
+      // Resolve coordinates for any manually-typed Via names too
+      final resolvedVias = <RoutePlace>[];
+      for (final name in _viaNames) {
+        final cached = _viaPlaces
+            .where((p) => p.name.toLowerCase() == name.toLowerCase())
+            .firstOrNull;
+        if (cached != null) {
+          resolvedVias.add(cached);
+        } else {
+          final hit = (await widget.discovery.searchPlaces(name)).firstOrNull;
+          if (hit != null) {
+            _viaPlaces.add(hit);
+            resolvedVias.add(hit);
+          }
+        }
+      }
+
+      final options = await widget.discovery.discoverRouteOptions(
+        origin: originPlace,
+        destination: destPlace,
+        viaStops: resolvedVias,
+      );
+      if (!mounted) return;
+      if (options.isEmpty) {
+        setState(() {
+          _loadingRoads = false;
+          _roadOptions = [];
+          _roadError = l10n.tourRoadFindFailed;
+        });
+        return;
+      }
+
+      setState(() {
+        _roadOptions = options;
+        _selectedRoadIdx = 0;
+        _roadSummary = options.first.corridorSummary;
+        _distanceKm = options.first.totalDistanceKm;
+        _durationMinutes = options.first.estimatedDurationMinutes;
+        _loadingRoads = false;
+      });
+      _emitCurrent();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingRoads = false;
+        _roadError = l10n.tourRoadFindFailed;
+      });
+    }
+  }
+
+  void _addViaPlace(RoutePlace? place, String rawName) {
+    final name = (place?.name ?? rawName).trim();
+    if (name.isEmpty) return;
+    if (_viaNames.any((v) => v.toLowerCase() == name.toLowerCase())) return;
+    setState(() {
+      _viaNames.add(name);
+      if (place != null) _viaPlaces.add(place);
+      _viaCtrl.clear();
+      _viaSuggestions = [];
+    });
+    _emitCurrent();
+    if (widget.originController.text.trim().isNotEmpty &&
+        widget.destinationController.text.trim().isNotEmpty) {
+      _findPossibleRoads();
+    }
+  }
+
+  Widget _buildSuggestionList(
+    List<RoutePlace> items,
+    void Function(RoutePlace) onPick,
+  ) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Material(
+        color: AppDesign.surfaceOf(context),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: widget.accent.withValues(alpha: 0.45)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: items
+              .map(
+                (p) => ListTile(
+                  dense: true,
+                  leading: Icon(Icons.location_on_outlined,
+                      size: 17, color: widget.accent),
+                  title: Text(
+                    p.name,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                  subtitle: p.subtitle.isNotEmpty
+                      ? Text(
+                          p.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11),
+                        )
+                      : null,
+                  onTap: () => onPick(p),
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final perKmRate = double.tryParse(_perKmCtrl.text.trim()) ?? 0.0;
+    final estTotalFare =
+        (_distanceKm > 0 && perKmRate > 0) ? (_distanceKm * perKmRate).roundToDouble() : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppDesign.surfaceOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: widget.accent.withValues(alpha: 0.32)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (ctx, c) {
+              final wide = c.maxWidth >= 520;
+              final originField = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: widget.originController,
+                    onChanged: (v) => _onSearchChanged(v, 'origin'),
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.tourOriginLabel,
+                      hint: 'e.g. Surat',
+                      prefixIcon: Icons.trip_origin_rounded,
+                      accent: widget.accent,
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? l10n.requiredFieldsError
+                        : null,
+                  ),
+                  _buildSuggestionList(_originSuggestions, (place) {
+                    widget.originController.text = place.name;
+                    setState(() {
+                      _originPlace = place;
+                      _originSuggestions = [];
+                    });
+                    if (widget.destinationController.text.trim().isNotEmpty) {
+                      _findPossibleRoads();
+                    }
+                  }),
+                ],
+              );
+              final destField = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: widget.destinationController,
+                    onChanged: (v) => _onSearchChanged(v, 'dest'),
+                    decoration: premiumInputDecoration(
+                      ctx,
+                      label: l10n.tourEndPlaceLabel,
+                      hint: 'e.g. Somnath / Dwarka',
+                      prefixIcon: Icons.flag_rounded,
+                      accent: widget.accent,
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? l10n.requiredFieldsError
+                        : null,
+                  ),
+                  _buildSuggestionList(_destSuggestions, (place) {
+                    widget.destinationController.text = place.name;
+                    setState(() {
+                      _destPlace = place;
+                      _destSuggestions = [];
+                    });
+                    if (widget.originController.text.trim().isNotEmpty) {
+                      _findPossibleRoads();
+                    }
+                  }),
+                ],
+              );
+
+              if (wide) {
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: originField),
+                    const SizedBox(width: 10),
+                    Expanded(child: destField),
+                  ],
+                );
+              }
+              return Column(
+                children: [
+                  originField,
+                  const SizedBox(height: 10),
+                  destField,
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+
+          // Optional Via City Input + Chips (NO intermediate villages)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _viaCtrl,
+                      onChanged: (v) => _onSearchChanged(v, 'via'),
+                      onSubmitted: (v) => _addViaPlace(null, v),
+                      decoration: premiumInputDecoration(
+                        context,
+                        label: l10n.tourOptionalViaLabel,
+                        prefixIcon: Icons.alt_route_rounded,
+                        accent: AppDesign.amber,
+                      ),
+                    ),
+                    _buildSuggestionList(
+                      _viaSuggestions,
+                      (place) => _addViaPlace(place, place.name),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppDesign.amber,
+                    foregroundColor: Colors.black87,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 14),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () => _addViaPlace(null, _viaCtrl.text),
+                  icon: const Icon(Icons.add_rounded, size: 17),
+                  label: Text(l10n.addBtn,
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_viaNames.isEmpty)
+            Text(
+              l10n.tourNoViaHint,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppDesign.inkMutedOf(context),
+                fontStyle: FontStyle.italic,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _viaNames
+                  .map(
+                    (via) => InputChip(
+                      label: Text('Via: $via',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w700, fontSize: 12)),
+                      onDeleted: () {
+                        setState(() {
+                          _viaNames.remove(via);
+                          _viaPlaces.removeWhere(
+                              (p) => p.name.toLowerCase() == via.toLowerCase());
+                        });
+                        _emitCurrent();
+                        if (widget.originController.text.trim().isNotEmpty &&
+                            widget.destinationController.text
+                                .trim()
+                                .isNotEmpty) {
+                          _findPossibleRoads();
+                        }
+                      },
+                    ),
+                  )
+                  .toList(),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: widget.accent,
+                    side: BorderSide(color: widget.accent),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: _loadingRoads ? null : _findPossibleRoads,
+                  icon: _loadingRoads
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: widget.accent),
+                        )
+                      : const Icon(Icons.directions_rounded, size: 18),
+                  label: Text(
+                    _loadingRoads ? l10n.tourFindingRoads : l10n.tourFindRoadsBtn,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          if (_roadError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _roadError!,
+              style: TextStyle(
+                fontSize: 12,
+                color: AppDesign.amber,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+
+          // Possible Roads List with Kilometers (NO village list)
+          if (_roadOptions.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.tourPossibleRoadsTitle,
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                color: AppDesign.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (var idx = 0; idx < _roadOptions.length; idx++) ...[
+              Builder(builder: (_) {
+                final opt = _roadOptions[idx];
+                final selected = _selectedRoadIdx == idx;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    setState(() {
+                      _selectedRoadIdx = idx;
+                      _roadSummary = opt.corridorSummary;
+                      _distanceKm = opt.totalDistanceKm;
+                      _durationMinutes = opt.estimatedDurationMinutes;
+                    });
+                    _emitCurrent();
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? widget.accent.withValues(alpha: 0.14)
+                          : AppDesign.surfaceSubtleOf(context),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: selected
+                            ? widget.accent
+                            : AppDesign.borderOf(context),
+                        width: selected ? 1.6 : 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: selected
+                              ? widget.accent
+                              : AppDesign.inkMutedOf(context),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Route ${idx + 1}: ${opt.corridorSummary}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: AppDesign.inkOf(context),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  AppDesign.statusBadge(
+                                    label:
+                                        '${opt.totalDistanceKm.toStringAsFixed(0)} km',
+                                    color: AppDesign.emerald,
+                                    backgroundColor:
+                                        AppDesign.emerald.withValues(alpha: 0.16),
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label: RouteDiscoveryService.formatDuration(
+                                        opt.estimatedDurationMinutes),
+                                    color: widget.accent,
+                                    backgroundColor:
+                                        widget.accent.withValues(alpha: 0.14),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
+            if (_distanceKm > 0 && widget.onApplyEstimatedFare != null) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _perKmCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setState(() {}),
+                      decoration: premiumInputDecoration(
+                        context,
+                        label: l10n.tourPerKmCalcHint,
+                        hint: 'e.g. 55',
+                        prefixIcon: Icons.calculate_outlined,
+                        accent: AppDesign.emerald,
+                      ),
+                    ),
+                  ),
+                  if (estTotalFare > 0) ...[
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppDesign.emerald,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () =>
+                          widget.onApplyEstimatedFare!(estTotalFare),
+                      child: Text(
+                        'Apply ₹${estTotalFare.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ] else if (_distanceKm > 0 || _roadSummary.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (_distanceKm > 0)
+                  AppDesign.statusBadge(
+                    label: _durationMinutes > 0
+                        ? '${_distanceKm.toStringAsFixed(0)} km • ${RouteDiscoveryService.formatDuration(_durationMinutes)}'
+                        : '${_distanceKm.toStringAsFixed(0)} km',
+                    color: AppDesign.emerald,
+                    backgroundColor: AppDesign.emerald.withValues(alpha: 0.14),
+                  ),
+                if (_roadSummary.isNotEmpty)
+                  AppDesign.statusBadge(
+                    label: _roadSummary,
+                    color: widget.accent,
+                    backgroundColor: widget.accent.withValues(alpha: 0.14),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

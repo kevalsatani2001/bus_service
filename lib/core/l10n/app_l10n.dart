@@ -4243,6 +4243,66 @@ class AppL10n {
         '$bus ની "$dest" ટૂર રદ કરવી છે? તે પછી આ તારીખોમાં સીટ બુકિંગ ફરી ચાલુ થઈ જશે.',
         'क्या $bus का "$dest" टूर रद्द करना है? इसके बाद उन तिथियों की सीट बुकिंग फिर खुल जाएगी।',
       );
+  String get tourOriginLabel => pick(
+        'Start City / Pickup *',
+        'શરૂઆતનું સ્થળ (Origin) *',
+        'प्रारंभ स्थान (Origin) *',
+      );
+  String get tourEndPlaceLabel => pick(
+        'Destination City *',
+        'જવાનું સ્થળ (Destination) *',
+        'गंतव्य स्थान (Destination) *',
+      );
+  String get tourOptionalViaLabel => pick(
+        'Optional Via City (e.g. Somnath, Ambaji)',
+        'વૈકલ્પિક Via (વાયા) શહેર ઉમેરો',
+        'वैकल्पिक Via (वाया) शहर जोड़ें',
+      );
+  String get tourFindRoadsBtn => pick(
+        'Find Possible Roads (KM)',
+        'શક્ય રસ્તા અને કિલોમીટર શોધો',
+        'संभावित रास्ते और किलोमीटर खोजें',
+      );
+  String get tourPossibleRoadsTitle => pick(
+        'Choose Best Road (No Village Stops)',
+        'બેસ્ટ રોડ પસંદ કરો (વચ્ચેના ગામડાં વગર)',
+        'बेस्ट रोड चुनें (बिना बीच के गाँव)',
+      );
+  String get tourFindingRoads => pick(
+        'Finding best highway options & kilometers...',
+        'શક્ય રસ્તા અને કિલોમીટર શોધી રહ્યા છીએ...',
+        'संभावित हाईवे और किलोमीटर खोज रहे हैं...',
+      );
+  String get tourNoViaHint => pick(
+        'Direct / No Via added (Optional)',
+        'સીધો રસ્તો — કોઈ Via ઉમેરેલ નથી (વૈકલ્પિક)',
+        'सीधा मार्ग — कोई Via नहीं (वैकल्पिक)',
+      );
+  String get tourRoadFindFailed => pick(
+        'Could not fetch road suggestions; you can still enter details manually.',
+        'રોડ સજેશન ન મળ્યા; તમે જાતે વિગત ભરીને બુક કરી શકો છો.',
+        'रोड सुझाव नहीं मिले; आप स्वयं विवरण भरकर बुक कर सकते हैं।',
+      );
+  String get tourPerKmCalcHint => pick(
+        'Rate ₹/km (Optional Calc)',
+        'પ્રતિ કિ.મી. ભાવ ₹ (ગણતરી માટે)',
+        'प्रति कि.मी. दर ₹ (गणना के लिए)',
+      );
+  String get tourEditCharterBtn => pick(
+        'Edit / Change Route',
+        'રૂટ / ટૂર બદલો',
+        'रूट / टूर बदलें',
+      );
+  String get tourEditCharterTitle => pick(
+        'Edit Tour Charter & Route (Main Agency)',
+        'ટૂર અને રૂટ સુધારો (મેઇન એજન્સી)',
+        'टूर और रूट बदलें (मुख्य एजेंसी)',
+      );
+  String get tourUpdatedSnack => pick(
+        'Tour charter & route updated successfully.',
+        'ટૂર બુકિંગ અને રૂટ અપડેટ થઈ ગયો છે.',
+        'टूर बुकिंग और रूट अपडेट हो गया है।',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

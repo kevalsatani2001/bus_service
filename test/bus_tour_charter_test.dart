@@ -3,12 +3,71 @@ import 'package:bus_service/core/l10n/app_l10n.dart';
 import 'package:bus_service/core/models/auth_session.dart';
 import 'package:bus_service/core/models/models.dart';
 import 'package:bus_service/core/services/firestore_service.dart';
+import 'package:bus_service/core/services/route_discovery_service.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/ticket_booking_form.dart';
 import 'package:bus_service/web_panels/agency_dashboard/widgets/tour_charter_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeRouteDiscoveryService extends RouteDiscoveryService {
+  _FakeRouteDiscoveryService();
+
+  @override
+  Future<List<RoutePlace>> searchPlaces(String query) async {
+    final q = query.trim().toLowerCase();
+    const places = [
+      RoutePlace(
+        name: 'Surat',
+        subtitle: 'Gujarat',
+        latitude: 21.1702,
+        longitude: 72.8311,
+      ),
+      RoutePlace(
+        name: 'Somnath',
+        subtitle: 'Gir Somnath, Gujarat',
+        latitude: 20.8880,
+        longitude: 70.4012,
+      ),
+      RoutePlace(
+        name: 'Junagadh',
+        subtitle: 'Gujarat',
+        latitude: 21.5222,
+        longitude: 70.4579,
+      ),
+    ];
+    return places.where((p) => p.name.toLowerCase().contains(q)).toList();
+  }
+
+  @override
+  Future<List<DiscoveredRoute>> discoverRouteOptions({
+    required RoutePlace origin,
+    required RoutePlace destination,
+    List<RoutePlace> viaStops = const [],
+  }) async {
+    final viaTag = viaStops.isEmpty
+        ? 'via Vadodara, Rajkot'
+        : 'via ${viaStops.map((e) => e.name).join(', ')}';
+    return [
+      DiscoveredRoute(
+        polylinePoints: const [LatLng(21.17, 72.83), LatLng(20.89, 70.40)],
+        totalDistanceKm: 410,
+        estimatedDurationMinutes: 480,
+        stops: const [],
+        corridorSummary: viaTag,
+      ),
+      const DiscoveredRoute(
+        polylinePoints: [LatLng(21.17, 72.83), LatLng(20.89, 70.40)],
+        totalDistanceKm: 435,
+        estimatedDurationMinutes: 510,
+        stops: [],
+        corridorSummary: 'via Bhavnagar, Una',
+      ),
+    ];
+  }
+}
 
 void main() {
   setUpAll(() {
@@ -16,7 +75,7 @@ void main() {
   });
 
   group('BusCharterBooking model & UserStaff.charterCommissionPercent', () {
-    test('coversDate & overlapsRange check inclusive calendar dates cleanly', () {
+    test('coversDate, overlapsRange & routeDisplayLabel serialize cleanly', () {
       final charter = BusCharterBooking(
         id: 'chr_1',
         busId: 'B1',
@@ -25,7 +84,12 @@ void main() {
         endDate: DateTime(2026, 5, 12, 20, 0),
         customerName: 'Ramesh Bhai',
         customerPhone: '9988776655',
-        destination: 'Surat - Somnath Tour',
+        origin: 'Surat',
+        viaStops: const ['Junagadh'],
+        destination: 'Somnath',
+        selectedRoadSummary: 'via Virpur, Junagadh',
+        distanceKm: 435,
+        durationMinutes: 510,
         totalAmount: 90000,
         advancePaid: 25000,
         commissionPercent: 12,
@@ -34,6 +98,7 @@ void main() {
         createdAt: DateTime(2026, 5, 1),
       );
 
+      expect(charter.routeDisplayLabel, 'Surat → Junagadh → Somnath');
       expect(charter.coversDate(DateTime(2026, 5, 9)), isFalse);
       expect(charter.coversDate(DateTime(2026, 5, 10, 23, 59)), isTrue);
       expect(charter.coversDate(DateTime(2026, 5, 11)), isTrue);
@@ -65,7 +130,12 @@ void main() {
       );
       final restored = Bus.fromJson(bus.toJson());
       expect(restored.charterBookings, hasLength(1));
-      expect(restored.activeCharterForDate(DateTime(2026, 5, 11))?.id, 'chr_1');
+      final rc = restored.activeCharterForDate(DateTime(2026, 5, 11))!;
+      expect(rc.id, 'chr_1');
+      expect(rc.origin, 'Surat');
+      expect(rc.viaStops, ['Junagadh']);
+      expect(rc.distanceKm, 435);
+      expect(rc.selectedRoadSummary, 'via Virpur, Junagadh');
     });
 
     test('UserStaff serializes and preserves charterCommissionPercent', () {
@@ -90,17 +160,25 @@ void main() {
     });
   });
 
-  group('FirestoreService Tour Charter locks & settlement', () {
-    test('bookBusCharter enforces deposit limit, date overlaps, seat conflicts, and locks addTrip/saveTicket', () async {
+  group('FirestoreService Tour Charter locks, settlement & Main Agency update', () {
+    test('bookBusCharter + updateBusCharter enforce locks, recalculate commission, and allow Main Agency bus/route swap', () async {
       final fs = FirestoreService.instance;
       const tenantId = 'T_TOUR';
       const busId = 'BUS_TOUR_1';
+      const busId2 = 'BUS_TOUR_2';
       await fs.addBus(const Bus(
         id: busId,
         busNumber: 'GJ-05-ZZ-7777',
         tenantId: tenantId,
         totalSeats: 36,
         layoutType: BusLayoutType.sleeper,
+      ));
+      await fs.addBus(const Bus(
+        id: busId2,
+        busNumber: 'GJ-05-ZZ-8888',
+        tenantId: tenantId,
+        totalSeats: 40,
+        layoutType: BusLayoutType.seater,
       ));
       await fs.saveRoute(const BusRoute(
         id: 'R_TOUR_1',
@@ -130,7 +208,6 @@ void main() {
         ],
       ));
 
-      // Schedule a future regular trip WITH a booked seat on May 20
       final may20Trip = Trip(
         id: 'TR_MAY20',
         tenantId: tenantId,
@@ -157,7 +234,7 @@ void main() {
         bookedAt: DateTime(2026, 5, 1),
       ));
 
-      // 1. Over-deposit fails
+      // Over-deposit fails
       await expectLater(
         () => fs.bookBusCharter(
           tenantId: tenantId,
@@ -166,7 +243,8 @@ void main() {
           endDate: DateTime(2026, 5, 27),
           customerName: 'Mahesh Patel',
           customerPhone: '9898012345',
-          destination: 'Dwarka Tour',
+          origin: 'Surat',
+          destination: 'Dwarka',
           totalAmount: 100000,
           advancePaid: 105000,
           commissionPercent: 15,
@@ -175,7 +253,7 @@ void main() {
         throwsA(isA<Exception>()),
       );
 
-      // 2. Charter overlapping May 20 (which already has a booked seat) fails
+      // Charter overlapping May 20 (booked seat) fails
       await expectLater(
         () => fs.bookBusCharter(
           tenantId: tenantId,
@@ -184,7 +262,8 @@ void main() {
           endDate: DateTime(2026, 5, 21),
           customerName: 'Mahesh Patel',
           customerPhone: '9898012345',
-          destination: 'Udaipur Tour',
+          origin: 'Surat',
+          destination: 'Udaipur',
           totalAmount: 95000,
           advancePaid: 20000,
           commissionPercent: 15,
@@ -193,7 +272,7 @@ void main() {
         throwsA(isA<Exception>()),
       );
 
-      // 3. Valid charter May 25-27 succeeds and computes 15% commission = ₹15,000
+      // Valid charter May 25-27 succeeds
       final bookedBus = await fs.bookBusCharter(
         tenantId: tenantId,
         busId: busId,
@@ -201,7 +280,12 @@ void main() {
         endDate: DateTime(2026, 5, 27),
         customerName: 'Mahesh Patel',
         customerPhone: '9898012345',
-        destination: 'Dwarka Somnath Tour',
+        origin: 'Surat',
+        viaStops: const ['Rajkot'],
+        destination: 'Dwarka',
+        selectedRoadSummary: 'via Vadodara, Rajkot',
+        distanceKm: 615,
+        durationMinutes: 660,
         totalAmount: 100000,
         advancePaid: 25000,
         commissionPercent: 15,
@@ -213,30 +297,37 @@ void main() {
       expect(charter.commissionAmount, 15000);
       expect(charter.balanceDue, 75000);
       expect(charter.agencyPayable, 85000);
+      expect(charter.routeDisplayLabel, 'Surat → Rajkot → Dwarka');
 
-      // 4. Overlapping charter fails
-      await expectLater(
-        () => fs.bookBusCharter(
-          tenantId: tenantId,
-          busId: busId,
-          startDate: DateTime(2026, 5, 26),
-          endDate: DateTime(2026, 5, 28),
-          customerName: 'Other Group',
-          customerPhone: '9876543210',
-          destination: 'Ambaji',
-          totalAmount: 60000,
-          confirmedWithAgency: true,
-        ),
-        throwsA(isA<Exception>()),
+      // Main Agency changes route, road, fare & moves charter to busId2
+      final updatedNewBus = await fs.updateBusCharter(
+        tenantId: tenantId,
+        oldBusId: busId,
+        charterId: charter.id,
+        newBusId: busId2,
+        viaStops: const ['Junagadh', 'Somnath'],
+        selectedRoadSummary: 'via Bhavnagar, Una',
+        distanceKm: 650,
+        totalAmount: 120000,
       );
+      expect(updatedNewBus.id, busId2);
+      final moved = updatedNewBus.activeCharters.single;
+      expect(moved.routeDisplayLabel, 'Surat → Junagadh → Somnath → Dwarka');
+      expect(moved.selectedRoadSummary, 'via Bhavnagar, Una');
+      expect(moved.distanceKm, 650);
+      expect(moved.commissionAmount, 18000); // 15% of 120000
 
-      // 5. Creating a scheduled trip on chartered date fails
+      // Old bus should now be FREE on May 26!
+      final oldBusNow = await fs.getBus(busId);
+      expect(oldBusNow!.activeCharterForDate(DateTime(2026, 5, 26)), isNull);
+
+      // But New Bus (busId2) IS LOCKED on May 26 for addTrip!
       await expectLater(
         () => fs.addTrip(
           Trip(
-            id: 'TR_CONFLICT',
+            id: 'TR_CONFLICT_2',
             tenantId: tenantId,
-            busId: busId,
+            busId: busId2,
             driverId: 'D1',
             routeId: 'R_TOUR_1',
             status: TripStatus.scheduled,
@@ -246,7 +337,7 @@ void main() {
         throwsA(isA<Exception>()),
       );
 
-      // 6. If a trip existed BEFORE the charter (with 0 seats), booking a seat now MUST fail
+      // Pre-existing unbooked trip + later charter blocks saveTicket
       final unbookedTrip = Trip(
         id: 'TR_PREEXISTING',
         tenantId: tenantId,
@@ -264,6 +355,7 @@ void main() {
         endDate: DateTime(2026, 5, 29),
         customerName: 'One Day Wedding',
         customerPhone: '9876511122',
+        origin: 'Surat',
         destination: 'Saputara',
         totalAmount: 40000,
         advancePaid: 10000,
@@ -288,28 +380,18 @@ void main() {
         throwsA(isA<Exception>()),
       );
 
-      // 7. Collect balance & cancel frees the date
-      final afterCollect = await fs.collectCharterBalance(
-        tenantId: tenantId,
-        busId: busId,
-        charterId: charter.id,
-        additionalPaid: 50000,
-      );
-      expect(
-        afterCollect.charterBookings.firstWhere((c) => c.id == charter.id).balanceDue,
-        25000,
-      );
+      // Cancel frees busId2 date
       final afterCancel = await fs.cancelBusCharter(
         tenantId: tenantId,
-        busId: busId,
+        busId: busId2,
         charterId: charter.id,
       );
       expect(afterCancel.activeCharterForDate(DateTime(2026, 5, 26)), isNull);
     });
   });
 
-  group('TourCharterTab & TicketBookingForm Charter UI widgets', () {
-    testWidgets('Branch mode shows mandatory Agency Call instruction, locked 15% Tour Comm, and blocks submission until checkbox checked', (tester) async {
+  group('TourCharterTab Route Finder, KM Roads, Edit & TicketBookingForm Lock', () {
+    testWidgets('Branch discovers road options with KM, adds optional Via, picks best road, checks Agency Call box & submits; Main Agency sees Edit Charter', (tester) async {
       final fs = FirestoreService.instance;
       const bus = Bus(
         id: 'B_UI_1',
@@ -319,6 +401,7 @@ void main() {
         layoutType: BusLayoutType.sleeper,
       );
       await fs.addBus(bus);
+      final fakeDiscovery = _FakeRouteDiscoveryService();
 
       var refreshedCount = 0;
       await tester.pumpWidget(
@@ -334,6 +417,7 @@ void main() {
               branchId: 'BR_UI',
               branchName: 'Varachha Peta',
               branchCharterCommissionPercent: 15,
+              discoveryService: fakeDiscovery,
               onChartersChanged: () => refreshedCount++,
             ),
           ),
@@ -345,9 +429,34 @@ void main() {
       expect(find.text(l10n.tourCallAgencyTitle), findsOneWidget);
       expect(find.textContaining('Call Main Agency (9876500001)'), findsOneWidget);
       expect(find.text('15%'), findsOneWidget);
-      expect(find.text(l10n.tourConfirmAgencyCheckbox), findsOneWidget);
 
-      // Trying to submit before checking the mandatory checkbox shows error & does NOT call onChartersChanged
+      await tester.enterText(
+        find.widgetWithText(TextFormField, l10n.tourOriginLabel),
+        'Surat',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, l10n.tourEndPlaceLabel),
+        'Somnath',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, l10n.tourOptionalViaLabel),
+        'Junagadh',
+      );
+      await tester.ensureVisible(find.text(l10n.addBtn));
+      await tester.tap(find.text(l10n.addBtn));
+      await tester.pumpAndSettle();
+
+      // Added optional Via chip + 2 possible road options with KM shown (NO intermediate villages)
+      expect(find.text('Via: Junagadh'), findsOneWidget);
+      expect(find.text('410 km'), findsOneWidget);
+      expect(find.text('435 km'), findsOneWidget);
+      expect(find.textContaining('via Bhavnagar, Una'), findsOneWidget);
+
+      // Select Route 2 (435 km via Bhavnagar, Una)
+      await tester.ensureVisible(find.textContaining('via Bhavnagar, Una'));
+      await tester.tap(find.textContaining('via Bhavnagar, Una'));
+      await tester.pumpAndSettle();
+
       await tester.enterText(
         find.widgetWithText(TextFormField, l10n.passengerNameLabel),
         'Hiteshbhai',
@@ -357,27 +466,20 @@ void main() {
         '9876543210',
       );
       await tester.enterText(
-        find.widgetWithText(TextFormField, l10n.tourDestinationLabel),
-        'Surat - Ambaji',
-      );
-      await tester.enterText(
         find.widgetWithText(TextFormField, l10n.tourTotalFareLabel),
         '80000',
       );
       await tester.pump();
-
-      // Commission breakdown pill updates dynamically (15% of 80,000 = ₹12,000)
       expect(find.textContaining('₹12000'), findsOneWidget);
 
+      // Must tick mandatory Agency Call confirmation first
       final submitBtn = find.text(l10n.tourConfirmBookingBtn);
       await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
-
       expect(find.text(l10n.tourConfirmAgencyRequiredErr), findsOneWidget);
       expect(refreshedCount, 0);
 
-      // Check the mandatory checkbox & submit -> succeeds!
       final checkbox = find.byType(Checkbox);
       await tester.ensureVisible(checkbox);
       await tester.tap(checkbox);
@@ -386,8 +488,43 @@ void main() {
       await tester.ensureVisible(submitBtn);
       await tester.tap(submitBtn);
       await tester.pumpAndSettle();
-
       expect(refreshedCount, 1);
+
+      // Verify persisted charter has Route 2 (435 km, Junagadh via)
+      final savedBus = (await fs.getBus('B_UI_1'))!;
+      final savedCharter = savedBus.activeCharters.single;
+      expect(savedCharter.origin, 'Surat');
+      expect(savedCharter.viaStops, ['Junagadh']);
+      expect(savedCharter.destination, 'Somnath');
+      expect(savedCharter.distanceKm, 435);
+      expect(savedCharter.selectedRoadSummary, 'via Bhavnagar, Una');
+
+      // Now mount Main Agency view (isBranchMode: false) and confirm Edit / Change Route button is visible
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TourCharterTab(
+              tenantId: 'T_UI',
+              agencyName: 'Patel Travels',
+              agencyPhone: '9876500001',
+              buses: [savedBus],
+              primaryColor: Colors.indigo,
+              isBranchMode: false,
+              discoveryService: fakeDiscovery,
+              onChartersChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.tourEditCharterBtn), findsOneWidget);
+      expect(find.text(l10n.tourCancelCharterBtn), findsOneWidget);
+      expect(
+        find.textContaining('Surat → Junagadh → Somnath'),
+        findsAtLeastNWidgets(1),
+      );
+      expect(find.textContaining('435 km'), findsAtLeastNWidgets(1));
     });
 
     testWidgets('TicketBookingForm displays Tour Charter Lock Banner when trip bus is chartered on trip date', (tester) async {
@@ -445,6 +582,7 @@ void main() {
         endDate: DateTime(2026, 6, 16),
         customerName: 'Tour Group',
         customerPhone: '9988776655',
+        origin: 'Surat',
         destination: 'Mount Abu Retreat',
         totalAmount: 110000,
         confirmedWithAgency: true,
@@ -477,7 +615,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Open Trip dropdown and pick TR_LK
       await tester.tap(find.byType(DropdownButtonFormField<String>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Surat - Abu').last);

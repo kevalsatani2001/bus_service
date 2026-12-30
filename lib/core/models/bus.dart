@@ -29,7 +29,12 @@ class BusCharterBooking {
   final DateTime endDate;
   final String customerName;
   final String customerPhone;
+  final String origin;
+  final List<String> viaStops;
   final String destination;
+  final String selectedRoadSummary;
+  final double distanceKm;
+  final int durationMinutes;
   final String notes;
   final double totalAmount;
   final double advancePaid;
@@ -49,7 +54,12 @@ class BusCharterBooking {
     required this.endDate,
     required this.customerName,
     required this.customerPhone,
+    this.origin = '',
+    this.viaStops = const [],
     required this.destination,
+    this.selectedRoadSummary = '',
+    this.distanceKm = 0.0,
+    this.durationMinutes = 0,
     this.notes = '',
     required this.totalAmount,
     this.advancePaid = 0.0,
@@ -63,6 +73,18 @@ class BusCharterBooking {
   });
 
   bool get isActive => status != 'cancelled';
+
+  String get routeDisplayLabel {
+    final o = origin.trim();
+    final d = destination.trim();
+    if (o.isNotEmpty && d.isNotEmpty) {
+      final cleanVias =
+          viaStops.map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
+      if (cleanVias.isEmpty) return '$o → $d';
+      return '$o → ${cleanVias.join(' → ')} → $d';
+    }
+    return d.isNotEmpty ? d : o;
+  }
 
   double get balanceDue {
     final rem = totalAmount - advancePaid;
@@ -106,7 +128,12 @@ class BusCharterBooking {
     DateTime? endDate,
     String? customerName,
     String? customerPhone,
+    String? origin,
+    List<String>? viaStops,
     String? destination,
+    String? selectedRoadSummary,
+    double? distanceKm,
+    int? durationMinutes,
     String? notes,
     double? totalAmount,
     double? advancePaid,
@@ -126,7 +153,12 @@ class BusCharterBooking {
       endDate: endDate ?? this.endDate,
       customerName: customerName ?? this.customerName,
       customerPhone: customerPhone ?? this.customerPhone,
+      origin: origin ?? this.origin,
+      viaStops: viaStops ?? this.viaStops,
       destination: destination ?? this.destination,
+      selectedRoadSummary: selectedRoadSummary ?? this.selectedRoadSummary,
+      distanceKm: distanceKm ?? this.distanceKm,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
       notes: notes ?? this.notes,
       totalAmount: totalAmount ?? this.totalAmount,
       advancePaid: advancePaid ?? this.advancePaid,
@@ -151,7 +183,15 @@ class BusCharterBooking {
       endDate: dateOnly(parsedEnd.isBefore(parsedStart) ? parsedStart : parsedEnd),
       customerName: json['customerName'] as String? ?? '',
       customerPhone: json['customerPhone'] as String? ?? '',
+      origin: json['origin'] as String? ?? '',
+      viaStops: (json['viaStops'] as List<dynamic>? ?? const [])
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList(),
       destination: json['destination'] as String? ?? '',
+      selectedRoadSummary: json['selectedRoadSummary'] as String? ?? '',
+      distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
       notes: json['notes'] as String? ?? '',
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
       advancePaid: (json['advancePaid'] as num?)?.toDouble() ?? 0.0,
@@ -174,7 +214,13 @@ class BusCharterBooking {
       'endDate': dateOnly(endDate).toIso8601String(),
       'customerName': customerName,
       'customerPhone': customerPhone,
+      if (origin.isNotEmpty) 'origin': origin,
+      if (viaStops.isNotEmpty) 'viaStops': viaStops,
       'destination': destination,
+      if (selectedRoadSummary.isNotEmpty)
+        'selectedRoadSummary': selectedRoadSummary,
+      if (distanceKm > 0) 'distanceKm': distanceKm,
+      if (durationMinutes > 0) 'durationMinutes': durationMinutes,
       if (notes.isNotEmpty) 'notes': notes,
       'totalAmount': totalAmount,
       'advancePaid': advancePaid,

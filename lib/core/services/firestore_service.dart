@@ -717,7 +717,12 @@ class FirestoreService {
     required DateTime endDate,
     required String customerName,
     required String customerPhone,
+    String origin = '',
+    List<String> viaStops = const [],
     required String destination,
+    String selectedRoadSummary = '',
+    double distanceKm = 0.0,
+    int durationMinutes = 0,
     String notes = '',
     required double totalAmount,
     double advancePaid = 0.0,
@@ -784,7 +789,13 @@ class FirestoreService {
       endDate: end,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
+      origin: origin.trim(),
+      viaStops:
+          viaStops.map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
       destination: destination.trim(),
+      selectedRoadSummary: selectedRoadSummary.trim(),
+      distanceKm: distanceKm < 0 ? 0.0 : distanceKm,
+      durationMinutes: durationMinutes < 0 ? 0 : durationMinutes,
       notes: notes.trim(),
       totalAmount: totalAmount,
       advancePaid: advancePaid,
@@ -850,6 +861,128 @@ class FirestoreService {
     final updated = List<BusCharterBooking>.from(bus.charterBookings)
       ..[idx] = updatedItem;
     return _persistBusCharters(bus, updated);
+  }
+
+  /// Main Agency / Admin edit: updates a charter's route/via/road/km, bus, dates,
+  /// customer info, or fare with full conflict validation.
+  Future<Bus> updateBusCharter({
+    required String tenantId,
+    required String oldBusId,
+    required String charterId,
+    String? newBusId,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? customerName,
+    String? customerPhone,
+    String? origin,
+    List<String>? viaStops,
+    String? destination,
+    String? selectedRoadSummary,
+    double? distanceKm,
+    int? durationMinutes,
+    String? notes,
+    double? totalAmount,
+    double? advancePaid,
+    double? commissionPercent,
+  }) async {
+    await _ensureLocalDbInitialized();
+    final oldBus = await _findBusForTenant(tenantId, oldBusId);
+    if (oldBus == null) throw Exception('Bus not found.');
+    final oldIdx = oldBus.charterBookings.indexWhere((c) => c.id == charterId);
+    if (oldIdx == -1) throw Exception('Charter booking not found.');
+
+    final existing = oldBus.charterBookings[oldIdx];
+    final targetBusId = (newBusId != null && newBusId.isNotEmpty) ? newBusId : oldBusId;
+    if (Trip.isTbaBusId(targetBusId)) {
+      throw Exception('Select an actual bus for full-bus tour charter.');
+    }
+    final targetBus = targetBusId == oldBusId
+        ? oldBus
+        : await _findBusForTenant(tenantId, targetBusId);
+    if (targetBus == null) throw Exception('Selected new bus not found.');
+
+    final nextStart = BusCharterBooking.dateOnly(startDate ?? existing.startDate);
+    final nextEnd = BusCharterBooking.dateOnly(endDate ?? existing.endDate);
+    if (nextEnd.isBefore(nextStart)) {
+      throw Exception('End date cannot be before start date.');
+    }
+
+    final nextTotal = totalAmount ?? existing.totalAmount;
+    if (nextTotal <= 0) {
+      throw Exception('Tour charter amount must be greater than ₹0.');
+    }
+    final nextAdvance = advancePaid ?? existing.advancePaid;
+    if (nextAdvance < 0) {
+      throw Exception('Advance deposit cannot be negative.');
+    }
+    if (nextAdvance > nextTotal + 0.001) {
+      throw Exception(
+        'Advance deposit (₹${nextAdvance.toStringAsFixed(0)}) cannot exceed total charter fare (₹${nextTotal.toStringAsFixed(0)}).',
+      );
+    }
+
+    // Check overlap against OTHER active charters on targetBus
+    for (final c in targetBus.activeCharters) {
+      if (c.id == charterId) continue;
+      if (c.overlapsRange(nextStart, nextEnd)) {
+        throw Exception(
+          'Bus ${targetBus.busNumber} is already booked for tour (${c.routeDisplayLabel}) from ${BusCharterBooking.dateKey(c.startDate)} to ${BusCharterBooking.dateKey(c.endDate)}.',
+        );
+      }
+    }
+
+    // Check active trips with booked seats on targetBus
+    final trips = await getTrips(tenantId);
+    for (final trip in trips) {
+      if (trip.busId != targetBusId || trip.status == TripStatus.completed) continue;
+      final tripDay = BusCharterBooking.dateOnly(trip.startDateTime);
+      if (!tripDay.isBefore(nextStart) && !tripDay.isAfter(nextEnd)) {
+        final seats = await getBookedSeats(trip.id, tenantId: tenantId);
+        if (seats.isNotEmpty) {
+          throw Exception(
+            'Bus ${targetBus.busNumber} already has ${seats.length} booked seat(s) on ${BusCharterBooking.dateKey(tripDay)} (Trip ${trip.id}).',
+          );
+        }
+      }
+    }
+
+    final nextPct =
+        (commissionPercent ?? existing.commissionPercent).clamp(0.0, 100.0).toDouble();
+    final nextCommAmt = (nextTotal * nextPct / 100.0).roundToDouble();
+
+    final updatedItem = existing.copyWith(
+      busId: targetBusId,
+      startDate: nextStart,
+      endDate: nextEnd,
+      customerName: customerName?.trim() ?? existing.customerName,
+      customerPhone: customerPhone?.trim() ?? existing.customerPhone,
+      origin: origin?.trim() ?? existing.origin,
+      viaStops: viaStops == null
+          ? existing.viaStops
+          : viaStops.map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
+      destination: destination?.trim() ?? existing.destination,
+      selectedRoadSummary:
+          selectedRoadSummary?.trim() ?? existing.selectedRoadSummary,
+      distanceKm: distanceKm ?? existing.distanceKm,
+      durationMinutes: durationMinutes ?? existing.durationMinutes,
+      notes: notes?.trim() ?? existing.notes,
+      totalAmount: nextTotal,
+      advancePaid: nextAdvance,
+      commissionPercent: nextPct,
+      commissionAmount: nextCommAmt,
+    );
+
+    if (targetBusId == oldBusId) {
+      final list = List<BusCharterBooking>.from(oldBus.charterBookings)
+        ..[oldIdx] = updatedItem;
+      return _persistBusCharters(oldBus, list);
+    } else {
+      final oldUpdated = List<BusCharterBooking>.from(oldBus.charterBookings)
+        ..removeAt(oldIdx);
+      final targetUpdated = [...targetBus.charterBookings, updatedItem];
+      await _persistBusCharters(oldBus, oldUpdated);
+      return _persistBusCharters(targetBus, targetUpdated);
+    }
   }
 
   // ── Staff ──────────────────────────────────────────────────────────
