@@ -454,9 +454,11 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
           final filtered = query.isEmpty
               ? stops
               : stops
-                  .where((s) =>
-                      s.name.toLowerCase().contains(query) ||
-                      s.nameGuj.toLowerCase().contains(query))
+                  .where((s) => RouteDiscoveryService.matchesPlaceQuery(
+                        query,
+                        name: s.name,
+                        nameGuj: s.nameGuj,
+                      ))
                   .toList();
           return DraggableScrollableSheet(
             initialChildSize: 0.7,
@@ -526,6 +528,109 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
     );
     if (picked != null && mounted) {
       onSelected(picked);
+    }
+  }
+
+  Future<void> _openTripSearchModal(List<Trip> trips) async {
+    var query = '';
+    final pickedTripId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final l10n = ctx.l10n;
+          final filtered = query.isEmpty
+              ? trips
+              : trips.where((t) {
+                  final r = _routes.where((rt) => rt.id == t.routeId).firstOrNull;
+                  final busNum =
+                      _buses.where((b) => b.id == t.busId).firstOrNull?.busNumber ??
+                          t.busId;
+                  if (t.id.toLowerCase().contains(query) ||
+                      busNum.toLowerCase().contains(query)) {
+                    return true;
+                  }
+                  if (r != null) {
+                    return RouteDiscoveryService.matchesRouteQuery(
+                      query,
+                      routeName: r.name,
+                      routeId: r.id,
+                      origin: r.origin,
+                      destination: r.destination,
+                      stops: r.stops.map((s) => (name: s.name, nameGuj: s.nameGuj)),
+                    );
+                  }
+                  return t.routeId.toLowerCase().contains(query);
+                }).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.72,
+            maxChildSize: 0.92,
+            minChildSize: 0.45,
+            expand: false,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.selectScheduledTripRouteLabel,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        autofocus: true,
+                        onChanged: (v) =>
+                            setModalState(() => query = v.trim().toLowerCase()),
+                        decoration: InputDecoration(
+                          hintText: l10n.searchTripRouteHint,
+                          prefixIcon: const Icon(Icons.search, size: 18),
+                          isDense: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? Center(child: Text(l10n.noMatchingStopRoute))
+                      : ListView.separated(
+                          controller: scrollCtrl,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (_, idx) {
+                            final trip = filtered[idx];
+                            return ListTile(
+                              dense: true,
+                              leading: Icon(Icons.directions_bus_rounded,
+                                  color: _primaryColor, size: 20),
+                              title: Text(_tripLabel(trip, l10n),
+                                  style: const TextStyle(fontSize: 13)),
+                              onTap: () => Navigator.of(ctx).pop(trip.id),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (pickedTripId != null) {
+      setState(() {
+        _selectedTripId = pickedTripId;
+        _selectedSeats.clear();
+        _selectedBoarding = null;
+        _selectedDrop = null;
+      });
+      _onTripSelected(pickedTripId);
     }
   }
 
@@ -1235,6 +1340,21 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
             SizedBox(
               height: 54,
               child: IconButton(
+                tooltip: l10n.searchTripRouteHint,
+                style: IconButton.styleFrom(
+                  backgroundColor:
+                      _primaryColor.withValues(alpha: isDark ? 0.16 : 0.08),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => _openTripSearchModal(visibleTrips),
+                icon: Icon(Icons.search_rounded, color: _primaryColor),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              height: 54,
+              child: IconButton(
                 tooltip: l10n.refreshTripsRoutesTooltip,
                 style: IconButton.styleFrom(
                   backgroundColor:
@@ -1293,7 +1413,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 }
               : null,
         ),
-        if (hasRoute && boardingStops.length > 8)
+        if (hasRoute && boardingStops.length > 3)
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -1359,7 +1479,7 @@ class _TicketBookingFormState extends State<TicketBookingForm> {
                 }
               : null,
         ),
-        if (hasRoute && dropStops.length > 8)
+        if (hasRoute && dropStops.length > 3)
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(

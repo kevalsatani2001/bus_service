@@ -1602,9 +1602,15 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       if (_routeDistFilter == 'short' && dist >= 150) return false;
       if (_routeDistFilter == 'long' && dist < 150) return false;
       if (rq.isNotEmpty) {
-        final stopMatch = route.stops.any((s) => s.name.toLowerCase().contains(rq));
-        final hay = '${route.name} ${route.id} ${route.origin} ${route.destination}'.toLowerCase();
-        if (!hay.contains(rq) && !stopMatch) return false;
+        final matched = RouteDiscoveryService.matchesRouteQuery(
+          rq,
+          routeName: route.name,
+          routeId: route.id,
+          origin: route.origin,
+          destination: route.destination,
+          stops: route.stops.map((s) => (name: s.name, nameGuj: s.nameGuj)),
+        );
+        if (!matched) return false;
       }
       return true;
     }).toList();
@@ -1957,17 +1963,24 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
       if (_tripPendingBusOnly && !t.isBusPendingAssign) return false;
       if (tq.isNotEmpty) {
         final route = _routes.where((r) => r.id == t.routeId).firstOrNull;
-        final hay = [
+        final metaHay = [
           t.id,
           t.routeId,
           _routeName(t.routeId),
-          route?.origin ?? '',
-          route?.destination ?? '',
           _busNumber(t.busId),
           _staffName(t.driverId),
           if (t.conductorId.isNotEmpty) _staffName(t.conductorId),
         ].join(' ').toLowerCase();
-        if (!hay.contains(tq)) return false;
+        final routeMatch = route != null &&
+            RouteDiscoveryService.matchesRouteQuery(
+              tq,
+              routeName: route.name,
+              routeId: route.id,
+              origin: route.origin,
+              destination: route.destination,
+              stops: route.stops.map((s) => (name: s.name, nameGuj: s.nameGuj)),
+            );
+        if (!metaHay.contains(tq) && !routeMatch) return false;
       }
       return true;
     }).toList();
@@ -5802,31 +5815,131 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                   icon: Icons.alt_route_rounded,
                   accent: _primaryColor,
                   children: [
-                    DropdownButtonFormField<String>(
-                      value: routeId,
-                      isExpanded: true,
-                      decoration: premiumInputDecoration(
-                        ctx,
-                        label: l10n.selectRouteLabel,
-                        prefixIcon: Icons.alt_route_rounded,
-                        accent: _primaryColor,
-                      ),
-                      items: availableRoutes.map((r) {
-                        final dur = r.estimatedDurationMinutes;
-                        final km = r.totalDistanceKm;
-                        final meta = [
-                          if (km != null) '${km.toStringAsFixed(0)} km',
-                          if (dur != null) RouteDiscoveryService.formatDuration(dur),
-                        ].join(' • ');
-                        return DropdownMenuItem(
-                          value: r.id,
-                          child: Text(
-                            meta.isNotEmpty ? '${r.name} ($meta)' : r.name,
-                            overflow: TextOverflow.ellipsis,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            value: routeId,
+                            isExpanded: true,
+                            decoration: premiumInputDecoration(
+                              ctx,
+                              label: l10n.selectRouteLabel,
+                              prefixIcon: Icons.alt_route_rounded,
+                              accent: _primaryColor,
+                            ),
+                            items: availableRoutes.map((r) {
+                              final dur = r.estimatedDurationMinutes;
+                              final km = r.totalDistanceKm;
+                              final meta = [
+                                if (km != null) '${km.toStringAsFixed(0)} km',
+                                if (dur != null) RouteDiscoveryService.formatDuration(dur),
+                              ].join(' • ');
+                              return DropdownMenuItem(
+                                value: r.id,
+                                child: Text(
+                                  meta.isNotEmpty ? '${r.name} ($meta)' : r.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (v) => setDialogState(() => routeId = v ?? availableRoutes.first.id),
                           ),
-                        );
-                      }).toList(),
-                      onChanged: (v) => setDialogState(() => routeId = v ?? availableRoutes.first.id),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          height: 54,
+                          child: IconButton(
+                            tooltip: l10n.searchTripRouteHint,
+                            style: IconButton.styleFrom(
+                              backgroundColor: _primaryColor.withValues(alpha: 0.12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                            onPressed: () async {
+                              var rQuery = '';
+                              final chosen = await showModalBottomSheet<String>(
+                                context: ctx,
+                                isScrollControlled: true,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                                ),
+                                builder: (mCtx) => StatefulBuilder(
+                                  builder: (mCtx, setMState) {
+                                    final matches = rQuery.isEmpty
+                                        ? availableRoutes
+                                        : availableRoutes
+                                            .where((r) => RouteDiscoveryService.matchesRouteQuery(
+                                                  rQuery,
+                                                  routeName: r.name,
+                                                  routeId: r.id,
+                                                  origin: r.origin,
+                                                  destination: r.destination,
+                                                  stops: r.stops.map((s) => (
+                                                        name: s.name,
+                                                        nameGuj: s.nameGuj,
+                                                      )),
+                                                ))
+                                            .toList();
+                                    return DraggableScrollableSheet(
+                                      initialChildSize: 0.68,
+                                      maxChildSize: 0.9,
+                                      minChildSize: 0.45,
+                                      expand: false,
+                                      builder: (_, sc) => Column(
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                                            child: TextField(
+                                              autofocus: true,
+                                              onChanged: (v) => setMState(
+                                                  () => rQuery = v.trim().toLowerCase()),
+                                              decoration: InputDecoration(
+                                                hintText: l10n.searchTripRouteHint,
+                                                prefixIcon: const Icon(Icons.search, size: 18),
+                                                isDense: true,
+                                              ),
+                                            ),
+                                          ),
+                                          const Divider(height: 1),
+                                          Expanded(
+                                            child: matches.isEmpty
+                                                ? Center(child: Text(l10n.noMatchingStopRoute))
+                                                : ListView.separated(
+                                                    controller: sc,
+                                                    itemCount: matches.length,
+                                                    separatorBuilder: (_, _) =>
+                                                        const Divider(height: 1),
+                                                    itemBuilder: (_, idx) {
+                                                      final rt = matches[idx];
+                                                      return ListTile(
+                                                        dense: true,
+                                                        leading: Icon(Icons.alt_route_rounded,
+                                                            color: _primaryColor),
+                                                        title: Text(rt.name),
+                                                        subtitle: Text(
+                                                          '${rt.origin} → ${rt.destination} (${rt.stops.length} stops)',
+                                                          style: const TextStyle(fontSize: 11.5),
+                                                        ),
+                                                        onTap: () =>
+                                                            Navigator.of(mCtx).pop(rt.id),
+                                                      );
+                                                    },
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              );
+                              if (chosen != null) {
+                                setDialogState(() => routeId = chosen);
+                              }
+                            },
+                            icon: Icon(Icons.search_rounded, color: _primaryColor),
+                          ),
+                        ),
+                      ],
                     ),
                     if (estArrival != null) ...[
                       const SizedBox(height: 10),

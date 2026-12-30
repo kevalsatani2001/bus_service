@@ -2251,9 +2251,9 @@ class AppL10n {
   // Ticket Booking Form & Seat Selector
   // ---------------------------------------------------------------------------
   String get searchStopHint => pick(
-        'Search village / stop name...',
-        'ગામ / સ્ટોપનું નામ શોધો...',
-        'गाँव / स्टॉप का नाम खोजें...',
+        'Search village, city or district...',
+        'ગામ, શહેર કે જિલ્લો શોધો...',
+        'गाँव, शहर या जिला खोजें...',
       );
   String get noMatchingStopRoute => pick(
         'No matching stop on this route',
@@ -4327,6 +4327,26 @@ class AppL10n {
         'Pickup: $time',
         'ઉપડશે: $time',
         'पिकअप: $time',
+      );
+  String get searchTripRouteHint => pick(
+        'Search trip, route, stop or district...',
+        'ટ્રિપ, રૂટ, ગામ કે જિલ્લો શોધો...',
+        'ट्रिप, रूट, स्टॉप या जिला खोजें...',
+      );
+  String get tourScheduleSection => pick(
+        '1. Bus & Tour Schedule',
+        '૧. બસ અને ટૂર સમયપત્રક',
+        '1. बस और टूर समय-सारणी',
+      );
+  String get tourRouteSection => pick(
+        '2. Route, Optional Via & Road (KM)',
+        '૨. રૂટ, વૈકલ્પિક Via અને રોડ (KM)',
+        '2. रूट, वैकल्पिक Via और रोड (KM)',
+      );
+  String get tourBillingSection => pick(
+        '3. Customer & Fare Settlement',
+        '૩. કસ્ટમર અને ભાડાની ગણતરી',
+        '3. ग्राहक और किराया हिसाब',
       );
 }
 

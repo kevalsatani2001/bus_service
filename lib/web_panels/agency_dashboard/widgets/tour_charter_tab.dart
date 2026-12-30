@@ -1120,389 +1120,444 @@ class _TourCharterTabState extends State<TourCharterTab> {
                 else
                   Form(
                     key: _formKey,
-                    child: PremiumFormSection(
-                      title: l10n.tourFormSectionTitle,
-                      icon: Icons.directions_bus_filled_rounded,
-                      accent: adaptiveAccent,
-                      children: [
-                        DropdownButtonFormField<String>(
-                          key: ValueKey('tour_bus_${_selectedBusId ?? 'none'}'),
-                          initialValue: _selectedBusId,
-                          isExpanded: true,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tourSelectBusLabel,
-                            prefixIcon: Icons.directions_bus_rounded,
-                            accent: adaptiveAccent,
-                          ),
-                          items: widget.buses
-                              .map(
-                                (b) => DropdownMenuItem<String>(
-                                  value: b.id,
-                                  child: Text(
-                                    '${b.busNumber} • ${b.layoutType == BusLayoutType.sleeper ? "Sleeper" : "Seater"} (${b.totalSeats} seats)${b.activeCharters.isNotEmpty ? " • ${b.activeCharters.length} tour(s)" : ""}',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: (v) => setState(() => _selectedBusId = v),
-                        ),
-                        if (selectedBus != null &&
-                            selectedBus.activeCharters.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: selectedBus.activeCharters
-                                .take(4)
-                                .map(
-                                  (c) => AppDesign.statusBadge(
-                                    label:
-                                        '${_fmtDate(c.startDate)}→${_fmtDate(c.endDate)}: ${c.routeDisplayLabel}',
-                                    color: AppDesign.amber,
-                                    backgroundColor:
-                                        AppDesign.amber.withValues(alpha: 0.14),
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        LayoutBuilder(
-                          builder: (ctx, c) {
-                            final wide = c.maxWidth >= 660;
-                            final startTile = _DatePickerTile(
-                              label: l10n.tourStartDateLabel,
-                              dateText: _fmtDate(_startDate),
-                              accent: adaptiveAccent,
-                              onTap: () => _pickDate(isStart: true),
-                            );
-                            final timeTile = _DatePickerTile(
-                              label: l10n.tourDepartureTimeLabel,
-                              dateText: _fmtTimeOfDay(_departureTime),
-                              accent: adaptiveAccent,
-                              icon: Icons.schedule_rounded,
-                              onTap: _pickDepartureTime,
-                            );
-                            final endTile = _DatePickerTile(
-                              label: l10n.tourEndDateLabel,
-                              dateText: _fmtDate(_endDate),
-                              accent: adaptiveAccent,
-                              badge: l10n.tourDaysCount(daysCount),
-                              onTap: () => _pickDate(isStart: false),
-                            );
-                            if (wide) {
-                              return Row(
-                                children: [
-                                  Expanded(child: startTile),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: timeTile),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: endTile),
-                                ],
-                              );
-                            }
-                            return Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(child: startTile),
-                                    const SizedBox(width: 10),
-                                    Expanded(child: timeTile),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                endTile,
-                              ],
-                            );
-                          },
-                        ),
-                        if (overlappingCharter != null) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppDesign.coral.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppDesign.coral.withValues(alpha: 0.55),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.block_rounded,
-                                  color: AppDesign.coral,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    l10n.tourBookedDatesWarn(
-                                      overlappingCharter.routeDisplayLabel,
-                                      '${_fmtDate(overlappingCharter.startDate)} → ${_fmtDate(overlappingCharter.endDate)}',
-                                    ),
-                                    style: const TextStyle(
-                                      color: AppDesign.coral,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
+                    child: LayoutBuilder(
+                      builder: (ctx, constraints) {
+                        final twoColumn = constraints.maxWidth >= 940;
 
-                        // Tour Route Finder: Origin -> Optional Via -> Destination + Road KM Options (NO intermediate village stops!)
-                        _TourRouteSelectorSection(
-                          key: ValueKey('tour_route_sel_$_routeSelectorResetNonce'),
-                          discovery: _discovery,
-                          originController: _originCtrl,
-                          destinationController: _destinationCtrl,
-                          initialViaNames: _viaNames,
-                          initialRoadSummary: _selectedRoadSummary,
-                          initialDistanceKm: _selectedDistanceKm,
-                          initialDurationMinutes: _selectedDurationMinutes,
-                          initialIsRoundTrip: _isRoundTrip,
+                        final scheduleSection = PremiumFormSection(
+                          title: l10n.tourScheduleSection,
+                          icon: Icons.directions_bus_filled_rounded,
                           accent: adaptiveAccent,
-                          onRouteChanged: ({
-                            required List<String> viaNames,
-                            required String roadSummary,
-                            required double distanceKm,
-                            required int durationMinutes,
-                            required bool isRoundTrip,
-                          }) {
-                            setState(() {
-                              _viaNames = viaNames;
-                              _selectedRoadSummary = roadSummary;
-                              _selectedDistanceKm = distanceKm;
-                              _selectedDurationMinutes = durationMinutes;
-                              _isRoundTrip = isRoundTrip;
-                            });
-                          },
-                          onApplyEstimatedFare: (amt) {
-                            _totalAmountCtrl.text = amt.toStringAsFixed(0);
-                            setState(() {});
-                          },
-                        ),
-
-                        const SizedBox(height: 12),
-                        LayoutBuilder(
-                          builder: (ctx, c) {
-                            final wide = c.maxWidth >= 540;
-                            final nameField = TextFormField(
-                              controller: _customerNameCtrl,
+                          children: [
+                            DropdownButtonFormField<String>(
+                              key: ValueKey('tour_bus_${_selectedBusId ?? 'none'}'),
+                              initialValue: _selectedBusId,
+                              isExpanded: true,
                               decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.passengerNameLabel,
-                                prefixIcon: Icons.person_outline_rounded,
+                                context,
+                                label: l10n.tourSelectBusLabel,
+                                prefixIcon: Icons.directions_bus_rounded,
                                 accent: adaptiveAccent,
                               ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? l10n.enterPassengerNameError
-                                  : null,
-                            );
-                            final phoneField = TextFormField(
-                              controller: _customerPhoneCtrl,
-                              keyboardType: TextInputType.phone,
-                              decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.phoneNumberLabel,
-                                prefixIcon: Icons.phone_outlined,
-                                accent: adaptiveAccent,
-                              ),
-                              validator: (v) =>
-                                  (v == null || v.trim().length < 8)
-                                      ? l10n.enterValidPhoneError
-                                      : null,
-                            );
-                            if (wide) {
-                              return Row(
-                                children: [
-                                  Expanded(child: nameField),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: phoneField),
-                                ],
-                              );
-                            }
-                            return Column(
-                              children: [
-                                nameField,
-                                const SizedBox(height: 10),
-                                phoneField,
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _notesCtrl,
-                          decoration: premiumInputDecoration(
-                            context,
-                            label: l10n.tourNotesOptLabel,
-                            prefixIcon: Icons.notes_rounded,
-                            accent: adaptiveAccent,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        LayoutBuilder(
-                          builder: (ctx, c) {
-                            final wide = c.maxWidth >= 600;
-                            final totalField = TextFormField(
-                              controller: _totalAmountCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true),
-                              onChanged: (_) => setState(() {}),
-                              decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.tourTotalFareLabel,
-                                prefixIcon: Icons.currency_rupee_rounded,
-                                accent: adaptiveAccent,
-                              ),
-                              validator: (v) {
-                                final amt = double.tryParse(v?.trim() ?? '') ?? 0;
-                                if (amt <= 0) return l10n.tourInvalidFareErr;
-                                return null;
-                              },
-                            );
-                            final advField = TextFormField(
-                              controller: _advancePaidCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                  decimal: true),
-                              onChanged: (_) => setState(() {}),
-                              decoration: premiumInputDecoration(
-                                ctx,
-                                label: l10n.tourAdvancePaidLabel,
-                                prefixIcon: Icons.account_balance_wallet_outlined,
-                                accent: AppDesign.emerald,
-                              ),
-                              validator: (v) {
-                                final adv = double.tryParse(v?.trim() ?? '') ?? 0;
-                                if (adv < 0) return l10n.depositNegativeErr;
-                                final tot =
-                                    double.tryParse(_totalAmountCtrl.text.trim()) ??
-                                        0;
-                                if (tot > 0 && adv > tot + 0.001) {
-                                  return l10n.depositExceedsFareErr(tot);
-                                }
-                                return null;
-                              },
-                            );
-                            final commField = widget.isBranchMode
-                                ? InputDecorator(
-                                    decoration: premiumInputDecoration(
-                                      ctx,
-                                      label: l10n.tourCommissionRateLabel,
-                                      prefixIcon: Icons.lock_outline_rounded,
-                                      accent: AppDesign.emerald,
-                                    ),
-                                    child: Text(
-                                      '${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: AppDesign.emerald,
-                                        fontSize: 14,
+                              items: widget.buses
+                                  .map(
+                                    (b) => DropdownMenuItem<String>(
+                                      value: b.id,
+                                      child: Text(
+                                        '${b.busNumber} • ${b.layoutType == BusLayoutType.sleeper ? "Sleeper" : "Seater"} (${b.totalSeats} seats)${b.activeCharters.isNotEmpty ? " • ${b.activeCharters.length} tour(s)" : ""}',
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                   )
-                                : TextFormField(
-                                    controller: _customCommPctCtrl,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                            decimal: true),
-                                    onChanged: (_) => setState(() {}),
-                                    decoration: premiumInputDecoration(
-                                      ctx,
-                                      label: l10n.tourCommissionRateLabel,
-                                      hint: '0 - 50%',
-                                      prefixIcon: Icons.percent_rounded,
-                                      accent: AppDesign.emerald,
-                                    ),
-                                  );
-
-                            if (wide) {
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: totalField),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: advField),
-                                  const SizedBox(width: 10),
-                                  Expanded(child: commField),
-                                ],
-                              );
-                            }
-                            return Column(
-                              children: [
-                                totalField,
-                                const SizedBox(height: 10),
-                                advField,
-                                const SizedBox(height: 10),
-                                commField,
-                              ],
-                            );
-                          },
-                        ),
-                        if (parsedTotal > 0) ...[
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              AppDesign.statusBadge(
-                                label:
-                                    'Advance: ₹${parsedAdvance.toStringAsFixed(0)}',
-                                color: AppDesign.emerald,
-                                backgroundColor:
-                                    AppDesign.emerald.withValues(alpha: 0.14),
-                              ),
-                              AppDesign.statusBadge(
-                                label:
-                                    'Balance Due: ₹${balanceDue.toStringAsFixed(0)}',
-                                color: balanceDue > 0
-                                    ? AppDesign.coral
-                                    : AppDesign.emerald,
-                                backgroundColor: (balanceDue > 0
-                                        ? AppDesign.coral
-                                        : AppDesign.emerald)
-                                    .withValues(alpha: 0.14),
-                              ),
-                              AppDesign.statusBadge(
-                                label:
-                                    '${l10n.tourCommShort} (${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%): ₹${commAmt.toStringAsFixed(0)}',
-                                color: Colors.amber.shade700,
-                                backgroundColor:
-                                    Colors.amber.withValues(alpha: 0.16),
-                              ),
-                              AppDesign.statusBadge(
-                                label: l10n.mainOfficePayablePill(agencyShare),
-                                color: adaptiveAccent,
-                                backgroundColor:
-                                    adaptiveAccent.withValues(alpha: 0.14),
+                                  .toList(),
+                              onChanged: (v) => setState(() => _selectedBusId = v),
+                            ),
+                            if (selectedBus != null &&
+                                selectedBus.activeCharters.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: selectedBus.activeCharters
+                                    .take(4)
+                                    .map(
+                                      (c) => AppDesign.statusBadge(
+                                        label:
+                                            '${_fmtDate(c.startDate)}→${_fmtDate(c.endDate)}: ${c.routeDisplayLabel}',
+                                        color: AppDesign.amber,
+                                        backgroundColor:
+                                            AppDesign.amber.withValues(alpha: 0.14),
+                                      ),
+                                    )
+                                    .toList(),
                               ),
                             ],
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: AppDesign.primaryButton(
-                            label: l10n.tourConfirmBookingBtn,
-                            color: overlappingCharter != null
-                                ? AppDesign.coral
-                                : widget.primaryColor,
-                            icon: Icons.lock_clock_rounded,
-                            loading: _submitting,
-                            onPressed:
-                                (overlappingCharter != null || _submitting)
-                                    ? null
-                                    : _submitCharter,
-                          ),
-                        ),
-                      ],
+                            const SizedBox(height: 14),
+                            LayoutBuilder(
+                              builder: (cCtx, c) {
+                                final wide = c.maxWidth >= 560;
+                                final startTile = _DatePickerTile(
+                                  label: l10n.tourStartDateLabel,
+                                  dateText: _fmtDate(_startDate),
+                                  accent: adaptiveAccent,
+                                  onTap: () => _pickDate(isStart: true),
+                                );
+                                final timeTile = _DatePickerTile(
+                                  label: l10n.tourDepartureTimeLabel,
+                                  dateText: _fmtTimeOfDay(_departureTime),
+                                  accent: adaptiveAccent,
+                                  icon: Icons.schedule_rounded,
+                                  onTap: _pickDepartureTime,
+                                );
+                                final endTile = _DatePickerTile(
+                                  label: l10n.tourEndDateLabel,
+                                  dateText: _fmtDate(_endDate),
+                                  accent: adaptiveAccent,
+                                  badge: l10n.tourDaysCount(daysCount),
+                                  onTap: () => _pickDate(isStart: false),
+                                );
+                                if (wide) {
+                                  return Row(
+                                    children: [
+                                      Expanded(child: startTile),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: timeTile),
+                                      const SizedBox(width: 10),
+                                      Expanded(child: endTile),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(child: startTile),
+                                        const SizedBox(width: 10),
+                                        Expanded(child: timeTile),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    endTile,
+                                  ],
+                                );
+                              },
+                            ),
+                            if (overlappingCharter != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppDesign.coral.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppDesign.coral.withValues(alpha: 0.55),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.block_rounded,
+                                      color: AppDesign.coral,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.tourBookedDatesWarn(
+                                          overlappingCharter.routeDisplayLabel,
+                                          '${_fmtDate(overlappingCharter.startDate)} → ${_fmtDate(overlappingCharter.endDate)}',
+                                        ),
+                                        style: const TextStyle(
+                                          color: AppDesign.coral,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+
+                        final routeSection = PremiumFormSection(
+                          title: l10n.tourRouteSection,
+                          icon: Icons.alt_route_rounded,
+                          accent: adaptiveAccent,
+                          children: [
+                            _TourRouteSelectorSection(
+                              key: ValueKey('tour_route_sel_$_routeSelectorResetNonce'),
+                              discovery: _discovery,
+                              originController: _originCtrl,
+                              destinationController: _destinationCtrl,
+                              initialViaNames: _viaNames,
+                              initialRoadSummary: _selectedRoadSummary,
+                              initialDistanceKm: _selectedDistanceKm,
+                              initialDurationMinutes: _selectedDurationMinutes,
+                              initialIsRoundTrip: _isRoundTrip,
+                              accent: adaptiveAccent,
+                              onRouteChanged: ({
+                                required List<String> viaNames,
+                                required String roadSummary,
+                                required double distanceKm,
+                                required int durationMinutes,
+                                required bool isRoundTrip,
+                              }) {
+                                setState(() {
+                                  _viaNames = viaNames;
+                                  _selectedRoadSummary = roadSummary;
+                                  _selectedDistanceKm = distanceKm;
+                                  _selectedDurationMinutes = durationMinutes;
+                                  _isRoundTrip = isRoundTrip;
+                                });
+                              },
+                              onApplyEstimatedFare: (amt) {
+                                _totalAmountCtrl.text = amt.toStringAsFixed(0);
+                                setState(() {});
+                              },
+                            ),
+                          ],
+                        );
+
+                        final billingSection = PremiumFormSection(
+                          title: l10n.tourBillingSection,
+                          icon: Icons.payments_outlined,
+                          accent: AppDesign.emerald,
+                          children: [
+                            LayoutBuilder(
+                              builder: (bCtx, bc) {
+                                final wide = bc.maxWidth >= 460;
+                                final nameField = TextFormField(
+                                  controller: _customerNameCtrl,
+                                  decoration: premiumInputDecoration(
+                                    bCtx,
+                                    label: l10n.passengerNameLabel,
+                                    prefixIcon: Icons.person_outline_rounded,
+                                    accent: adaptiveAccent,
+                                  ),
+                                  validator: (v) => (v == null || v.trim().isEmpty)
+                                      ? l10n.enterPassengerNameError
+                                      : null,
+                                );
+                                final phoneField = TextFormField(
+                                  controller: _customerPhoneCtrl,
+                                  keyboardType: TextInputType.phone,
+                                  decoration: premiumInputDecoration(
+                                    bCtx,
+                                    label: l10n.phoneNumberLabel,
+                                    prefixIcon: Icons.phone_outlined,
+                                    accent: adaptiveAccent,
+                                  ),
+                                  validator: (v) =>
+                                      (v == null || v.trim().length < 8)
+                                          ? l10n.enterValidPhoneError
+                                          : null,
+                                );
+                                if (wide) {
+                                  return Row(
+                                    children: [
+                                      Expanded(child: nameField),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: phoneField),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    nameField,
+                                    const SizedBox(height: 12),
+                                    phoneField,
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _notesCtrl,
+                              decoration: premiumInputDecoration(
+                                context,
+                                label: l10n.tourNotesOptLabel,
+                                prefixIcon: Icons.notes_rounded,
+                                accent: adaptiveAccent,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            LayoutBuilder(
+                              builder: (bCtx, bc) {
+                                final wide = bc.maxWidth >= 460;
+                                final totalField = TextFormField(
+                                  controller: _totalAmountCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: premiumInputDecoration(
+                                    bCtx,
+                                    label: l10n.tourTotalFareLabel,
+                                    prefixIcon: Icons.currency_rupee_rounded,
+                                    accent: adaptiveAccent,
+                                  ),
+                                  validator: (v) {
+                                    final amt =
+                                        double.tryParse(v?.trim() ?? '') ?? 0;
+                                    if (amt <= 0) return l10n.tourInvalidFareErr;
+                                    return null;
+                                  },
+                                );
+                                final advField = TextFormField(
+                                  controller: _advancePaidCtrl,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                          decimal: true),
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: premiumInputDecoration(
+                                    bCtx,
+                                    label: l10n.tourAdvancePaidLabel,
+                                    prefixIcon:
+                                        Icons.account_balance_wallet_outlined,
+                                    accent: AppDesign.emerald,
+                                  ),
+                                  validator: (v) {
+                                    final adv =
+                                        double.tryParse(v?.trim() ?? '') ?? 0;
+                                    if (adv < 0) return l10n.depositNegativeErr;
+                                    final tot = double.tryParse(
+                                            _totalAmountCtrl.text.trim()) ??
+                                        0;
+                                    if (tot > 0 && adv > tot + 0.001) {
+                                      return l10n.depositExceedsFareErr(tot);
+                                    }
+                                    return null;
+                                  },
+                                );
+                                if (wide) {
+                                  return Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: totalField),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: advField),
+                                    ],
+                                  );
+                                }
+                                return Column(
+                                  children: [
+                                    totalField,
+                                    const SizedBox(height: 12),
+                                    advField,
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            if (widget.isBranchMode)
+                              InputDecorator(
+                                decoration: premiumInputDecoration(
+                                  context,
+                                  label: l10n.tourCommissionRateLabel,
+                                  prefixIcon: Icons.lock_outline_rounded,
+                                  accent: AppDesign.emerald,
+                                ),
+                                child: Text(
+                                  '${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: AppDesign.emerald,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              )
+                            else
+                              TextFormField(
+                                controller: _customCommPctCtrl,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                onChanged: (_) => setState(() {}),
+                                decoration: premiumInputDecoration(
+                                  context,
+                                  label: l10n.tourCommissionRateLabel,
+                                  hint: '0 - 50%',
+                                  prefixIcon: Icons.percent_rounded,
+                                  accent: AppDesign.emerald,
+                                ),
+                              ),
+                            if (parsedTotal > 0) ...[
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  AppDesign.statusBadge(
+                                    label:
+                                        'Advance: ₹${parsedAdvance.toStringAsFixed(0)}',
+                                    color: AppDesign.emerald,
+                                    backgroundColor:
+                                        AppDesign.emerald.withValues(alpha: 0.14),
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label:
+                                        'Balance Due: ₹${balanceDue.toStringAsFixed(0)}',
+                                    color: balanceDue > 0
+                                        ? AppDesign.coral
+                                        : AppDesign.emerald,
+                                    backgroundColor: (balanceDue > 0
+                                            ? AppDesign.coral
+                                            : AppDesign.emerald)
+                                        .withValues(alpha: 0.14),
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label:
+                                        '${l10n.tourCommShort} (${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%): ₹${commAmt.toStringAsFixed(0)}',
+                                    color: Colors.amber.shade700,
+                                    backgroundColor:
+                                        Colors.amber.withValues(alpha: 0.16),
+                                  ),
+                                  AppDesign.statusBadge(
+                                    label:
+                                        l10n.mainOfficePayablePill(agencyShare),
+                                    color: adaptiveAccent,
+                                    backgroundColor:
+                                        adaptiveAccent.withValues(alpha: 0.14),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              width: double.infinity,
+                              child: AppDesign.primaryButton(
+                                label: l10n.tourConfirmBookingBtn,
+                                color: overlappingCharter != null
+                                    ? AppDesign.coral
+                                    : widget.primaryColor,
+                                icon: Icons.lock_clock_rounded,
+                                loading: _submitting,
+                                onPressed:
+                                    (overlappingCharter != null || _submitting)
+                                        ? null
+                                        : _submitCharter,
+                              ),
+                            ),
+                          ],
+                        );
+
+                        if (twoColumn) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                flex: 6,
+                                child: Column(
+                                  children: [
+                                    scheduleSection,
+                                    const SizedBox(height: 16),
+                                    routeSection,
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 20),
+                              Expanded(
+                                flex: 5,
+                                child: billingSection,
+                              ),
+                            ],
+                          );
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            scheduleSection,
+                            const SizedBox(height: 16),
+                            routeSection,
+                            const SizedBox(height: 16),
+                            billingSection,
+                          ],
+                        );
+                      },
                     ),
                   ),
               ],
@@ -2109,16 +2164,9 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
     final estTotalFare =
         (effKm > 0 && perKmRate > 0) ? (effKm * perKmRate).roundToDouble() : 0.0;
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppDesign.surfaceOf(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: widget.accent.withValues(alpha: 0.32)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
           Wrap(
             spacing: 8,
             runSpacing: 6,
@@ -2168,7 +2216,7 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.tourOriginLabel,
-                      hint: 'e.g. Surat',
+                      hint: 'e.g. Surat or Dhari Amreli',
                       prefixIcon: Icons.trip_origin_rounded,
                       accent: widget.accent,
                     ),
@@ -2197,7 +2245,7 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
                     decoration: premiumInputDecoration(
                       ctx,
                       label: l10n.tourEndPlaceLabel,
-                      hint: 'e.g. Somnath / Dwarka',
+                      hint: 'e.g. Somnath or Mahuva Bhavnagar',
                       prefixIcon: Icons.flag_rounded,
                       accent: widget.accent,
                     ),
@@ -2534,8 +2582,7 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
             ),
           ],
         ],
-      ),
-    );
+      );
   }
 }
 

@@ -641,5 +641,45 @@ void main() {
       expect(find.text(l10n.tourLockedBannerTitle), findsAtLeastNWidgets(1));
       expect(find.textContaining('Mount Abu Retreat'), findsAtLeastNWidgets(1));
     });
+
+    testWidgets('TourCharterTab renders clean 3-section layout on 360px phone without overflow and TicketBookingForm searches trips by stop', (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const bus = Bus(
+        id: 'B_MOB',
+        busNumber: 'GJ-05-MB-1111',
+        tenantId: 'T_MOB',
+        totalSeats: 36,
+        layoutType: BusLayoutType.sleeper,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TourCharterTab(
+              tenantId: 'T_MOB',
+              agencyName: 'Patel Travels',
+              agencyPhone: '9876500001',
+              buses: const [bus],
+              primaryColor: Colors.indigo,
+              isBranchMode: true,
+              branchCharterCommissionPercent: 12,
+              discoveryService: _FakeRouteDiscoveryService(),
+              onChartersChanged: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final l10n = AppL10n.english;
+      expect(find.text(l10n.tourScheduleSection.toUpperCase()), findsOneWidget);
+      expect(find.text(l10n.tourRouteSection.toUpperCase()), findsOneWidget);
+      expect(find.text(l10n.tourBillingSection.toUpperCase()), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

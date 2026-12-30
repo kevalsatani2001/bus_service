@@ -743,5 +743,100 @@ void main() {
       expect(majorNames, contains('HighwayTown'));
       expect(majorNames, isNot(contains('SmallOnRoadGam')));
     });
+
+    test('rankLocalPlaces & matchesRouteQuery resolve single districts, aliases, and Village + District disambiguation', () {
+      const customIndex = [
+        IndexedPlace(
+          name: 'Mahuva',
+          latitude: 21.09,
+          longitude: 71.76,
+          population: 98000,
+          district: 'Bhavnagar',
+        ),
+        IndexedPlace(
+          name: 'Mahuva',
+          latitude: 21.00,
+          longitude: 73.15,
+          population: 45000,
+          district: 'Surat',
+        ),
+        IndexedPlace(
+          name: 'Mandvi',
+          latitude: 22.83,
+          longitude: 69.35,
+          population: 52000,
+          district: 'Kutch',
+        ),
+        IndexedPlace(
+          name: 'Mandvi',
+          latitude: 21.25,
+          longitude: 73.30,
+          population: 19000,
+          district: 'Surat',
+        ),
+        IndexedPlace(
+          name: 'Palanpur',
+          latitude: 24.17,
+          longitude: 72.43,
+          population: 140000,
+          district: 'Banaskantha',
+        ),
+        IndexedPlace(
+          name: 'Savarkundla',
+          latitude: 21.33,
+          longitude: 71.31,
+          population: 80000,
+          district: 'Amreli',
+        ),
+      ];
+
+      // 1. Disambiguating duplicate town names by District
+      final bhavMahuva =
+          RouteDiscoveryService.rankLocalPlaces('Mahuva Bhavnagar', customIndex);
+      expect(bhavMahuva, isNotEmpty);
+      expect(bhavMahuva.first.subtitle, contains('Bhavnagar'));
+
+      final suratMahuva =
+          RouteDiscoveryService.rankLocalPlaces('Surat Mahuva', customIndex);
+      expect(suratMahuva, isNotEmpty);
+      expect(suratMahuva.first.subtitle, contains('Surat'));
+
+      // 2. Canonical synonym Kachchh -> Kutch + District + Town
+      final kutchMandvi =
+          RouteDiscoveryService.rankLocalPlaces('Kachchh Mandvi', customIndex);
+      expect(kutchMandvi, isNotEmpty);
+      expect(kutchMandvi.first.name, 'Mandvi');
+      expect(kutchMandvi.first.subtitle, contains('Kutch'));
+
+      // 3. Single-word District-only query ("Banaskantha" -> returns Palanpur!)
+      final banasHits =
+          RouteDiscoveryService.rankLocalPlaces('Banaskantha', customIndex);
+      expect(banasHits.map((e) => e.name), contains('Palanpur'));
+
+      // 4. matchesRouteQuery matches intermediate stop OR its district!
+      final amreliMatch = RouteDiscoveryService.matchesRouteQuery(
+        'Amreli',
+        routeName: 'Surat - Una Express',
+        origin: 'Surat',
+        destination: 'Una',
+        stops: const [
+          (name: 'Savarkundla', nameGuj: 'સાવરકુંડલા'),
+        ],
+        placeIndex: customIndex,
+      );
+      expect(amreliMatch, isTrue);
+
+      final gujMatch = RouteDiscoveryService.matchesRouteQuery(
+        'સાવરકુંડલા',
+        routeName: 'Surat - Una Express',
+        origin: 'Surat',
+        destination: 'Una',
+        stops: const [
+          (name: 'Savarkundla', nameGuj: 'સાવરકુંડલા'),
+        ],
+        placeIndex: customIndex,
+      );
+      expect(gujMatch, isTrue);
+    });
   });
 }

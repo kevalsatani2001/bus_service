@@ -325,25 +325,132 @@ class RouteDiscoveryService {
   }
 
   /// Scores and returns ranked local places matching exact, district, alias, phonetic, or typo queries.
+  static String canonicalDistrict(String raw) {
+    final cleaned = raw
+        .toLowerCase()
+        .replaceAll(RegExp(r'\b(dist|district|taluka|taluko|jilla|jilo)\b'), ' ')
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    const map = <String, String>{
+      'ahmedabad': 'ahmadabad',
+      'amdavad': 'ahmadabad',
+      'amd': 'ahmadabad',
+      'kachchh': 'kutch',
+      'kuchchh': 'kutch',
+      'bhuj': 'kutch',
+      'mahesana': 'mehsana',
+      'mehsana': 'mehsana',
+      'baroda': 'vadodara',
+      'broach': 'bharuch',
+      'panch mahals': 'panchmahal',
+      'panchmahals': 'panchmahal',
+      'panch mahals district': 'panchmahal',
+      'godhra': 'panchmahal',
+      'banas kantha': 'banaskantha',
+      'banaskantha': 'banaskantha',
+      'palanpur': 'banaskantha',
+      'sabar kantha': 'sabarkantha',
+      'sabarkantha': 'sabarkantha',
+      'himatnagar': 'sabarkantha',
+      'himmatnagar': 'sabarkantha',
+      'chhota udepur': 'chhotaudepur',
+      'chotaudepur': 'chhotaudepur',
+      'gir somnath': 'girsomnath',
+      'veraval': 'girsomnath',
+      'devbhoomi dwarka': 'devbhumidwarka',
+      'devbhumi dwarka': 'devbhumidwarka',
+      'khambhalia': 'devbhumidwarka',
+      'the dangs': 'dang',
+      'dangs': 'dang',
+      'ahwa': 'dang',
+      'bhavnagar': 'bhavnagar',
+      'jamnagar': 'jamnagar',
+      'rajkot': 'rajkot',
+      'junagadh': 'junagadh',
+      'amreli': 'amreli',
+      'surat': 'surat',
+      'navsari': 'navsari',
+      'valsad': 'valsad',
+      'vapi': 'valsad',
+      'tapi': 'tapi',
+      'vyara': 'tapi',
+      'narmada': 'narmada',
+      'rajpipla': 'narmada',
+      'anand': 'anand',
+      'kheda': 'kheda',
+      'nadiad': 'kheda',
+      'morbi': 'morbi',
+      'botad': 'botad',
+      'porbandar': 'porbandar',
+      'surendranagar': 'surendranagar',
+      'patan': 'patan',
+      'aravalli': 'aravalli',
+      'modasa': 'aravalli',
+      'mahisagar': 'mahisagar',
+      'lunawada': 'mahisagar',
+      'gandhinagar': 'gandhinagar',
+      'dahod': 'dahod',
+    };
+    return map[cleaned] ?? cleaned;
+  }
+
+  static bool _districtMatchesToken(String placeDistrict, String token) {
+    final dRaw = placeDistrict.trim().toLowerCase();
+    final tRaw = token.trim().toLowerCase();
+    if (dRaw.isEmpty || tRaw.length < 2) return false;
+    final dCan = canonicalDistrict(dRaw);
+    final tCan = canonicalDistrict(tRaw);
+    if (dRaw == tRaw || dCan == tCan) return true;
+    if (dRaw.startsWith(tRaw) || dCan.startsWith(tCan)) return true;
+    final dt = phoneticKey(dCan);
+    final tt = phoneticKey(tCan);
+    if (tt.length >= 3 && (dt == tt || dt.startsWith(tt))) return true;
+    return false;
+  }
+
+  static bool _nameOrAliasMatchesToken(IndexedPlace p, String token) {
+    final n = p.name.toLowerCase();
+    if (n.contains(token)) return true;
+    if (p.aliases.any((a) => a.toLowerCase().contains(token))) return true;
+    final tk = phoneticKey(token);
+    if (tk.length >= 3) {
+      final np = phoneticKey(n);
+      if (np.contains(tk)) return true;
+      if (p.aliases.any((a) => phoneticKey(a).contains(tk))) return true;
+      if ((np.length - tk.length).abs() <= 1 &&
+          tk.length >= 4 &&
+          editDistance(np, tk) <= 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Scores and returns ranked local places matching exact, district, alias, phonetic, or typo queries.
   static List<RoutePlace> rankLocalPlaces(
     String query,
     List<IndexedPlace> index, {
-    int limit = 8,
+    int limit = 10,
   }) {
     final trimmed = query.trim().toLowerCase();
     if (trimmed.length < 2 || index.isEmpty) return const [];
 
     final tokens = trimmed
-        .split(RegExp(r'[\s,]+'))
-        .where((t) => t.isNotEmpty)
+        .split(RegExp(r'[\s,()\-]+'))
+        .map((t) => t.trim())
+        .where((t) => t.length >= 2 && t != 'dist' && t != 'district' && t != 'gujarat')
         .toList();
+    if (tokens.isEmpty) return const [];
     final qPhonetic = phoneticKey(trimmed);
+    final qDistrictCanon = canonicalDistrict(trimmed);
 
     final scored = <({IndexedPlace place, double score})>[];
 
     for (final p in index) {
       final n = p.name.toLowerCase();
       final d = p.district.toLowerCase();
+      final dCanon = canonicalDistrict(d);
       final popBoost = math.log(p.population + 1) * 14.0;
       double base = 0;
 
@@ -351,19 +458,42 @@ class RouteDiscoveryService {
         base = 1000;
       } else if (n.startsWith(trimmed) ||
           p.aliases.any((a) => a.toLowerCase().startsWith(trimmed))) {
-        base = 750;
+        base = 760;
       } else if (tokens.length > 1) {
-        final searchable = '$n $d ${p.aliases.join(' ').toLowerCase()}';
-        final allMatch = tokens.every((t) =>
-            searchable.contains(t) ||
-            (phoneticKey(n).contains(phoneticKey(t)) && phoneticKey(t).length >= 3));
-        if (allMatch) {
-          base = n.startsWith(tokens.first) ? 720 : 620;
+        var matchedAll = true;
+        var matchedName = false;
+        var matchedDist = false;
+        for (final tok in tokens) {
+          final isNameHit = _nameOrAliasMatchesToken(p, tok);
+          final isDistHit = _districtMatchesToken(d, tok);
+          if (!isNameHit && !isDistHit) {
+            matchedAll = false;
+            break;
+          }
+          if (isNameHit) matchedName = true;
+          if (isDistHit) matchedDist = true;
+        }
+        if (matchedAll) {
+          if (matchedName && matchedDist) {
+            base = 880;
+          } else if (matchedName) {
+            base = n.startsWith(tokens.first) ? 740 : 640;
+          } else if (matchedDist) {
+            base = 490;
+          }
         }
       }
 
+      // Single-token or fallback district & phonetic match
       if (base == 0) {
-        if (n.contains(trimmed) ||
+        if (d.isNotEmpty &&
+            (d == trimmed ||
+                dCanon == qDistrictCanon ||
+                d.startsWith(trimmed) ||
+                dCanon.startsWith(qDistrictCanon) ||
+                _districtMatchesToken(d, trimmed))) {
+          base = (d == trimmed || dCanon == qDistrictCanon) ? 510 : 450;
+        } else if (n.contains(trimmed) ||
             p.aliases.any((a) => a.toLowerCase().contains(trimmed))) {
           base = 420;
         } else if (qPhonetic.length >= 3) {
@@ -393,7 +523,8 @@ class RouteDiscoveryService {
     return scored.take(limit).map((s) {
       final p = s.place;
       final kind = p.population >= 15000 ? 'City/Town' : 'Village/Stop';
-      final distText = p.district.isNotEmpty ? '${p.district} Dist.' : 'Gujarat/West India';
+      final distText =
+          p.district.isNotEmpty ? '${p.district} Dist.' : 'Gujarat/West India';
       return RoutePlace(
         name: p.name,
         subtitle: '$kind • $distText',
@@ -404,16 +535,113 @@ class RouteDiscoveryService {
     }).toList();
   }
 
+  /// Cached in-memory local places index (populated once routes/places load).
+  static List<IndexedPlace>? get cachedPlacesIndex => _cachedAssetPlaces;
+
+  /// Returns true if a single stop/place matches [query] directly, in Gujarati,
+  /// phonetically, or via its district in [placeIndex].
+  static bool matchesPlaceQuery(
+    String query, {
+    required String name,
+    String nameGuj = '',
+    String district = '',
+    List<IndexedPlace>? placeIndex,
+  }) {
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) return true;
+    final nLower = name.toLowerCase();
+    final gLower = nameGuj.toLowerCase();
+    final dLower = district.toLowerCase();
+    if (nLower.contains(trimmed) ||
+        gLower.contains(trimmed) ||
+        (dLower.isNotEmpty && _districtMatchesToken(dLower, trimmed))) {
+      return true;
+    }
+
+    final qKey = phoneticKey(trimmed);
+    if (qKey.length >= 3 && phoneticKey(nLower).contains(qKey)) {
+      return true;
+    }
+
+    final tokens = trimmed
+        .split(RegExp(r'[\s,()\-]+'))
+        .where((t) => t.length >= 2)
+        .toList();
+    if (tokens.isNotEmpty) {
+      final resolvedDistrict = dLower.isNotEmpty
+          ? dLower
+          : _lookupDistrictInIndex(nLower, placeIndex ?? _cachedAssetPlaces);
+      final hay = '$nLower $gLower $resolvedDistrict';
+      if (tokens.every((t) =>
+          hay.contains(t) ||
+          (resolvedDistrict.isNotEmpty &&
+              _districtMatchesToken(resolvedDistrict, t)) ||
+          (phoneticKey(t).length >= 3 &&
+              phoneticKey(nLower).contains(phoneticKey(t))))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static String _lookupDistrictInIndex(
+    String lowerName,
+    List<IndexedPlace>? index,
+  ) {
+    if (index == null || index.isEmpty) return '';
+    for (final p in index) {
+      if (p.name.toLowerCase() == lowerName && p.district.isNotEmpty) {
+        return p.district.toLowerCase();
+      }
+    }
+    return '';
+  }
+
+  /// App-wide route/trip matcher supporting route metadata, intermediate stops,
+  /// Gujarati stop names, phonetic spellings, and district names.
+  static bool matchesRouteQuery(
+    String query, {
+    required String routeName,
+    String routeId = '',
+    String origin = '',
+    String destination = '',
+    Iterable<({String name, String nameGuj})> stops = const [],
+    List<IndexedPlace>? placeIndex,
+  }) {
+    final trimmed = query.trim().toLowerCase();
+    if (trimmed.isEmpty) return true;
+    final idx = placeIndex ?? _cachedAssetPlaces;
+    if (routeName.toLowerCase().contains(trimmed) ||
+        routeId.toLowerCase().contains(trimmed)) {
+      return true;
+    }
+    if (matchesPlaceQuery(trimmed, name: origin, placeIndex: idx) ||
+        matchesPlaceQuery(trimmed, name: destination, placeIndex: idx)) {
+      return true;
+    }
+    for (final s in stops) {
+      if (matchesPlaceQuery(
+        trimmed,
+        name: s.name,
+        nameGuj: s.nameGuj,
+        placeIndex: idx,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Hybrid search: instant local phonetic/district ranking + parallel Photon OSM + Nominatim fallback.
   Future<List<RoutePlace>> searchPlaces(String query) async {
     final trimmed = query.trim();
     if (trimmed.length < 2) return const [];
 
     final index = await _getPlacesIndex();
-    final localResults = rankLocalPlaces(trimmed, index, limit: 7);
+    final localResults = rankLocalPlaces(trimmed, index, limit: 9);
 
     // Check if we already have an exact top-tier city match + rich local results (still fetch Photon
-    // for multi-word / area / highway chokdi queries or when local index has < 5 hits).
+    // for multi-word, area, district, or highway chokdi queries).
     final hasExactCityHit = localResults.isNotEmpty &&
         localResults.first.name.toLowerCase() == trimmed.toLowerCase() &&
         localResults.first.population >= 25000 &&
@@ -427,10 +655,9 @@ class RouteDiscoveryService {
 
     // 2. Photon (fast OSM POI/locality search biased around Gujarat / Western India)
     try {
-      final queryForPhoton =
-          trimmed.toLowerCase().contains('india') || trimmed.toLowerCase().contains('gujarat')
-              ? trimmed
-              : trimmed;
+      final queryForPhoton = canonicalDistrict(trimmed) != trimmed.toLowerCase()
+          ? '$trimmed, Gujarat'
+          : trimmed;
       final uri = Uri.https('photon.komoot.io', '/api/', {
         'q': queryForPhoton,
         'limit': '7',
@@ -484,8 +711,8 @@ class RouteDiscoveryService {
       }
     } catch (_) {}
 
-    // 3. Fallback: Nominatim India search (CORS simple GET request, no custom forbidden headers)
-    if (merged.length < 2) {
+    // 3. Fallback: Nominatim India search (handles District + Village combinations accurately)
+    if (merged.length < 3) {
       try {
         final uri = Uri.https('nominatim.openstreetmap.org', '/search', {
           'q': trimmed,
