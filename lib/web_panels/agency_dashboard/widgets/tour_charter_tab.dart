@@ -62,6 +62,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
   String _selectedRoadSummary = '';
   double _selectedDistanceKm = 0.0;
   int _selectedDurationMinutes = 0;
+  bool _isRoundTrip = false;
   int _routeSelectorResetNonce = 0;
 
   String? _selectedBusId;
@@ -69,6 +70,7 @@ class _TourCharterTabState extends State<TourCharterTab> {
       BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
   DateTime _endDate =
       BusCharterBooking.dateOnly(DateTime.now().add(const Duration(days: 1)));
+  TimeOfDay _departureTime = const TimeOfDay(hour: 6, minute: 0);
   bool _confirmedWithAgency = false;
   bool _submitting = false;
   String _statusFilter = 'all'; // 'all' | 'confirmed' | 'cancelled'
@@ -124,6 +126,34 @@ class _TourCharterTabState extends State<TourCharterTab> {
 
   String _fmtDate(DateTime dt) =>
       '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+
+  String _fmtTimeOfDay(TimeOfDay t) {
+    final h12 = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    final m = t.minute.toString().padLeft(2, '0');
+    final period = t.period == DayPeriod.am ? 'AM' : 'PM';
+    return '${h12.toString().padLeft(2, '0')}:$m $period';
+  }
+
+  TimeOfDay _parseTimeOfDay(String raw) {
+    final match = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)?$', caseSensitive: false)
+        .firstMatch(raw.trim());
+    if (match == null) return const TimeOfDay(hour: 6, minute: 0);
+    var hour = int.tryParse(match.group(1)!) ?? 6;
+    final minute = (int.tryParse(match.group(2)!) ?? 0).clamp(0, 59);
+    final period = match.group(3)?.toUpperCase();
+    if (period == 'PM' && hour < 12) hour += 12;
+    if (period == 'AM' && hour == 12) hour = 0;
+    return TimeOfDay(hour: hour.clamp(0, 23), minute: minute);
+  }
+
+  Future<void> _pickDepartureTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _departureTime,
+    );
+    if (picked == null) return;
+    setState(() => _departureTime = picked);
+  }
 
   Future<void> _pickDate({required bool isStart}) async {
     final initial = isStart ? _startDate : _endDate;
@@ -219,6 +249,8 @@ class _TourCharterTabState extends State<TourCharterTab> {
         selectedRoadSummary: _selectedRoadSummary,
         distanceKm: _selectedDistanceKm,
         durationMinutes: _selectedDurationMinutes,
+        departureTime: _fmtTimeOfDay(_departureTime),
+        isRoundTrip: _isRoundTrip,
         notes: _notesCtrl.text.trim(),
         totalAmount: totalAmt,
         advancePaid: advanceAmt,
@@ -242,6 +274,8 @@ class _TourCharterTabState extends State<TourCharterTab> {
         _selectedRoadSummary = '';
         _selectedDistanceKm = 0.0;
         _selectedDurationMinutes = 0;
+        _isRoundTrip = false;
+        _departureTime = const TimeOfDay(hour: 6, minute: 0);
         _routeSelectorResetNonce++;
       });
       _showSnack(l10n.tourBookingSuccessSnack);
@@ -280,6 +314,10 @@ class _TourCharterTabState extends State<TourCharterTab> {
     var editRoadSummary = charter.selectedRoadSummary;
     var editDistanceKm = charter.distanceKm;
     var editDurationMin = charter.durationMinutes;
+    var editIsRoundTrip = charter.isRoundTrip;
+    var editDepartureTime = charter.departureTime.isNotEmpty
+        ? _parseTimeOfDay(charter.departureTime)
+        : const TimeOfDay(hour: 6, minute: 0);
     var saving = false;
     String? dialogErr;
 
@@ -411,6 +449,21 @@ class _TourCharterTabState extends State<TourCharterTab> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 10),
+                      _DatePickerTile(
+                        label: l10n.tourDepartureTimeLabel,
+                        dateText: _fmtTimeOfDay(editDepartureTime),
+                        accent: adaptiveAccent,
+                        icon: Icons.schedule_rounded,
+                        onTap: () async {
+                          final picked = await showTimePicker(
+                            context: ctx,
+                            initialTime: editDepartureTime,
+                          );
+                          if (picked == null) return;
+                          setDlg(() => editDepartureTime = picked);
+                        },
+                      ),
                       const SizedBox(height: 12),
                       _TourRouteSelectorSection(
                         discovery: _discovery,
@@ -420,18 +473,21 @@ class _TourCharterTabState extends State<TourCharterTab> {
                         initialRoadSummary: editRoadSummary,
                         initialDistanceKm: editDistanceKm,
                         initialDurationMinutes: editDurationMin,
+                        initialIsRoundTrip: editIsRoundTrip,
                         accent: adaptiveAccent,
                         onRouteChanged: ({
                           required List<String> viaNames,
                           required String roadSummary,
                           required double distanceKm,
                           required int durationMinutes,
+                          required bool isRoundTrip,
                         }) {
                           setDlg(() {
                             editVias = viaNames;
                             editRoadSummary = roadSummary;
                             editDistanceKm = distanceKm;
                             editDurationMin = durationMinutes;
+                            editIsRoundTrip = isRoundTrip;
                           });
                         },
                         onApplyEstimatedFare: (amt) {
@@ -618,6 +674,8 @@ class _TourCharterTabState extends State<TourCharterTab> {
                             selectedRoadSummary: editRoadSummary,
                             distanceKm: editDistanceKm,
                             durationMinutes: editDurationMin,
+                            departureTime: _fmtTimeOfDay(editDepartureTime),
+                            isRoundTrip: editIsRoundTrip,
                             notes: notesCtrl.text.trim(),
                             totalAmount: tot,
                             advancePaid: adv,
@@ -1113,12 +1171,19 @@ class _TourCharterTabState extends State<TourCharterTab> {
                         const SizedBox(height: 12),
                         LayoutBuilder(
                           builder: (ctx, c) {
-                            final wide = c.maxWidth >= 520;
+                            final wide = c.maxWidth >= 660;
                             final startTile = _DatePickerTile(
                               label: l10n.tourStartDateLabel,
                               dateText: _fmtDate(_startDate),
                               accent: adaptiveAccent,
                               onTap: () => _pickDate(isStart: true),
+                            );
+                            final timeTile = _DatePickerTile(
+                              label: l10n.tourDepartureTimeLabel,
+                              dateText: _fmtTimeOfDay(_departureTime),
+                              accent: adaptiveAccent,
+                              icon: Icons.schedule_rounded,
+                              onTap: _pickDepartureTime,
                             );
                             final endTile = _DatePickerTile(
                               label: l10n.tourEndDateLabel,
@@ -1131,14 +1196,22 @@ class _TourCharterTabState extends State<TourCharterTab> {
                               return Row(
                                 children: [
                                   Expanded(child: startTile),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: timeTile),
+                                  const SizedBox(width: 10),
                                   Expanded(child: endTile),
                                 ],
                               );
                             }
                             return Column(
                               children: [
-                                startTile,
+                                Row(
+                                  children: [
+                                    Expanded(child: startTile),
+                                    const SizedBox(width: 10),
+                                    Expanded(child: timeTile),
+                                  ],
+                                ),
                                 const SizedBox(height: 10),
                                 endTile,
                               ],
@@ -1193,18 +1266,21 @@ class _TourCharterTabState extends State<TourCharterTab> {
                           initialRoadSummary: _selectedRoadSummary,
                           initialDistanceKm: _selectedDistanceKm,
                           initialDurationMinutes: _selectedDurationMinutes,
+                          initialIsRoundTrip: _isRoundTrip,
                           accent: adaptiveAccent,
                           onRouteChanged: ({
                             required List<String> viaNames,
                             required String roadSummary,
                             required double distanceKm,
                             required int durationMinutes,
+                            required bool isRoundTrip,
                           }) {
                             setState(() {
                               _viaNames = viaNames;
                               _selectedRoadSummary = roadSummary;
                               _selectedDistanceKm = distanceKm;
                               _selectedDurationMinutes = durationMinutes;
+                              _isRoundTrip = isRoundTrip;
                             });
                           },
                           onApplyEstimatedFare: (amt) {
@@ -1571,12 +1647,30 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                         ),
                                       ),
                                       if (c.selectedRoadSummary.isNotEmpty ||
-                                          c.distanceKm > 0) ...[
+                                          c.distanceKm > 0 ||
+                                          c.departureTime.isNotEmpty ||
+                                          c.isRoundTrip) ...[
                                         const SizedBox(height: 4),
                                         Wrap(
                                           spacing: 6,
                                           runSpacing: 4,
                                           children: [
+                                            if (c.departureTime.isNotEmpty)
+                                              AppDesign.statusBadge(
+                                                label: l10n.tourPickupTimeBadge(
+                                                    c.departureTime),
+                                                color: AppDesign.amber,
+                                                backgroundColor: AppDesign.amber
+                                                    .withValues(alpha: 0.14),
+                                              ),
+                                            if (c.isRoundTrip)
+                                              AppDesign.statusBadge(
+                                                label: l10n.tourRoundTripBadge,
+                                                color: AppDesign.emerald,
+                                                backgroundColor: AppDesign
+                                                    .emerald
+                                                    .withValues(alpha: 0.16),
+                                              ),
                                             if (c.distanceKm > 0)
                                               AppDesign.statusBadge(
                                                 label: c.durationMinutes > 0
@@ -1748,12 +1842,14 @@ class _TourRouteSelectorSection extends StatefulWidget {
   final String initialRoadSummary;
   final double initialDistanceKm;
   final int initialDurationMinutes;
+  final bool initialIsRoundTrip;
   final Color accent;
   final void Function({
     required List<String> viaNames,
     required String roadSummary,
     required double distanceKm,
     required int durationMinutes,
+    required bool isRoundTrip,
   }) onRouteChanged;
   final ValueChanged<double>? onApplyEstimatedFare;
 
@@ -1766,6 +1862,7 @@ class _TourRouteSelectorSection extends StatefulWidget {
     this.initialRoadSummary = '',
     this.initialDistanceKm = 0.0,
     this.initialDurationMinutes = 0,
+    this.initialIsRoundTrip = false,
     required this.accent,
     required this.onRouteChanged,
     this.onApplyEstimatedFare,
@@ -1796,16 +1893,26 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
   Timer? _debounce;
 
   late String _roadSummary;
-  late double _distanceKm;
-  late int _durationMinutes;
+  late double _oneWayDistanceKm;
+  late int _oneWayDurationMinutes;
+  late bool _isRoundTrip;
+
+  double get _effectiveDistanceKm =>
+      _isRoundTrip ? _oneWayDistanceKm * 2 : _oneWayDistanceKm;
+
+  int get _effectiveDurationMinutes =>
+      _isRoundTrip ? _oneWayDurationMinutes * 2 : _oneWayDurationMinutes;
 
   @override
   void initState() {
     super.initState();
     _viaNames = List<String>.from(widget.initialViaNames);
     _roadSummary = widget.initialRoadSummary;
-    _distanceKm = widget.initialDistanceKm;
-    _durationMinutes = widget.initialDurationMinutes;
+    _isRoundTrip = widget.initialIsRoundTrip;
+    _oneWayDistanceKm =
+        _isRoundTrip ? widget.initialDistanceKm / 2.0 : widget.initialDistanceKm;
+    _oneWayDurationMinutes =
+        _isRoundTrip ? (widget.initialDurationMinutes ~/ 2) : widget.initialDurationMinutes;
   }
 
   @override
@@ -1820,8 +1927,9 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
     widget.onRouteChanged(
       viaNames: List<String>.from(_viaNames),
       roadSummary: _roadSummary,
-      distanceKm: _distanceKm,
-      durationMinutes: _durationMinutes,
+      distanceKm: _effectiveDistanceKm,
+      durationMinutes: _effectiveDurationMinutes,
+      isRoundTrip: _isRoundTrip,
     );
   }
 
@@ -1917,8 +2025,8 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
         _roadOptions = options;
         _selectedRoadIdx = 0;
         _roadSummary = options.first.corridorSummary;
-        _distanceKm = options.first.totalDistanceKm;
-        _durationMinutes = options.first.estimatedDurationMinutes;
+        _oneWayDistanceKm = options.first.totalDistanceKm;
+        _oneWayDurationMinutes = options.first.estimatedDurationMinutes;
         _loadingRoads = false;
       });
       _emitCurrent();
@@ -1996,8 +2104,10 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final perKmRate = double.tryParse(_perKmCtrl.text.trim()) ?? 0.0;
+    final effKm = _effectiveDistanceKm;
+    final effMins = _effectiveDurationMinutes;
     final estTotalFare =
-        (_distanceKm > 0 && perKmRate > 0) ? (_distanceKm * perKmRate).roundToDouble() : 0.0;
+        (effKm > 0 && perKmRate > 0) ? (effKm * perKmRate).roundToDouble() : 0.0;
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -2009,6 +2119,43 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ChoiceChip(
+                selected: !_isRoundTrip,
+                avatar: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: !_isRoundTrip ? widget.accent : AppDesign.inkMutedOf(context),
+                ),
+                label: Text(l10n.tourOneWayChip,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                onSelected: (_) {
+                  if (!_isRoundTrip) return;
+                  setState(() => _isRoundTrip = false);
+                  _emitCurrent();
+                },
+              ),
+              ChoiceChip(
+                selected: _isRoundTrip,
+                avatar: Icon(
+                  Icons.repeat_rounded,
+                  size: 16,
+                  color: _isRoundTrip ? AppDesign.emerald : AppDesign.inkMutedOf(context),
+                ),
+                label: Text(l10n.tourRoundTripChip,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                onSelected: (_) {
+                  if (_isRoundTrip) return;
+                  setState(() => _isRoundTrip = true);
+                  _emitCurrent();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           LayoutBuilder(
             builder: (ctx, c) {
               final wide = c.maxWidth >= 520;
@@ -2234,14 +2381,20 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
               Builder(builder: (_) {
                 final opt = _roadOptions[idx];
                 final selected = _selectedRoadIdx == idx;
+                final displayKm = _isRoundTrip
+                    ? opt.totalDistanceKm * 2
+                    : opt.totalDistanceKm;
+                final displayMins = _isRoundTrip
+                    ? opt.estimatedDurationMinutes * 2
+                    : opt.estimatedDurationMinutes;
                 return InkWell(
                   borderRadius: BorderRadius.circular(14),
                   onTap: () {
                     setState(() {
                       _selectedRoadIdx = idx;
                       _roadSummary = opt.corridorSummary;
-                      _distanceKm = opt.totalDistanceKm;
-                      _durationMinutes = opt.estimatedDurationMinutes;
+                      _oneWayDistanceKm = opt.totalDistanceKm;
+                      _oneWayDurationMinutes = opt.estimatedDurationMinutes;
                     });
                     _emitCurrent();
                   },
@@ -2290,15 +2443,16 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
                                 runSpacing: 4,
                                 children: [
                                   AppDesign.statusBadge(
-                                    label:
-                                        '${opt.totalDistanceKm.toStringAsFixed(0)} km',
+                                    label: _isRoundTrip
+                                        ? '${displayKm.toStringAsFixed(0)} km (${opt.totalDistanceKm.toStringAsFixed(0)}×2)'
+                                        : '${displayKm.toStringAsFixed(0)} km',
                                     color: AppDesign.emerald,
                                     backgroundColor:
                                         AppDesign.emerald.withValues(alpha: 0.16),
                                   ),
                                   AppDesign.statusBadge(
                                     label: RouteDiscoveryService.formatDuration(
-                                        opt.estimatedDurationMinutes),
+                                        displayMins),
                                     color: widget.accent,
                                     backgroundColor:
                                         widget.accent.withValues(alpha: 0.14),
@@ -2314,7 +2468,7 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
                 );
               }),
             ],
-            if (_distanceKm > 0 && widget.onApplyEstimatedFare != null) ...[
+            if (effKm > 0 && widget.onApplyEstimatedFare != null) ...[
               const SizedBox(height: 4),
               Row(
                 children: [
@@ -2356,17 +2510,17 @@ class _TourRouteSelectorSectionState extends State<_TourRouteSelectorSection> {
                 ],
               ),
             ],
-          ] else if (_distanceKm > 0 || _roadSummary.isNotEmpty) ...[
+          ] else if (effKm > 0 || _roadSummary.isNotEmpty) ...[
             const SizedBox(height: 8),
             Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                if (_distanceKm > 0)
+                if (effKm > 0)
                   AppDesign.statusBadge(
-                    label: _durationMinutes > 0
-                        ? '${_distanceKm.toStringAsFixed(0)} km • ${RouteDiscoveryService.formatDuration(_durationMinutes)}'
-                        : '${_distanceKm.toStringAsFixed(0)} km',
+                    label: effMins > 0
+                        ? '${effKm.toStringAsFixed(0)} km • ${RouteDiscoveryService.formatDuration(effMins)}'
+                        : '${effKm.toStringAsFixed(0)} km',
                     color: AppDesign.emerald,
                     backgroundColor: AppDesign.emerald.withValues(alpha: 0.14),
                   ),
@@ -2390,6 +2544,7 @@ class _DatePickerTile extends StatelessWidget {
   final String dateText;
   final Color accent;
   final String? badge;
+  final IconData icon;
   final VoidCallback onTap;
 
   const _DatePickerTile({
@@ -2398,6 +2553,7 @@ class _DatePickerTile extends StatelessWidget {
     required this.accent,
     required this.onTap,
     this.badge,
+    this.icon = Icons.event_rounded,
   });
 
   @override
@@ -2415,7 +2571,7 @@ class _DatePickerTile extends StatelessWidget {
         child: Row(
           children: [
             AppDesign.iconBadge(
-              icon: Icons.event_rounded,
+              icon: icon,
               color: accent,
               size: 36,
               iconSize: 18,

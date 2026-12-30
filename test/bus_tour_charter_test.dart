@@ -88,8 +88,10 @@ void main() {
         viaStops: const ['Junagadh'],
         destination: 'Somnath',
         selectedRoadSummary: 'via Virpur, Junagadh',
-        distanceKm: 435,
-        durationMinutes: 510,
+        distanceKm: 870,
+        durationMinutes: 1020,
+        departureTime: '07:30 AM',
+        isRoundTrip: true,
         totalAmount: 90000,
         advancePaid: 25000,
         commissionPercent: 12,
@@ -98,7 +100,10 @@ void main() {
         createdAt: DateTime(2026, 5, 1),
       );
 
-      expect(charter.routeDisplayLabel, 'Surat → Junagadh → Somnath');
+      expect(
+        charter.routeDisplayLabel,
+        'Surat → Junagadh → Somnath → Surat',
+      );
       expect(charter.coversDate(DateTime(2026, 5, 9)), isFalse);
       expect(charter.coversDate(DateTime(2026, 5, 10, 23, 59)), isTrue);
       expect(charter.coversDate(DateTime(2026, 5, 11)), isTrue);
@@ -134,7 +139,9 @@ void main() {
       expect(rc.id, 'chr_1');
       expect(rc.origin, 'Surat');
       expect(rc.viaStops, ['Junagadh']);
-      expect(rc.distanceKm, 435);
+      expect(rc.distanceKm, 870);
+      expect(rc.departureTime, '07:30 AM');
+      expect(rc.isRoundTrip, isTrue);
       expect(rc.selectedRoadSummary, 'via Virpur, Junagadh');
     });
 
@@ -429,6 +436,8 @@ void main() {
       expect(find.text(l10n.tourCallAgencyTitle), findsOneWidget);
       expect(find.textContaining('Call Main Agency (9876500001)'), findsOneWidget);
       expect(find.text('15%'), findsOneWidget);
+      expect(find.text(l10n.tourDepartureTimeLabel), findsOneWidget);
+      expect(find.text('06:00 AM'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextFormField, l10n.tourOriginLabel),
@@ -446,13 +455,17 @@ void main() {
       await tester.tap(find.text(l10n.addBtn));
       await tester.pumpAndSettle();
 
-      // Added optional Via chip + 2 possible road options with KM shown (NO intermediate villages)
+      // Switch to Round Trip (Wedding Jaan / Return Back -> doubles 410 -> 820 & 435 -> 870)
+      await tester.ensureVisible(find.text(l10n.tourRoundTripChip));
+      await tester.tap(find.text(l10n.tourRoundTripChip));
+      await tester.pumpAndSettle();
+
       expect(find.text('Via: Junagadh'), findsOneWidget);
-      expect(find.text('410 km'), findsOneWidget);
-      expect(find.text('435 km'), findsOneWidget);
+      expect(find.textContaining('820 km'), findsOneWidget);
+      expect(find.textContaining('870 km'), findsOneWidget);
       expect(find.textContaining('via Bhavnagar, Una'), findsOneWidget);
 
-      // Select Route 2 (435 km via Bhavnagar, Una)
+      // Select Route 2 (870 km round-trip via Bhavnagar, Una)
       await tester.ensureVisible(find.textContaining('via Bhavnagar, Una'));
       await tester.tap(find.textContaining('via Bhavnagar, Una'));
       await tester.pumpAndSettle();
@@ -490,16 +503,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(refreshedCount, 1);
 
-      // Verify persisted charter has Route 2 (435 km, Junagadh via)
+      // Verify persisted charter has Route 2 (870 km Round Trip, 06:00 AM, Surat → Junagadh → Somnath → Surat)
       final savedBus = (await fs.getBus('B_UI_1'))!;
       final savedCharter = savedBus.activeCharters.single;
       expect(savedCharter.origin, 'Surat');
       expect(savedCharter.viaStops, ['Junagadh']);
       expect(savedCharter.destination, 'Somnath');
-      expect(savedCharter.distanceKm, 435);
+      expect(savedCharter.isRoundTrip, isTrue);
+      expect(savedCharter.departureTime, '06:00 AM');
+      expect(savedCharter.distanceKm, 870);
       expect(savedCharter.selectedRoadSummary, 'via Bhavnagar, Una');
 
-      // Now mount Main Agency view (isBranchMode: false) and confirm Edit / Change Route button is visible
+      // Now mount Main Agency view (isBranchMode: false) and confirm Edit, Departure Time & Round Trip badges show
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -521,10 +536,12 @@ void main() {
       expect(find.text(l10n.tourEditCharterBtn), findsOneWidget);
       expect(find.text(l10n.tourCancelCharterBtn), findsOneWidget);
       expect(
-        find.textContaining('Surat → Junagadh → Somnath'),
+        find.textContaining('Surat → Junagadh → Somnath → Surat'),
         findsAtLeastNWidgets(1),
       );
-      expect(find.textContaining('435 km'), findsAtLeastNWidgets(1));
+      expect(find.textContaining('870 km'), findsAtLeastNWidgets(1));
+      expect(find.text(l10n.tourRoundTripBadge), findsOneWidget);
+      expect(find.text(l10n.tourPickupTimeBadge('06:00 AM')), findsOneWidget);
     });
 
     testWidgets('TicketBookingForm displays Tour Charter Lock Banner when trip bus is chartered on trip date', (tester) async {

@@ -4303,6 +4303,31 @@ class AppL10n {
         'ટૂર બુકિંગ અને રૂટ અપડેટ થઈ ગયો છે.',
         'टूर बुकिंग और रूट अपडेट हो गया है।',
       );
+  String get tourDepartureTimeLabel => pick(
+        'Departure Time *',
+        'ઉપડવાનો સમય *',
+        'प्रस्थान समय *',
+      );
+  String get tourOneWayChip => pick(
+        'One-Way',
+        'ફક્ત એક તરફ (One-Way)',
+        'एक तरफ़ (One-Way)',
+      );
+  String get tourRoundTripChip => pick(
+        'Round Trip (Return Back)',
+        'જઈને પાછા આવવાનું (Round Trip / જાન)',
+        'राउंड ट्रिप (वापसी सहित)',
+      );
+  String get tourRoundTripBadge => pick(
+        'Round Trip (2× KM)',
+        'આવવા-જવા (2× KM)',
+        'राउंड ट्रिप (2× KM)',
+      );
+  String tourPickupTimeBadge(String time) => pick(
+        'Pickup: $time',
+        'ઉપડશે: $time',
+        'पिकअप: $time',
+      );
 }
 
 extension BuildContextL10n on BuildContext {

@@ -35,6 +35,8 @@ class BusCharterBooking {
   final String selectedRoadSummary;
   final double distanceKm;
   final int durationMinutes;
+  final String departureTime;
+  final bool isRoundTrip;
   final String notes;
   final double totalAmount;
   final double advancePaid;
@@ -60,6 +62,8 @@ class BusCharterBooking {
     this.selectedRoadSummary = '',
     this.distanceKm = 0.0,
     this.durationMinutes = 0,
+    this.departureTime = '',
+    this.isRoundTrip = false,
     this.notes = '',
     required this.totalAmount,
     this.advancePaid = 0.0,
@@ -80,8 +84,10 @@ class BusCharterBooking {
     if (o.isNotEmpty && d.isNotEmpty) {
       final cleanVias =
           viaStops.map((v) => v.trim()).where((v) => v.isNotEmpty).toList();
-      if (cleanVias.isEmpty) return '$o → $d';
-      return '$o → ${cleanVias.join(' → ')} → $d';
+      final forward = cleanVias.isEmpty
+          ? '$o → $d'
+          : '$o → ${cleanVias.join(' → ')} → $d';
+      return isRoundTrip ? '$forward → $o' : forward;
     }
     return d.isNotEmpty ? d : o;
   }
@@ -134,6 +140,8 @@ class BusCharterBooking {
     String? selectedRoadSummary,
     double? distanceKm,
     int? durationMinutes,
+    String? departureTime,
+    bool? isRoundTrip,
     String? notes,
     double? totalAmount,
     double? advancePaid,
@@ -159,6 +167,8 @@ class BusCharterBooking {
       selectedRoadSummary: selectedRoadSummary ?? this.selectedRoadSummary,
       distanceKm: distanceKm ?? this.distanceKm,
       durationMinutes: durationMinutes ?? this.durationMinutes,
+      departureTime: departureTime ?? this.departureTime,
+      isRoundTrip: isRoundTrip ?? this.isRoundTrip,
       notes: notes ?? this.notes,
       totalAmount: totalAmount ?? this.totalAmount,
       advancePaid: advancePaid ?? this.advancePaid,
@@ -192,6 +202,8 @@ class BusCharterBooking {
       selectedRoadSummary: json['selectedRoadSummary'] as String? ?? '',
       distanceKm: (json['distanceKm'] as num?)?.toDouble() ?? 0.0,
       durationMinutes: (json['durationMinutes'] as num?)?.toInt() ?? 0,
+      departureTime: json['departureTime'] as String? ?? '',
+      isRoundTrip: json['isRoundTrip'] as bool? ?? false,
       notes: json['notes'] as String? ?? '',
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
       advancePaid: (json['advancePaid'] as num?)?.toDouble() ?? 0.0,
@@ -221,6 +233,8 @@ class BusCharterBooking {
         'selectedRoadSummary': selectedRoadSummary,
       if (distanceKm > 0) 'distanceKm': distanceKm,
       if (durationMinutes > 0) 'durationMinutes': durationMinutes,
+      if (departureTime.isNotEmpty) 'departureTime': departureTime,
+      if (isRoundTrip) 'isRoundTrip': true,
       if (notes.isNotEmpty) 'notes': notes,
       'totalAmount': totalAmount,
       'advancePaid': advancePaid,
