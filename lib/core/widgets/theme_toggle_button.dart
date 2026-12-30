@@ -70,8 +70,11 @@ class ThemeModeButton extends StatelessWidget {
         ),
       ],
       child: Container(
+        height: compact ? 32 : null,
+        width: compact ? 32 : null,
+        alignment: compact ? Alignment.center : null,
         padding: compact
-            ? const EdgeInsets.symmetric(horizontal: 9, vertical: 6.5)
+            ? EdgeInsets.zero
             : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: onDarkSurface
@@ -79,7 +82,7 @@ class ThemeModeButton extends StatelessWidget {
               : (isDark
                   ? Colors.white.withValues(alpha: 0.08)
                   : const Color(0xFF0F172A).withValues(alpha: 0.05)),
-          borderRadius: BorderRadius.circular(compact ? 11 : 12),
+          borderRadius: BorderRadius.circular(compact ? 10 : 12),
           border: Border.all(
             color: onDarkSurface
                 ? Colors.white.withValues(alpha: 0.24)
@@ -87,7 +90,7 @@ class ThemeModeButton extends StatelessWidget {
           ),
         ),
         child: compact
-            ? Icon(icon, color: fg, size: 17)
+            ? Icon(icon, color: fg, size: 16)
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

@@ -562,36 +562,39 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
     return Scaffold(
       appBar: isMobileOrTablet
           ? AppBar(
+              toolbarHeight: 58,
               flexibleSpace: Container(
                 decoration: AppDesign.obsidianHeroDecoration(
                   accent: _primaryColor,
                   borderRadius: BorderRadius.zero,
                 ),
               ),
-              titleSpacing: 0,
-              title: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: AppDesign.premiumPageTitle(
-                  context,
-                  '${activeNav['title']}',
-                  accent: _primaryColor,
-                  fontSize: 18,
-                  onDarkSurface: true,
-                  showAccentBar: false,
+              titleSpacing: 4,
+              title: Text(
+                '${activeNav['title']}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
                 ),
               ),
               backgroundColor: AppDesign.obsidian,
               foregroundColor: Colors.white,
               elevation: 0,
               actions: [
-                if (!_isBranchMode) ...[
-                  _buildNoticesBell(onDarkSurface: true),
-                  _buildNightWatchToggle(onDarkSurface: true, compact: true),
-                ],
-                const LanguageSwitchButton(onDarkSurface: true, compact: true),
-                const ThemeModeButton(onDarkSurface: true, compact: true),
+                if (!_isBranchMode) _buildNoticesBell(onDarkSurface: true),
+                const SizedBox(width: 4),
+                const Center(
+                  child: LanguageSwitchButton(onDarkSurface: true, compact: true),
+                ),
                 const SizedBox(width: 6),
+                const Center(
+                  child: ThemeModeButton(onDarkSurface: true, compact: true),
+                ),
+                const SizedBox(width: 10),
               ],
             )
           : null,
@@ -606,7 +609,10 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
                     context,
                     accent: _primaryColor,
                     child: Padding(
-                      padding: EdgeInsets.all(isMobileOrTablet ? 14.0 : 24.0),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobileOrTablet ? 10.0 : 24.0,
+                        vertical: isMobileOrTablet ? 12.0 : 24.0,
+                      ),
                       child: Align(
                         alignment: Alignment.topCenter,
                         child: ConstrainedBox(
@@ -964,6 +970,14 @@ class _AgencyDashboardScreenState extends State<AgencyDashboardScreen> {
             ),
           ),
           const Divider(height: 1),
+          if (!_isBranchMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+              child: SizedBox(
+                width: double.infinity,
+                child: _buildNightWatchToggle(onDarkSurface: false, compact: false),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
             child: Row(

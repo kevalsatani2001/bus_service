@@ -95,30 +95,32 @@ class LanguageSwitchButton extends StatelessWidget {
           );
         }).toList(),
         child: Container(
-          height: compact ? 36 : 40,
-          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
+          height: compact ? 32 : 40,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12),
           decoration: BoxDecoration(
             color: pillBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(compact ? 10 : 12),
             border: Border.all(color: borderCol),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.translate_rounded, size: 17, color: fg),
-              const SizedBox(width: 6),
+              Icon(Icons.translate_rounded, size: compact ? 15 : 17, color: fg),
+              SizedBox(width: compact ? 4 : 6),
               Text(
                 compact
                     ? currentLanguage.shortBadge
                     : currentLanguage.nativeName,
                 style: TextStyle(
                   color: fg,
-                  fontSize: 12.5,
+                  fontSize: compact ? 11.5 : 12.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(width: 2),
-              Icon(Icons.arrow_drop_down_rounded, size: 18, color: fg),
+              if (!compact) ...[
+                const SizedBox(width: 2),
+                Icon(Icons.arrow_drop_down_rounded, size: 18, color: fg),
+              ],
             ],
           ),
         ),

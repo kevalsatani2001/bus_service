@@ -4145,9 +4145,9 @@ class AppL10n {
         'टूर गंतव्य / विवरण *',
       );
   String get tourNotesOptLabel => pick(
-        'Pickup Place / Special Notes (Optional)',
-        'ઉપડવાનું સ્થળ / ખાસ નોંધ (વૈકલ્પિક)',
-        'पिकअप स्थान / विशेष नोट्स (वैकल्पिक)',
+        'Notes / Pickup Place (Opt.)',
+        'નોંધ / ઉપડવાનું સ્થળ',
+        'नोट्स / पिकअप स्थान',
       );
   String get tourTotalFareLabel => pick(
         'Total Tour Fare (₹) *',
@@ -4220,9 +4220,9 @@ class AppL10n {
   String get tourFilterCancelled =>
       pick('Cancelled', 'રદ થયેલ', 'रद्द');
   String get tourSearchHint => pick(
-        'Search customer, phone, destination or bus...',
-        'કસ્ટમર, ફોન, ટૂર સ્થળ કે બસ શોધો...',
-        'ग्राहक, फ़ोन, गंतव्य या बस खोजें...',
+        'Search tour, customer or bus...',
+        'ટૂર, કસ્ટમર કે બસ શોધો...',
+        'टूर, ग्राहक या बस खोजें...',
       );
   String get tourNoToursEmpty => pick(
         'No tour charters booked yet.',
@@ -4314,9 +4314,9 @@ class AppL10n {
         'एक तरफ़ (One-Way)',
       );
   String get tourRoundTripChip => pick(
-        'Round Trip (Return Back)',
-        'જઈને પાછા આવવાનું (Round Trip / જાન)',
-        'राउंड ट्रिप (वापसी सहित)',
+        'Round Trip (Return)',
+        'આવવા-જવા (જાન)',
+        'राउंड ट्रिप (वापसी)',
       );
   String get tourRoundTripBadge => pick(
         'Round Trip (2× KM)',

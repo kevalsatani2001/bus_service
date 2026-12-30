@@ -897,228 +897,226 @@ class _TourCharterTabState extends State<TourCharterTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header Card
+          // Compact Header Card
           Container(
             width: double.infinity,
             decoration: AppDesign.cardDecorationOf(
               context,
-              radius: 26,
+              radius: 20,
               shadowColor: widget.primaryColor,
             ),
-            padding: EdgeInsets.all(isMobile ? 16 : 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: EdgeInsets.all(isMobile ? 14 : 20),
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    AppDesign.glowingIconBox(
-                      icon: Icons.tour_rounded,
-                      color: widget.primaryColor,
-                      size: 46,
-                      iconSize: 22,
-                      radius: 14,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.tourCharterBannerTitle,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 20,
-                              color: AppDesign.inkOf(context),
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            l10n.tourCharterBannerSub,
-                            style: TextStyle(
-                              color: AppDesign.inkMutedOf(context),
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                AppDesign.glowingIconBox(
+                  icon: Icons.tour_rounded,
+                  color: widget.primaryColor,
+                  size: isMobile ? 40 : 46,
+                  iconSize: isMobile ? 20 : 22,
+                  radius: 12,
                 ),
-                const SizedBox(height: 18),
-
-                // Mandatory Pre-Booking Agency Call Notice
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppDesign.amber.withValues(alpha: 0.11),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: AppDesign.amber.withValues(alpha: 0.55),
-                      width: 1.4,
-                    ),
-                  ),
+                const SizedBox(width: 12),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppDesign.amber.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(10),
+                      Text(
+                        l10n.tourCharterBannerTitle,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: isMobile ? 16.5 : 19,
+                          color: AppDesign.inkOf(context),
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.tourCharterBannerSub,
+                        style: TextStyle(
+                          color: AppDesign.inkMutedOf(context),
+                          fontSize: isMobile ? 11.5 : 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          if (widget.isBranchMode) ...[
+            const SizedBox(height: 14),
+            // Mandatory Pre-Booking Agency Call Notice (for Branch Office only)
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(isMobile ? 14 : 16),
+              decoration: BoxDecoration(
+                color: AppDesign.amber.withValues(alpha: 0.11),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppDesign.amber.withValues(alpha: 0.55),
+                  width: 1.4,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: AppDesign.amber.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.phone_in_talk_rounded,
+                          color: AppDesign.amber,
+                          size: 19,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.tourCallAgencyTitle,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13.5,
+                                color: AppDesign.inkOf(context),
+                              ),
                             ),
-                            child: const Icon(
-                              Icons.phone_in_talk_rounded,
-                              color: AppDesign.amber,
-                              size: 20,
+                            const SizedBox(height: 3),
+                            Text(
+                              l10n.tourCallAgencyBody,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: AppDesign.inkMutedOf(context),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (widget.agencyPhone.trim().isNotEmpty)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppDesign.amber,
+                            foregroundColor: Colors.black87,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 9,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          onPressed: _callMainAgency,
+                          icon: const Icon(Icons.call_rounded, size: 16),
+                          label: Text(
+                            '${l10n.callMainAgencyBtn} (${widget.agencyPhone.trim()})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      AppDesign.statusBadge(
+                        label:
+                            '${l10n.tourCommissionRateLabel}: ${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%',
+                        color: AppDesign.emerald,
+                        backgroundColor:
+                            AppDesign.emerald.withValues(alpha: 0.16),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(
+                      () => _confirmedWithAgency = !_confirmedWithAgency,
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _confirmedWithAgency
+                            ? AppDesign.emerald.withValues(alpha: 0.12)
+                            : AppDesign.surfaceOf(context)
+                                .withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _confirmedWithAgency
+                              ? AppDesign.emerald
+                              : AppDesign.amber.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: _confirmedWithAgency,
+                            activeColor: AppDesign.emerald,
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (v) => setState(
+                              () => _confirmedWithAgency = v ?? false,
+                            ),
+                          ),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l10n.tourCallAgencyTitle,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 14,
-                                    color: AppDesign.inkOf(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  l10n.tourCallAgencyBody,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    height: 1.4,
-                                    color: AppDesign.inkMutedOf(context),
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
+                            child: Text(
+                              l10n.tourConfirmAgencyCheckbox,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppDesign.inkOf(context),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      if (widget.isBranchMode) ...[
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            if (widget.agencyPhone.trim().isNotEmpty)
-                              ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppDesign.amber,
-                                  foregroundColor: Colors.black87,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                                onPressed: _callMainAgency,
-                                icon: const Icon(Icons.call_rounded, size: 17),
-                                label: Text(
-                                  '${l10n.callMainAgencyBtn} (${widget.agencyPhone.trim()})',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ),
-                            AppDesign.statusBadge(
-                              label:
-                                  '${l10n.tourCommissionRateLabel}: ${commPct.toStringAsFixed(commPct == commPct.roundToDouble() ? 0 : 1)}%',
-                              color: AppDesign.emerald,
-                              backgroundColor:
-                                  AppDesign.emerald.withValues(alpha: 0.16),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => setState(
-                            () => _confirmedWithAgency = !_confirmedWithAgency,
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _confirmedWithAgency
-                                  ? AppDesign.emerald.withValues(alpha: 0.12)
-                                  : AppDesign.surfaceOf(context)
-                                      .withValues(alpha: 0.65),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: _confirmedWithAgency
-                                    ? AppDesign.emerald
-                                    : AppDesign.amber.withValues(alpha: 0.45),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Checkbox(
-                                  value: _confirmedWithAgency,
-                                  activeColor: AppDesign.emerald,
-                                  visualDensity: VisualDensity.compact,
-                                  onChanged: (v) => setState(
-                                    () => _confirmedWithAgency = v ?? false,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    l10n.tourConfirmAgencyCheckbox,
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppDesign.inkOf(context),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+
+          // Direct Form Sections (No nested outer container wrapper on mobile!)
+          if (widget.buses.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: AppDesign.surfaceSubtleOf(context),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppDesign.borderOf(context)),
+              ),
+              child: Center(
+                child: Text(
+                  l10n.tourNoBusesHint,
+                  style: TextStyle(
+                    color: AppDesign.inkMutedOf(context),
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-
-                const SizedBox(height: 18),
-
-                // New Full Bus Charter Form
-                if (widget.buses.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppDesign.surfaceSubtleOf(context),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppDesign.borderOf(context)),
-                    ),
-                    child: Center(
-                      child: Text(
-                        l10n.tourNoBusesHint,
-                        style: TextStyle(
-                          color: AppDesign.inkMutedOf(context),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  Form(
+              ),
+            )
+          else
+            Form(
                     key: _formKey,
                     child: LayoutBuilder(
                       builder: (ctx, constraints) {
@@ -1209,13 +1207,9 @@ class _TourCharterTabState extends State<TourCharterTab> {
                                 }
                                 return Column(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(child: startTile),
-                                        const SizedBox(width: 10),
-                                        Expanded(child: timeTile),
-                                      ],
-                                    ),
+                                    startTile,
+                                    const SizedBox(height: 10),
+                                    timeTile,
                                     const SizedBox(height: 10),
                                     endTile,
                                   ],
@@ -1560,9 +1554,6 @@ class _TourCharterTabState extends State<TourCharterTab> {
                       },
                     ),
                   ),
-              ],
-            ),
-          ),
 
           const SizedBox(height: 20),
 
@@ -2631,6 +2622,9 @@ class _DatePickerTile extends StatelessWidget {
                 children: [
                   Text(
                     label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -2640,6 +2634,9 @@ class _DatePickerTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     dateText,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,

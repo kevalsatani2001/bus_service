@@ -1117,31 +1117,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       drawer: isMobile ? _buildAdminDrawer(context, userName) : null,
       appBar: isMobile
           ? AppBar(
-              titleSpacing: 0,
+              toolbarHeight: 58,
+              titleSpacing: 4,
               flexibleSpace: Container(
                 decoration: AppDesign.obsidianHeroDecoration(
                   accent: Colors.deepPurple,
                   borderRadius: BorderRadius.zero,
                 ),
               ),
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: AppDesign.premiumPageTitle(
-                        context,
-                        AppL10n.of(context).superAdminPanel,
-                        accent: Colors.deepPurpleAccent,
-                        fontSize: 16.5,
-                        onDarkSurface: true,
-                        showAccentBar: false,
-                      ),
-                    ),
-                  ),
-                ],
+              title: Text(
+                AppL10n.of(context).superAdminPanel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
+                ),
               ),
               backgroundColor: AppDesign.obsidian,
               foregroundColor: Colors.white,
@@ -1153,7 +1146,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     return IconButton(
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                       tooltip: AppL10n.of(context).noticesTabLabel,
                       onPressed: () => setState(() => _tabIndex = noticesIndex),
                       icon: Badge(
@@ -1164,10 +1157,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     );
                   },
                 ),
-                const ThemeModeButton(onDarkSurface: true, compact: true),
                 const SizedBox(width: 4),
-                const LanguageSwitchButton(onDarkSurface: true, compact: true),
+                const Center(
+                  child: LanguageSwitchButton(onDarkSurface: true, compact: true),
+                ),
                 const SizedBox(width: 6),
+                const Center(
+                  child: ThemeModeButton(onDarkSurface: true, compact: true),
+                ),
+                const SizedBox(width: 10),
               ],
             )
           : null,
